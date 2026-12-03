@@ -564,7 +564,7 @@ function clearSelection() {
 }
 
 function selectTool(tool) {
-  if (byId('gallery-tab').classList.contains('active')) byId('explorer-tab').click();
+  if (byId('gallery-tab').classList.contains('active') || byId('tool-recipes-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCall += 1;
   runButton.disabled = false;
   runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
@@ -1040,7 +1040,7 @@ byId('clear-recent').addEventListener('click', () => {
 byId('gallery-tab').addEventListener('click', async () => {
   byId('gallery-tab').classList.add('active');
   byId('gallery-tab').setAttribute('aria-selected', 'true');
-  for (const tabId of ['explorer-tab', 'workflows-tab']) {
+  for (const tabId of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab']) {
     byId(tabId).classList.remove('active');
     byId(tabId).setAttribute('aria-selected', 'false');
   }
@@ -1048,6 +1048,7 @@ byId('gallery-tab').addEventListener('click', async () => {
   byId('tool-view').classList.add('hidden');
   byId('catalog-view').classList.add('hidden');
   byId('workflow-view').classList.add('hidden');
+  byId('tool-recipe-view').classList.add('hidden');
   document.querySelector('.connect-panel').classList.add('hidden');
   byId('discovery-summary').classList.add('hidden');
   byId('artifact-gallery-view').classList.remove('hidden');

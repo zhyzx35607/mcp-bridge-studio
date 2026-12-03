@@ -16,7 +16,11 @@ jobs:
       - run: npm ci
       - run: PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install --with-deps chromium
       - run: npm run test:resource-packs-exports
+      - run: npm run test:tool-recipes
       - run: npm run typecheck
+      - run: node scripts/smoke-tool-recipes.mjs
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:resource-packs
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright

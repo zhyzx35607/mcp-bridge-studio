@@ -329,6 +329,22 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .workflow-result-placeholder { display: grid; place-items: center; min-height: 100px; padding: 15px; color: #78847b; font-size: 10px; text-align: center; }
 .workflow-output-card { min-width: 0; padding: 9px; border: 1px solid #303a33; border-radius: 5px; background: #121714; }
 .workflow-output-title { margin-bottom: 4px; color: #bed6b2; font: 9px 'DM Mono', monospace; }
+.recipe-input-editor { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px 13px; }
+.recipe-argument-list { display: flex; flex-direction: column; gap: 8px; }
+.recipe-argument-row { display: grid; grid-template-columns: minmax(75px, .7fr) minmax(90px, 1fr) minmax(135px, 1.2fr); align-items: center; gap: 7px; }
+.recipe-argument-label { overflow: hidden; color: #9da89f; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.recipe-argument-value { width: 100%; min-width: 0; min-height: 30px; padding: 6px 7px; color: #e2eae2; border: 1px solid #323c35; border-radius: 5px; outline: 0; background: #101512; font: 9px/1.5 'DM Mono', monospace; }
+.recipe-argument-value:focus { border-color: #799269; box-shadow: 0 0 0 2px #a7ed7214; }
+.recipe-argument-value:disabled { opacity: .72; }
+.recipe-argument-value[type="checkbox"] { width: 15px; min-height: 15px; accent-color: var(--green); }
+.recipe-source-picker { min-width: 0; max-width: none; width: 100%; font-size: 9px; }
+.recipe-final-actions { display: flex; justify-content: flex-end; gap: 6px; padding: 9px 11px 0; }
+.recipe-final-actions .workflow-button { min-height: 27px; font-size: 9px; }
+.recipe-confirm-dialog { width: min(560px, calc(100vw - 32px)); max-width: none; padding: 17px; color: var(--ink); border: 1px solid #3a463d; border-radius: 10px; background: #141a16; box-shadow: 0 24px 90px #000b; }
+.recipe-confirm-dialog::backdrop { background: #070a08c9; backdrop-filter: blur(3px); }
+.recipe-confirm-dialog .artifact-dialog-heading { padding-bottom: 12px; }
+.recipe-confirm-dialog .output-json { max-height: 45vh; margin: 12px 0; }
+.recipe-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Artifact Gallery */
 .rail.gallery-mode { background: #121714; }
@@ -406,6 +422,10 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .workflow-panel-heading { flex-wrap: wrap; }
   .add-step-controls { justify-content: flex-start; width: 100%; }
   .steps-panel .workflow-select { flex: 1; min-width: 100px; }
+  .recipe-argument-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .recipe-argument-label { grid-column: 1 / -1; }
+  .recipe-final-actions { justify-content: stretch; }
+  .recipe-final-actions .workflow-button { flex: 1; }
   .artifact-gallery-view { padding-top: 21px; }
   .artifact-gallery-heading h2 { font-size: 21px; }
   .artifact-gallery-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }

@@ -15,6 +15,12 @@ import {
   WorkflowValidationError,
   type WorkflowDefinition,
 } from "./workflow_composer/workflow.js";
+import {
+  resolveRecipeStepArguments,
+  RecipeValidationError,
+  validateRecipe,
+  type RecipeDefinition,
+} from "./tool_recipes/recipe.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
@@ -201,6 +207,61 @@ async function main(): Promise<void> {
       });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/tool-recipes/run-step", async (request, response) => {
+    let recipe: RecipeDefinition;
+    let stepId: string;
+    let inputs: Record<string, unknown>;
+    let priorResults: Record<string, unknown>;
+    let argumentsObject: Record<string, unknown>;
+
+    try {
+      recipe = validateRecipe(request.body?.recipe);
+      stepId = request.body?.stepId;
+      inputs = request.body?.inputs ?? {};
+      priorResults = request.body?.priorResults ?? {};
+      if (typeof stepId !== "string") throw new RecipeValidationError("stepId must identify a step in the recipe.");
+      if (!isRecord(inputs) || !isRecord(priorResults)) {
+        throw new RecipeValidationError("inputs and priorResults must be JSON objects.");
+      }
+      argumentsObject = resolveRecipeStepArguments(recipe, stepId, inputs, priorResults);
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+      return;
+    }
+
+    const step = recipe.steps.find((candidate) => candidate.id === stepId)!;
+    if (request.body?.confirmed !== true) {
+      response.json({ arguments: argumentsObject });
+      return;
+    }
+
+    const connectedClient = currentClient();
+    if (!connectedClient) {
+      response.status(409).json({ error: "Connect to an MCP server before running a recipe." });
+      return;
+    }
+    const requestExample = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: step.tool, arguments: argumentsObject },
+    };
+    const start = process.hrtime.bigint();
+    try {
+      const result = await connectedClient.callTool({ name: step.tool, arguments: argumentsObject });
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.json({
+        arguments: argumentsObject,
+        result,
+        durationMs: Math.round(durationMs * 100) / 100,
+        request: requestExample,
+        artifacts: artifacts.capture(step.tool, result),
+      });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error), request: requestExample });
     }
   });
 

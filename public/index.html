@@ -54,7 +54,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">Gallery <span id="gallery-tab-count">0</span></button><a class="workspace-tab" href="/reading-packs/">Reading packs</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Recipes</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">Gallery <span id="gallery-tab-count">0</span></button><a class="workspace-tab" href="/reading-packs/">Reading packs</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
           <section class="connect-panel panel" aria-label="MCP server connection">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">CONNECTION</div><h2>Connect an MCP server</h2></div>
@@ -166,6 +166,49 @@
               </aside>
             </div>
           </section>
+          <section class="workflow-view tool-recipe-view hidden" id="tool-recipe-view" aria-labelledby="tool-recipe-title">
+            <header class="workflow-page-heading">
+              <div><div class="section-kicker">MCP TOOL RECIPES</div><h2 id="tool-recipe-title">Repeat the useful calls</h2><p>Build a short sequence from connected tools and review each call before it runs.</p></div>
+              <div class="workflow-toolbar">
+                <select id="saved-recipes" class="workflow-select" aria-label="Saved recipes"><option value="">New recipe</option></select>
+                <button type="button" class="workflow-button secondary" id="new-recipe">New</button>
+                <button type="button" class="workflow-button secondary" id="duplicate-recipe">Duplicate</button>
+                <button type="button" class="workflow-button" id="save-recipe">Save recipe</button>
+                <button type="button" class="workflow-button secondary" id="export-recipe">Export JSON</button>
+              </div>
+            </header>
+            <div class="workflow-notice hidden" id="recipe-notice" role="status"></div>
+            <div class="workflow-layout">
+              <div class="workflow-builder">
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">DETAILS</div><h3>Recipe</h3></div><span id="recipe-step-count" class="workflow-tag">0 steps</span></div>
+                  <div class="workflow-details">
+                    <label class="workflow-field"><span>Name</span><input id="recipe-name" type="text" value="New recipe" maxlength="100" placeholder="e.g. Transform a text file" /></label>
+                    <label class="workflow-field"><span>Description</span><textarea id="recipe-description" rows="2" placeholder="What should these calls do?"></textarea></label>
+                  </div>
+                </section>
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">RECIPE INPUTS</div><h3>Values supplied when you run it</h3></div><button type="button" class="workflow-button small secondary" id="recipe-add-input">Add input</button></div>
+                  <div class="recipe-input-editor" id="recipe-input-editor"></div>
+                </section>
+                <section class="workflow-panel steps-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">ORDERED CALLS</div><h3>Connected tools</h3></div><div class="add-step-controls"><select id="recipe-tool-picker" class="workflow-select" aria-label="Tool to add to recipe"></select><button type="button" class="workflow-button small" id="recipe-add-step">Add step</button></div></div>
+                  <div class="workflow-steps" id="recipe-steps"></div>
+                </section>
+              </div>
+              <aside class="workflow-runner">
+                <section class="workflow-panel run-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">RUN RECIPE</div><h3>Inputs</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-recipe"><span>▶</span> Run recipe</button></div>
+                  <div class="workflow-run-inputs" id="recipe-run-inputs"><p class="workflow-muted">Add named inputs to fill them in when you run the recipe.</p></div>
+                </section>
+                <section class="workflow-panel run-results-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">CALL RESULTS</div><h3>Actual MCP results</h3></div><span id="recipe-run-state" class="workflow-run-state">Waiting</span></div>
+                  <div class="recipe-final-actions"><button type="button" class="workflow-button secondary" id="copy-final-result" disabled>Copy final result</button><button type="button" class="workflow-button secondary" id="download-final-result" disabled>Download result</button></div>
+                  <div class="workflow-results" id="recipe-results"><div class="workflow-result-placeholder">Run the recipe to inspect each tool call.</div></div>
+                </section>
+              </aside>
+            </div>
+          </section>
           <section class="artifact-gallery-view hidden" id="artifact-gallery-view" aria-labelledby="artifact-gallery-title">
             <header class="artifact-gallery-heading">
               <div><div class="section-kicker">SESSION ARTIFACTS</div><h2 id="artifact-gallery-title">Artifact Gallery <span id="artifact-gallery-count" class="count-badge">0</span></h2><p>Images returned by your connected MCP tool calls.</p></div>
@@ -178,6 +221,11 @@
             <div class="artifact-dialog-heading"><div><div class="section-kicker">IMAGE PREVIEW</div><h2 id="artifact-dialog-title">Image</h2><p id="artifact-dialog-provenance" class="artifact-provenance"></p></div><button type="button" class="workflow-button secondary" id="close-artifact-dialog" aria-label="Close image preview">Close</button></div>
             <div id="artifact-dialog-content" class="artifact-dialog-content"></div>
           </dialog>
+          <dialog id="recipe-confirm-dialog" class="recipe-confirm-dialog" aria-labelledby="recipe-confirm-title">
+            <div class="artifact-dialog-heading"><div><div class="section-kicker">CONFIRM MCP CALL</div><h2 id="recipe-confirm-title">Review tool arguments</h2><p class="artifact-provenance" id="recipe-confirm-step"></p></div></div>
+            <pre id="recipe-confirm-arguments" class="output-json"></pre>
+            <div class="recipe-confirm-actions"><button type="button" class="workflow-button secondary" id="cancel-recipe-call">Cancel recipe</button><button type="button" class="workflow-button" id="recipe-confirm-call">Call tool</button></div>
+          </dialog>
           <div class="error-banner hidden" id="page-error" role="alert"></div>
           <footer class="page-footer"><span>RELAY <span class="footer-version">· LOCAL MCP BRIDGE</span></span><span>YOUR SERVER · YOUR MACHINE</span></footer>
         </section>
@@ -185,5 +233,6 @@
     </div>
     <script type="module" src="/app.js"></script>
     <script type="module" src="/workflow-composer.js"></script>
+    <script type="module" src="/tool-recipes.js"></script>
   </body>
 </html>

@@ -13,6 +13,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
+    "test:tool-recipes": "node --import tsx tests/tool-recipes.test.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
     "test:playground": "node tests/connection-playground-smoke.mjs",
     "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",

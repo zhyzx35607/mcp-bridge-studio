@@ -54,10 +54,18 @@ Open **Workflows** in the browser to save reusable sequences of MCP tools. Add s
 
 The browser runs one step at a time through `POST /api/workflows/run-step`, which resolves input and earlier-step references before forwarding the call to the connected MCP server.
 
+## Tool recipes
+
+Open **Recipes** in the app to create a saved sequence from tools discovered through the active connection. Add named inputs, then choose literal values, inputs, or returned fields from earlier steps. Each call shows its resolved arguments for confirmation and displays the actual request and result. Recipes can be reopened, duplicated, and exported. Copy or download the final result after a run.
+
+The included stdio example reads a text file, adds a prefix, and writes the transformed file. Connect it with command `node`, argument `examples/tool-recipes/server.mjs`, and the repository root as its working directory. Run `node scripts/smoke-tool-recipes.mjs` to exercise the complete browser and MCP transport flow and verify the output file.
+
 ## Development checks
 
 ```sh
 npm run typecheck
+npm run test:tool-recipes
+node scripts/smoke-tool-recipes.mjs
 npm run test:workflow
 npm run test:playground
 npm run test:protocol
