@@ -15,6 +15,8 @@
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
     "test:playground": "node tests/connection-playground-smoke.mjs",
+    "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",
+    "smoke:artifact-gallery": "node tests/artifact-gallery-browser-smoke.mjs",
     "test:resource-packs-exports": "node --import tsx tests/resource-packs-exports-smoke.mjs",
     "smoke:resource-packs": "node tests/resource-packs-smoke.mjs"
   },

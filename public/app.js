@@ -15,6 +15,8 @@ let lastOutput = '';
 let lastRequest = '';
 let activeCall = 0;
 let recentCalls = [];
+let galleryArtifacts = [];
+let compareArtifactIds = new Set();
 
 const toolGlyphs = ['⌘', '⌁', '⌖', '⌕', '⌘', '↗', '⌗', '◇'];
 const escapeText = (value) => String(value ?? '');
@@ -383,6 +385,169 @@ function addRecentCall(entry) {
   renderRecentCalls();
 }
 
+function artifactProvenance(artifact) {
+  const tool = artifact.toolLabel || artifact.toolName || 'MCP tool';
+  const call = artifact.callId ? ` · call ${String(artifact.callId).slice(0, 8)}` : '';
+  const time = artifact.createdAt ? ` · ${new Date(artifact.createdAt).toLocaleString()}` : '';
+  return `${tool}${call}${time}`;
+}
+
+function renderGallery() {
+  const grid = byId('artifact-gallery-grid');
+  grid.replaceChildren();
+  const availableIds = new Set(galleryArtifacts.map((artifact) => artifact.id));
+  compareArtifactIds = new Set([...compareArtifactIds].filter((id) => availableIds.has(id)));
+  byId('artifact-gallery-count').textContent = String(galleryArtifacts.length);
+  byId('gallery-tab-count').textContent = String(galleryArtifacts.length);
+  byId('artifact-gallery-empty').classList.toggle('hidden', galleryArtifacts.length > 0);
+  for (const artifact of galleryArtifacts) {
+    const name = artifact.name || 'Tool image';
+    const card = document.createElement('article');
+    card.className = 'artifact-card';
+    card.dataset.artifactId = artifact.id;
+
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'artifact-image-button';
+    preview.setAttribute('aria-label', `Open ${name}`);
+    const image = document.createElement('img');
+    image.className = 'artifact-gallery-thumb';
+    image.src = artifact.previewUrl;
+    image.alt = name;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    preview.append(image);
+    preview.addEventListener('click', () => openArtifactDialog(artifact));
+
+    const details = document.createElement('div');
+    details.className = 'artifact-card-details';
+    const title = document.createElement('h3');
+    title.textContent = name;
+    const provenance = document.createElement('p');
+    provenance.className = 'artifact-provenance';
+    provenance.textContent = artifactProvenance(artifact);
+    const footer = document.createElement('div');
+    footer.className = 'artifact-card-footer';
+    const compareLabel = document.createElement('label');
+    compareLabel.className = 'artifact-compare-label';
+    const compare = document.createElement('input');
+    compare.type = 'checkbox';
+    compare.checked = compareArtifactIds.has(artifact.id);
+    compare.setAttribute('aria-label', `Select ${name} to compare`);
+    compare.addEventListener('change', () => {
+      if (compare.checked && compareArtifactIds.size >= 2) {
+        compare.checked = false;
+        return;
+      }
+      if (compare.checked) compareArtifactIds.add(artifact.id);
+      else compareArtifactIds.delete(artifact.id);
+      updateCompareControls();
+    });
+    compareLabel.append(compare, document.createTextNode('Compare'));
+    const download = document.createElement('a');
+    download.className = 'artifact-download';
+    download.href = artifact.downloadUrl;
+    download.download = name;
+    download.textContent = 'Download original';
+    footer.append(compareLabel, download);
+    details.append(title, provenance, footer);
+    card.append(preview, details);
+    grid.append(card);
+  }
+  updateCompareControls();
+}
+
+function updateCompareControls() {
+  const count = compareArtifactIds.size;
+  byId('compare-artifacts').disabled = count !== 2;
+  byId('compare-selection-count').textContent = count === 2 ? '2 images selected' : 'Select two images to compare';
+  for (const input of document.querySelectorAll('.artifact-compare-label input')) {
+    const selected = compareArtifactIds.has(input.closest('.artifact-card')?.dataset.artifactId);
+    if (input.checked !== selected) input.checked = selected;
+  }
+}
+
+function openArtifactDialog(artifact, compare = false) {
+  const dialog = byId('artifact-viewer');
+  const title = byId('artifact-dialog-title');
+  const provenance = byId('artifact-dialog-provenance');
+  const content = byId('artifact-dialog-content');
+  content.replaceChildren();
+  if (compare) {
+    const pair = [...compareArtifactIds].map((id) => galleryArtifacts.find((item) => item.id === id)).filter(Boolean);
+    title.textContent = 'Image comparison';
+    provenance.textContent = 'Side-by-side originals from this session';
+    const comparison = document.createElement('div');
+    comparison.className = 'artifact-comparison';
+    for (const item of pair) {
+      const pane = document.createElement('section');
+      pane.className = 'comparison-pane';
+      const heading = document.createElement('div');
+      heading.className = 'comparison-pane-heading';
+      const name = document.createElement('strong');
+      name.textContent = item.name || 'Tool image';
+      const source = document.createElement('span');
+      source.textContent = artifactProvenance(item);
+      heading.append(name, source);
+      const image = document.createElement('img');
+      image.className = 'comparison-image';
+      image.src = item.previewUrl;
+      image.alt = item.name || 'Compared image';
+      pane.append(heading, image);
+      comparison.append(pane);
+    }
+    content.append(comparison);
+  } else if (artifact) {
+    const name = artifact.name || 'Tool image';
+    title.textContent = name;
+    provenance.textContent = artifactProvenance(artifact);
+    const controls = document.createElement('div');
+    controls.className = 'artifact-zoom-controls';
+    const label = document.createElement('label');
+    label.textContent = 'Zoom';
+    const zoom = document.createElement('input');
+    zoom.type = 'range';
+    zoom.className = 'artifact-zoom-slider';
+    zoom.min = '50';
+    zoom.max = '200';
+    zoom.step = '10';
+    zoom.value = '100';
+    zoom.setAttribute('aria-label', 'Image zoom');
+    const percent = document.createElement('span');
+    percent.textContent = '100%';
+    controls.append(label, zoom, percent);
+    const stage = document.createElement('div');
+    stage.className = 'artifact-viewer-stage';
+    const image = document.createElement('img');
+    image.className = 'artifact-viewer-image';
+    image.src = artifact.previewUrl;
+    image.alt = name;
+    zoom.addEventListener('input', () => {
+      percent.textContent = `${zoom.value}%`;
+      image.style.transform = `scale(${Number(zoom.value) / 100})`;
+    });
+    stage.append(image);
+    const download = document.createElement('a');
+    download.className = 'workflow-button artifact-viewer-download';
+    download.href = artifact.downloadUrl;
+    download.download = name;
+    download.textContent = 'Download original';
+    content.append(controls, stage, download);
+  }
+  if (!dialog.open) dialog.showModal();
+}
+
+async function refreshGallery() {
+  try {
+    const payload = await api('/api/artifacts');
+    galleryArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
+    galleryArtifacts.sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
+    renderGallery();
+  } catch {
+    // Keep the last session listing visible if a refresh is temporarily unavailable.
+  }
+}
+
 function hashString(value) {
   let hash = 0;
   for (let i = 0; i < value.length; i += 1) hash = (hash * 31 + value.charCodeAt(i)) | 0;
@@ -399,6 +564,7 @@ function clearSelection() {
 }
 
 function selectTool(tool) {
+  if (byId('gallery-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCall += 1;
   runButton.disabled = false;
   runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
@@ -547,7 +713,7 @@ function addDescription(wrapper, description) {
 
 function readArguments() {
   const argumentsObject = {};
-  for (const control of fields.querySelectorAll('[data-name]')) {
+  for (const control of fields.querySelectorAll('[data-value-type][data-name]')) {
     const name = control.dataset.name;
     const type = control.dataset.valueType;
     let value;
@@ -629,13 +795,16 @@ function resetResult() {
   byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>Run this tool to see its output here.</p><span>Results appear in real time</span></div>';
 }
 
-function renderResult(result, request, durationMs) {
+function renderResult(result, request, durationMs, artifacts = []) {
   const content = byId('result-content');
   content.replaceChildren();
   const outputStrings = [];
   const reportedError = result?.isError === true;
   const items = Array.isArray(result?.content) ? result.content : [];
-  for (const item of items) {
+  const imageArtifacts = Array.isArray(artifacts) ? artifacts : [];
+  const usedArtifactIds = new Set();
+  for (let contentIndex = 0; contentIndex < items.length; contentIndex += 1) {
+    const item = items[contentIndex];
     const block = document.createElement('div');
     block.className = 'output-block';
     const label = document.createElement('div');
@@ -643,6 +812,44 @@ function renderResult(result, request, durationMs) {
     const kind = item?.type === 'text' ? (reportedError ? 'Tool reported an error' : 'Text') : (item?.type ? `${item.type} content` : 'Content');
     label.textContent = kind;
     block.append(label);
+    if (item?.type === 'image') {
+      const contentIndexed = imageArtifacts.some((artifact) => Number.isInteger(artifact.contentIndex));
+      const artifact = (contentIndexed
+        ? imageArtifacts.find((candidate) => candidate.contentIndex === contentIndex && !usedArtifactIds.has(candidate.id))
+        : imageArtifacts.find((candidate) => !usedArtifactIds.has(candidate.id))) || null;
+      if (artifact) {
+        usedArtifactIds.add(artifact.id);
+        const imageButton = document.createElement('button');
+        imageButton.type = 'button';
+        imageButton.className = 'result-image-button';
+        imageButton.setAttribute('aria-label', `Open ${artifact.name || 'returned image'}`);
+        const image = document.createElement('img');
+        image.className = 'result-image-thumb';
+        image.src = artifact.previewUrl;
+        image.alt = artifact.name || 'Image returned by tool';
+        imageButton.append(image);
+        imageButton.addEventListener('click', () => openArtifactDialog(artifact));
+        const imageDetails = document.createElement('div');
+        imageDetails.className = 'result-image-details';
+        const imageName = document.createElement('span');
+        imageName.textContent = `${artifact.name || 'Returned image'} · ${artifact.mimeType || 'image'} · ${artifactProvenance(artifact)}`;
+        const download = document.createElement('a');
+        download.href = artifact.downloadUrl;
+        download.download = artifact.name || 'tool-image';
+        download.textContent = 'Download original';
+        imageDetails.append(imageName, download);
+        block.append(imageButton, imageDetails);
+        outputStrings.push(`[Image: ${artifact.name || 'Returned image'}]`);
+      } else {
+        const note = document.createElement('p');
+        note.className = 'unsupported-image-note';
+        note.textContent = `Image preview unavailable${item.mimeType ? ` (${item.mimeType})` : ''}.`;
+        block.append(note);
+        outputStrings.push(note.textContent);
+      }
+      content.append(block);
+      continue;
+    }
     const pre = document.createElement('pre');
     pre.className = `output-text${reportedError ? ' output-error' : ''}`;
     const value = item?.type === 'text' ? escapeText(item.text) : JSON.stringify(item, null, 2);
@@ -679,7 +886,15 @@ function renderResult(result, request, durationMs) {
     block.append(label, pre);
     content.append(block);
   }
-  lastOutput = JSON.stringify(result, null, 2) ?? outputStrings.join('\n\n');
+  const copyable = result && typeof result === 'object' ? { ...result } : result;
+  if (copyable && Array.isArray(result?.content)) {
+    copyable.content = result.content.map((item, contentIndex) => {
+      if (item?.type !== 'image') return item;
+      const { data: _encodedImage, ...summary } = item;
+      return { ...summary, previewUnavailable: !imageArtifacts.some((artifact) => artifact.contentIndex === contentIndex) };
+    });
+  }
+  lastOutput = JSON.stringify(copyable, null, 2) ?? outputStrings.join('\n\n');
   lastRequest = JSON.stringify(request, null, 2);
   byId('result-kind').textContent = `${items.length + (result?.structuredContent !== undefined ? 1 : 0)} output ${items.length === 1 ? 'block' : 'blocks'}`;
   byId('result-duration').textContent = `${durationMs} ms`;
@@ -707,8 +922,14 @@ async function runTool(event) {
       body: JSON.stringify({ arguments: parsed.arguments }),
     });
     if (requestId === activeCall && selectedTool?.name === toolName) {
-      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0);
+      const callArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
+      const byId = new Map(galleryArtifacts.map((artifact) => [artifact.id, artifact]));
+      for (const artifact of callArtifacts) byId.set(artifact.id, artifact);
+      galleryArtifacts = [...byId.values()].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
+      renderGallery();
+      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts);
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
+      await refreshGallery();
     }
   } catch (error) {
     if (requestId !== activeCall || selectedTool?.name !== toolName) return;
@@ -816,6 +1037,29 @@ byId('clear-recent').addEventListener('click', () => {
   recentCalls = [];
   renderRecentCalls();
 });
+byId('gallery-tab').addEventListener('click', async () => {
+  byId('gallery-tab').classList.add('active');
+  byId('gallery-tab').setAttribute('aria-selected', 'true');
+  for (const tabId of ['explorer-tab', 'workflows-tab']) {
+    byId(tabId).classList.remove('active');
+    byId(tabId).setAttribute('aria-selected', 'false');
+  }
+  byId('empty-state').classList.add('hidden');
+  byId('tool-view').classList.add('hidden');
+  byId('catalog-view').classList.add('hidden');
+  byId('workflow-view').classList.add('hidden');
+  document.querySelector('.connect-panel').classList.add('hidden');
+  byId('discovery-summary').classList.add('hidden');
+  byId('artifact-gallery-view').classList.remove('hidden');
+  document.querySelector('.rail').classList.add('gallery-mode');
+  byId('crumb-tool').textContent = 'Artifact Gallery';
+  await refreshGallery();
+});
+byId('refresh-artifacts').addEventListener('click', refreshGallery);
+byId('compare-artifacts').addEventListener('click', () => {
+  if (compareArtifactIds.size === 2) openArtifactDialog(null, true);
+});
+byId('close-artifact-dialog').addEventListener('click', () => byId('artifact-viewer').close());
 byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), 'Copy example '));
 byId('copy-result').addEventListener('click', async () => {
   if (!lastOutput) return;
@@ -843,4 +1087,6 @@ document.addEventListener('keydown', (event) => {
 
 updateTransportFields();
 renderRecentCalls();
+renderGallery();
+void refreshGallery();
 loadProfiles().then(loadState);

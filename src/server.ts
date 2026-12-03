@@ -17,6 +17,7 @@ import {
 } from "./workflow_composer/workflow.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
+import { ArtifactStore } from "./artifact_gallery/store.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -92,8 +93,32 @@ async function main(): Promise<void> {
 
   const app = express();
   app.use(express.json({ limit: "20mb" }));
-  const playground = mountConnectionPlayground(app);
+  const artifacts = new ArtifactStore();
+  const playground = mountConnectionPlayground(app, undefined, artifacts);
   const currentClient = () => client ?? playground.getClient();
+
+  app.get("/api/artifacts", (_request, response) => {
+    response.json({ artifacts: artifacts.list() });
+  });
+
+  app.get("/api/artifacts/:id/:format", (request, response) => {
+    if (request.params.format !== "preview" && request.params.format !== "download") {
+      response.status(404).json({ error: "Artifact not found." });
+      return;
+    }
+    const artifact = artifacts.get(request.params.id);
+    if (!artifact) {
+      response.status(404).json({ error: "Artifact not found." });
+      return;
+    }
+    response.set("Content-Type", artifact.mimeType);
+    response.set("Cache-Control", "no-store");
+    response.set("X-Content-Type-Options", "nosniff");
+    if (request.params.format === "download") {
+      response.set("Content-Disposition", `attachment; filename="${artifact.name}"`);
+    }
+    response.send(artifact.bytes);
+  });
   mountResourcePacks(
     app,
     currentClient,
@@ -129,7 +154,7 @@ async function main(): Promise<void> {
     }
     try {
       const result = await connectedClient.callTool({ name: request.params.name, arguments: supplied ?? {} });
-      response.json(result);
+      response.json({ ...result, artifacts: artifacts.capture(request.params.name, result) });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
     }
@@ -167,9 +192,11 @@ async function main(): Promise<void> {
     }
     try {
       const result = await connectedClient.callTool({ name: step.tool, arguments: argumentsObject });
+      const callArtifacts = artifacts.capture(step.tool, result);
       response.json({
         arguments: argumentsObject,
         result,
+        artifacts: callArtifacts,
         workflowSummary: summarizeWorkflow(workflow),
       });
     } catch (error) {
@@ -193,10 +220,12 @@ async function main(): Promise<void> {
       return connectedClient.listTools(incoming.params?.cursor ? { cursor: incoming.params.cursor } : undefined);
     });
     bridge.setRequestHandler(CallToolRequestSchema, async (incoming) => {
-      return connectedClient.callTool({
+      const result = await connectedClient.callTool({
         name: incoming.params.name,
         arguments: incoming.params.arguments ?? {},
       });
+      artifacts.capture(incoming.params.name, result);
+      return result;
     });
 
     const cleanup = () => {

@@ -34,7 +34,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   return {
     content: [
       { type: 'text', text: note ? `Two original images${note ? ` · ${note}` : ''}` : 'Two original images are ready to preview.' },
-      ...artwork.map((image) => ({ type: 'image', mimeType: 'image/png', data: image.data })),
+      ...artwork.map((image) => ({ type: 'image', mimeType: 'image/png', data: image.data, _meta: { filename: image.file } })),
     ],
   };
 });
