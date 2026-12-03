@@ -48,6 +48,42 @@ npm run dev -- --demo /absolute/path/to/sample-files
 
 The bridge's Streamable HTTP endpoint is <http://127.0.0.1:3000/mcp>. Set `PORT` to change the local app port. The server binds to `127.0.0.1` by default.
 
+## Import an OpenAPI description
+
+The importer turns an OpenAPI 3.x document into MCP tools, grouped by tag. Start the included Pet Store fixture in one terminal:
+
+```sh
+node examples/petstore-server.mjs
+```
+
+In another terminal, build the workspace CLI and start the bridge:
+
+```sh
+npm ci
+npm run build
+PATH="$PWD/bin:$PATH" mcp-bridge import-openapi examples/petstore.yaml --serve --port 7331
+```
+
+The CLI accepts a local YAML or JSON file, or an OpenAPI document URL. The Pet Store document exposes `list_pets`, `get_pet`, and `create_pet`; their generated schemas include the documented query, path, header, and JSON-body inputs. The bridge endpoint is <http://127.0.0.1:7331/mcp>.
+
+To preview before enabling a bridge, run `npm run dev`, open **OpenAPI**, choose a local document or URL, and select **Preview operations**. Choose an operation to inspect its generated inputs, try it against the API, and review the HTTP request and response. **Enable MCP bridge** becomes available after a successful try.
+
+You can verify the upstream fixture directly with curl:
+
+```sh
+curl 'http://127.0.0.1:7332/pets?limit=1' -H 'X-Request-Id: smoke-1'
+curl 'http://127.0.0.1:7332/pets/1'
+curl 'http://127.0.0.1:7332/pets' -X POST -H 'Content-Type: application/json' -d '{"name":"Rex","status":"available"}'
+```
+
+Then verify the generated MCP tools over the bridge with Streamable HTTP. The `tools/list` response should include `list_pets`; the final request invokes it with the generated `limit` argument:
+
+```sh
+curl http://127.0.0.1:7331/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-smoke","version":"1.0"}}}'
+curl http://127.0.0.1:7331/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-03-26' -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+curl http://127.0.0.1:7331/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-03-26' -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_pets","arguments":{"limit":1,"X-Request-Id":"smoke-2"}}}'
+```
+
 ## Workflows
 
 Open **Workflows** in the browser to save reusable sequences of MCP tools. Add steps in order, declare workflow inputs, and map arguments with JSON references such as `{ "$input": "filePath" }` or `{ "$step": "read", "path": "structuredContent.content" }`. Run the workflow to see each step's resolved arguments and result; any step can be rerun with earlier results retained. Workflows are stored in this browser's local storage and can be exported or imported as JSON. The export includes a readable step summary.
@@ -72,6 +108,7 @@ npm run test:protocol
 npm run test:resource-packs-exports
 npm run smoke:resource-packs
 npm run build
+npm run test:openapi
 ```
 
-The resource-pack export check covers section order, HTML escaping, and internal links. The browser smoke uses Playwright Chromium to connect to the file-backed notes library, arrange three resources, export both formats, and read the HTML with networking disabled. Install the browser with `PLAYWRIGHT_BROWSERS_PATH=.tmp/playwright npm_config_cache=.tmp/npm-cache npx playwright install chromium` when running that smoke locally. The connection-playground smoke connects to the included stdio MCP server and a real Streamable HTTP bridge, inspects a live schema and resource, invokes tools, and verifies the returned results and JSON-RPC request examples. The workflow smoke covers input and prior-result mappings; the protocol smoke covers the standalone Streamable HTTP bridge.
+The resource-pack export check covers section order, HTML escaping, and internal links. The browser smoke uses Playwright Chromium to connect to the file-backed notes library, arrange three resources, export both formats, and read the HTML with networking disabled. Install the browser with `PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npm_config_cache=.cache/npm-cache npx playwright install chromium` when running that smoke locally. The connection-playground smoke connects to the included stdio MCP server and a real Streamable HTTP bridge, inspects a live schema and resource, invokes tools, and verifies the returned results and JSON-RPC request examples. The workflow smoke covers input and prior-result mappings; the protocol smoke covers the standalone Streamable HTTP bridge; the OpenAPI smoke parses the fixture, previews and tries requests, lists generated tools, and invokes all generated request shapes.

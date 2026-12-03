@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "mcp-bridge": "bin/mcp-bridge"
+  },
   "scripts": {
     "dev": "tsx src/server.ts",
     "playground:demo": "npm run dev",
@@ -15,6 +18,7 @@
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
     "test:tool-recipes": "node --import tsx tests/tool-recipes.test.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
+    "test:openapi": "node tests/openapi-import-smoke.mjs && node tests/openapi-import-browser-smoke.mjs",
     "test:playground": "node tests/connection-playground-smoke.mjs",
     "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",
     "smoke:artifact-gallery": "node tests/artifact-gallery-browser-smoke.mjs",
@@ -24,7 +28,8 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@modelcontextprotocol/server-filesystem": "1.0.0",
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.3",

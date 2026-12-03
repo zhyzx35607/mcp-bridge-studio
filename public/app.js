@@ -200,6 +200,7 @@ function readProfile() {
 }
 
 function selectCatalog(type) {
+  if (byId('openapi-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCatalog = type;
   const labels = { tools: 'Tools', resources: 'Resources', prompts: 'Prompts' };
   byId('catalog-title').textContent = labels[type];
@@ -564,7 +565,7 @@ function clearSelection() {
 }
 
 function selectTool(tool) {
-  if (byId('gallery-tab').classList.contains('active') || byId('tool-recipes-tab').classList.contains('active')) byId('explorer-tab').click();
+  if (byId('openapi-tab').classList.contains('active') || byId('gallery-tab').classList.contains('active') || byId('tool-recipes-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCall += 1;
   runButton.disabled = false;
   runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
@@ -957,6 +958,384 @@ async function runTool(event) {
     }
   }
 }
+
+let openApiImport = { source: '', filename: '', operations: [], selected: null, tested: false, enabled: false };
+
+function setOpenApiNotice(message = '', error = false) {
+  const notice = byId('openapi-notice');
+  notice.textContent = message;
+  notice.classList.toggle('hidden', !message);
+  notice.classList.toggle('error', error);
+}
+
+function resetOpenApiResult() {
+  openApiImport.tested = false;
+  byId('openapi-try-state').textContent = 'Try an operation to inspect its request and response.';
+  byId('openapi-launch').disabled = true;
+  byId('openapi-response-status').textContent = 'Waiting';
+  const content = byId('openapi-output-content');
+  content.replaceChildren();
+  const placeholder = document.createElement('div');
+  placeholder.className = 'workflow-result-placeholder';
+  placeholder.textContent = 'Try an operation to see the generated HTTP request and API response.';
+  content.append(placeholder);
+}
+
+function invalidateOpenApiPreview() {
+  openApiImport.source = '';
+  openApiImport.filename = '';
+  openApiImport.operations = [];
+  openApiImport.selected = null;
+  openApiImport.enabled = false;
+  byId('openapi-operation-count').textContent = 'No document';
+  byId('openapi-selected-title').textContent = 'Select an operation';
+  byId('openapi-selected-description').textContent = 'Generated parameters and a live request preview will appear here.';
+  byId('openapi-method').classList.add('hidden');
+  byId('openapi-arguments-form').replaceChildren();
+  byId('openapi-try').disabled = true;
+  byId('openapi-launch').textContent = 'Enable MCP bridge';
+  byId('openapi-bridge-state').textContent = 'BRIDGE NOT ENABLED';
+  byId('openapi-bridge-state').classList.remove('enabled');
+  const sourceKind = document.querySelector('input[name="openapi-source-kind"]:checked').value;
+  const selectedFile = byId('openapi-file').files?.[0];
+  byId('openapi-source-name').textContent = sourceKind === 'file'
+    ? (selectedFile?.name || 'Select a YAML or JSON file.')
+    : (byId('openapi-url').value.trim() || 'Enter a document URL.');
+  const operations = byId('openapi-operations');
+  operations.replaceChildren();
+  const empty = document.createElement('p');
+  empty.className = 'workflow-muted';
+  empty.textContent = 'Load a document to inspect its operations.';
+  operations.append(empty);
+  resetOpenApiResult();
+}
+
+async function readOpenApiSource() {
+  const kind = document.querySelector('input[name="openapi-source-kind"]:checked').value;
+  if (kind === 'url') {
+    const source = byId('openapi-url').value.trim();
+    if (!source) throw new Error('Enter the URL of an OpenAPI document.');
+    try { new URL(source); } catch { throw new Error('Enter a valid document URL.'); }
+    return { source, filename: source.split('/').pop()?.split('?')[0] || 'openapi-url' };
+  }
+  const file = byId('openapi-file').files?.[0];
+  if (!file) throw new Error('Choose a local YAML or JSON document.');
+  const source = await file.text();
+  if (!source.trim()) throw new Error('The selected document is empty.');
+  return { source, filename: file.name };
+}
+
+function showOpenApiView() {
+  for (const id of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
+    byId(id).classList.remove('active');
+    byId(id).setAttribute('aria-selected', 'false');
+  }
+  byId('openapi-tab').classList.add('active');
+  byId('openapi-tab').setAttribute('aria-selected', 'true');
+  for (const id of ['empty-state', 'tool-view', 'catalog-view', 'workflow-view', 'tool-recipe-view', 'artifact-gallery-view']) byId(id).classList.add('hidden');
+  document.querySelector('.connect-panel').classList.add('hidden');
+  byId('discovery-summary').classList.add('hidden');
+  document.querySelector('.rail').classList.remove('gallery-mode', 'workflows-mode');
+  byId('openapi-view').classList.remove('hidden');
+  byId('crumb-tool').textContent = 'OpenAPI Import';
+}
+
+function renderOpenApiOperations() {
+  const container = byId('openapi-operations');
+  container.replaceChildren();
+  const groups = new Map();
+  for (const operation of openApiImport.operations) {
+    const group = operation.group || 'Other operations';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(operation);
+  }
+  for (const [groupName, operations] of groups) {
+    const group = document.createElement('section');
+    group.className = 'openapi-group';
+    const title = document.createElement('h4');
+    title.className = 'openapi-group-title';
+    title.textContent = groupName;
+    group.append(title);
+    for (const operation of operations) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `openapi-operation${openApiImport.selected?.name === operation.name ? ' active' : ''}`;
+      button.setAttribute('aria-pressed', String(openApiImport.selected?.name === operation.name));
+      const method = document.createElement('span');
+      method.className = 'openapi-method';
+      method.dataset.method = String(operation.method || 'GET').toUpperCase();
+      method.textContent = String(operation.method || 'GET').toUpperCase();
+      const copy = document.createElement('span');
+      copy.className = 'openapi-operation-copy';
+      const name = document.createElement('span');
+      name.className = 'openapi-operation-name';
+      name.textContent = operation.name;
+      const path = document.createElement('span');
+      path.className = 'openapi-operation-path';
+      path.textContent = operation.path || '';
+      copy.append(name, path);
+      button.append(method, copy);
+      button.addEventListener('click', () => selectOpenApiOperation(operation));
+      group.append(button);
+    }
+    container.append(group);
+  }
+}
+
+function selectOpenApiOperation(operation) {
+  openApiImport.selected = operation;
+  byId('openapi-selected-title').textContent = operation.name;
+  byId('openapi-selected-description').textContent = operation.description || 'No description is documented for this operation.';
+  const method = byId('openapi-method');
+  method.textContent = String(operation.method || 'GET').toUpperCase();
+  method.dataset.method = method.textContent;
+  method.classList.remove('hidden');
+  const form = byId('openapi-arguments-form');
+  form.replaceChildren();
+  const schema = operation.inputSchema || {};
+  const properties = schema.properties || {};
+  const required = new Set(schema.required || []);
+  if (Object.keys(properties).length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'workflow-muted';
+    empty.textContent = 'This operation takes no inputs.';
+    form.append(empty);
+  }
+  for (const [name, property] of Object.entries(properties)) {
+    form.append(makeOpenApiArgument(name, property || {}, required.has(name)));
+  }
+  byId('openapi-try').disabled = false;
+  resetOpenApiResult();
+  renderOpenApiOperations();
+  setOpenApiNotice('');
+}
+
+function makeOpenApiArgument(name, schema, isRequired) {
+  const label = document.createElement('label');
+  label.className = 'openapi-argument';
+  const title = document.createElement('span');
+  title.append(document.createTextNode(name));
+  if (isRequired) {
+    const required = document.createElement('b');
+    required.className = 'openapi-required';
+    required.textContent = 'required';
+    title.append(required);
+  }
+  if (schema.type) {
+    const type = document.createElement('code');
+    type.textContent = schema.type;
+    title.append(type);
+  }
+  label.append(title);
+  let control;
+  if (Array.isArray(schema.enum)) {
+    control = document.createElement('select');
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = 'Choose…';
+    control.append(empty);
+    for (const value of schema.enum) {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = String(value);
+      control.append(option);
+    }
+  } else if (schema.type === 'boolean') {
+    control = document.createElement('select');
+    for (const [value, text] of [['', 'Choose…'], ['true', 'true'], ['false', 'false']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      control.append(option);
+    }
+  } else if (schema.type === 'object' || schema.type === 'array') {
+    control = document.createElement('textarea');
+    control.placeholder = schema.type === 'array' ? '[]' : '{}';
+  } else {
+    control = document.createElement('input');
+    control.type = schema.type === 'integer' || schema.type === 'number' ? 'number' : 'text';
+    if (schema.type === 'integer') control.step = '1';
+    if (schema.format === 'date' || schema.format === 'date-time') control.placeholder = schema.format === 'date' ? 'YYYY-MM-DD' : 'ISO 8601 date and time';
+  }
+  control.dataset.openapiName = name;
+  control.dataset.openapiType = schema.type || (Array.isArray(schema.enum) ? 'string' : 'string');
+  control.required = isRequired;
+  if (schema.default !== undefined) control.value = typeof schema.default === 'string' ? schema.default : JSON.stringify(schema.default);
+  label.append(control);
+  if (schema.description) {
+    const help = document.createElement('small');
+    help.className = 'openapi-help';
+    help.textContent = schema.description;
+    label.append(help);
+  }
+  return label;
+}
+
+function collectOpenApiArguments() {
+  const result = {};
+  for (const control of byId('openapi-arguments-form').querySelectorAll('[data-openapi-name]')) {
+    const name = control.dataset.openapiName;
+    const type = control.dataset.openapiType;
+    const value = control.value;
+    if (value === '') {
+      if (control.required) throw new Error(`Enter a value for ${name}.`);
+      continue;
+    }
+    if (type === 'boolean') result[name] = value === 'true';
+    else if (type === 'integer' || type === 'number') {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || (type === 'integer' && !Number.isInteger(parsed))) throw new Error(`${name} must be a valid ${type}.`);
+      result[name] = parsed;
+    } else if (type === 'array' || type === 'object') {
+      try { result[name] = JSON.parse(value); }
+      catch { throw new Error(`${name} must be valid JSON.`); }
+    } else result[name] = value;
+  }
+  return result;
+}
+
+function appendOpenApiOutputBlock(container, labelText, value) {
+  const block = document.createElement('div');
+  block.className = 'openapi-output-block';
+  const label = document.createElement('div');
+  label.className = 'openapi-output-label';
+  label.textContent = labelText;
+  const pre = document.createElement('pre');
+  pre.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  block.append(label, pre);
+  container.append(block);
+}
+
+async function previewOpenApi() {
+  const button = byId('openapi-preview');
+  button.disabled = true;
+  button.textContent = 'Parsing…';
+  setOpenApiNotice('');
+  try {
+    const { source, filename } = await readOpenApiSource();
+    const payload = await api('/api/openapi/preview', { method: 'POST', body: JSON.stringify({ source, filename }) });
+    openApiImport = { source, filename, operations: Array.isArray(payload.operations) ? payload.operations : [], selected: null, tested: false, enabled: false };
+    byId('openapi-operation-count').textContent = `${openApiImport.operations.length} ${openApiImport.operations.length === 1 ? 'operation' : 'operations'}`;
+    byId('openapi-source-name').textContent = filename;
+    renderOpenApiOperations();
+    byId('openapi-selected-title').textContent = 'Select an operation';
+    byId('openapi-selected-description').textContent = 'Choose a generated tool to inspect its inputs and try a live request.';
+    byId('openapi-arguments-form').replaceChildren();
+    byId('openapi-try').disabled = true;
+    byId('openapi-launch').disabled = true;
+    byId('openapi-bridge-state').textContent = 'BRIDGE NOT ENABLED';
+    byId('openapi-bridge-state').classList.remove('enabled');
+    resetOpenApiResult();
+    if (openApiImport.operations.length === 0) setOpenApiNotice('This document has no supported operations.', true);
+  } catch (error) {
+    invalidateOpenApiPreview();
+    setOpenApiNotice(error instanceof Error ? error.message : 'Could not parse this OpenAPI document.', true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Preview operations';
+  }
+}
+
+async function tryOpenApiOperation() {
+  if (!openApiImport.selected) return;
+  let argumentsObject;
+  try { argumentsObject = collectOpenApiArguments(); }
+  catch (error) { setOpenApiNotice(error instanceof Error ? error.message : 'Check the operation inputs.', true); return; }
+  const button = byId('openapi-try');
+  button.disabled = true;
+  byId('openapi-try-state').textContent = 'Sending request…';
+  byId('openapi-response-status').textContent = 'Running';
+  setOpenApiNotice('');
+  try {
+    const payload = await api('/api/openapi/try', {
+      method: 'POST',
+      body: JSON.stringify({ source: openApiImport.source, filename: openApiImport.filename, operation: openApiImport.selected.name, arguments: argumentsObject }),
+    });
+    const content = byId('openapi-output-content');
+    content.replaceChildren();
+    appendOpenApiOutputBlock(content, 'Generated HTTP request', payload.request || {});
+    appendOpenApiOutputBlock(content, `API response${payload.response?.status ? ` · HTTP ${payload.response.status}` : ''}`, payload.response ?? payload);
+    const status = Number(payload.response?.status);
+    const success = Number.isFinite(status) && status >= 200 && status < 400;
+    openApiImport.tested = success;
+    byId('openapi-response-status').textContent = Number.isFinite(status) ? `HTTP ${status}` : (success ? 'Succeeded' : 'Completed');
+    byId('openapi-try-state').textContent = success ? 'Request inspected; bridge can be enabled.' : 'Inspect the response, then adjust inputs or source.';
+    byId('openapi-launch').disabled = !success;
+    if (!success) setOpenApiNotice('The API did not return a successful status, so bridge launch remains disabled.', true);
+  } catch (error) {
+    byId('openapi-response-status').textContent = 'Failed';
+    byId('openapi-try-state').textContent = 'The request failed; bridge launch is disabled.';
+    setOpenApiNotice(error instanceof Error ? error.message : 'The API request failed.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function launchOpenApiBridge() {
+  if (!openApiImport.tested) return;
+  const button = byId('openapi-launch');
+  button.disabled = true;
+  button.textContent = 'Enabling…';
+  setOpenApiNotice('');
+  try {
+    const payload = await api('/api/openapi/launch', {
+      method: 'POST',
+      body: JSON.stringify({ source: openApiImport.source, filename: openApiImport.filename }),
+    });
+    openApiImport.enabled = true;
+    byId('openapi-bridge-state').textContent = 'MCP BRIDGE ENABLED';
+    byId('openapi-bridge-state').classList.add('enabled');
+    byId('openapi-try-state').textContent = 'Generated operations are available through the local MCP bridge.';
+    button.textContent = 'Bridge enabled';
+    if (Array.isArray(payload.tools)) {
+      tools = payload.tools;
+      byId('tool-tab-count').textContent = String(tools.length);
+      byId('tool-count').textContent = String(tools.length);
+      renderToolList();
+    }
+    setOpenApiNotice(`Enabled ${payload.tools?.length ?? openApiImport.operations.length} MCP tools. Connect an MCP client to the local /mcp endpoint.`);
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Enable MCP bridge';
+    setOpenApiNotice(error instanceof Error ? error.message : 'Could not enable the MCP bridge.', true);
+  }
+}
+
+byId('openapi-tab').addEventListener('click', showOpenApiView);
+for (const tabId of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
+  byId(tabId).addEventListener('click', () => {
+    byId('openapi-tab').classList.remove('active');
+    byId('openapi-tab').setAttribute('aria-selected', 'false');
+    byId('openapi-view').classList.add('hidden');
+  });
+}
+document.querySelectorAll('input[name="openapi-source-kind"]').forEach((control) => control.addEventListener('change', () => {
+  const isFile = control.value === 'file' && control.checked;
+  byId('openapi-file-source').classList.toggle('hidden', !isFile);
+  byId('openapi-url-source').classList.toggle('hidden', isFile);
+  invalidateOpenApiPreview();
+}));
+byId('openapi-file').addEventListener('change', () => {
+  const file = byId('openapi-file').files?.[0];
+  byId('openapi-source-name').textContent = file?.name || 'Select a YAML or JSON file.';
+  invalidateOpenApiPreview();
+});
+byId('openapi-url').addEventListener('input', invalidateOpenApiPreview);
+byId('openapi-arguments-form').addEventListener('input', () => {
+  if (openApiImport.tested) {
+    resetOpenApiResult();
+    byId('openapi-try-state').textContent = 'Inputs changed; try this operation again before enabling the bridge.';
+  }
+});
+byId('openapi-arguments-form').addEventListener('change', () => {
+  if (openApiImport.tested) {
+    resetOpenApiResult();
+    byId('openapi-try-state').textContent = 'Inputs changed; try this operation again before enabling the bridge.';
+  }
+});
+byId('openapi-preview').addEventListener('click', previewOpenApi);
+byId('openapi-try').addEventListener('click', tryOpenApiOperation);
+byId('openapi-launch').addEventListener('click', launchOpenApiBridge);
 
 form.addEventListener('submit', runTool);
 byId('refresh-button').addEventListener('click', loadState);

@@ -346,6 +346,61 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .recipe-confirm-dialog .output-json { max-height: 45vh; margin: 12px 0; }
 .recipe-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
+/* OpenAPI importer */
+.openapi-view { width: 100%; max-width: 1250px; margin: 0 auto; padding: 30px 0; }
+.openapi-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 19px; }
+.openapi-heading h2 { margin: 8px 0 5px; font: 600 24px/1.2 'Manrope', sans-serif; letter-spacing: -.65px; }
+.openapi-heading p { margin: 0; color: #89948c; font-size: 11px; line-height: 1.6; }
+.openapi-state { padding: 6px 8px; color: #879388; border: 1px solid #354039; border-radius: 4px; font: 8px 'DM Mono', monospace; white-space: nowrap; }
+.openapi-state.enabled { color: #bce6a5; border-color: #465a42; background: #1a241b; }
+.openapi-layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(330px, 1.05fr); gap: 13px; align-items: start; }
+.openapi-builder, .openapi-runner { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.openapi-panel { min-width: 0; overflow: hidden; border: 1px solid #303a33; border-radius: 8px; background: #151a17ed; box-shadow: 0 12px 30px #0000000a; }
+.openapi-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 57px; padding: 11px 13px; border-bottom: 1px solid #29312b; }
+.openapi-panel-heading h3 { margin: 4px 0 0; color: #e5ebe5; font: 600 12px 'Manrope', sans-serif; }
+.openapi-source-controls { display: flex; gap: 14px; padding: 12px 13px 0; }
+.openapi-source-option { display: inline-flex; align-items: center; gap: 6px; color: #a5afa6; font: 9px 'DM Mono', monospace; cursor: pointer; }
+.openapi-source-option input { width: 13px; height: 13px; margin: 0; accent-color: var(--green); }
+.openapi-source-field { padding: 11px 13px 0; }
+.openapi-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #9da89f; font: 9px 'DM Mono', monospace; }
+.openapi-field input { width: 100%; min-width: 0; min-height: 34px; padding: 7px 9px; color: #e2eae2; border: 1px solid #323c35; border-radius: 5px; outline: 0; background: #101512; font: 10px 'DM Mono', monospace; }
+.openapi-field input:focus { border-color: #799269; box-shadow: 0 0 0 2px #a7ed7214; }
+.openapi-field input[type=file] { padding: 6px; color: #929d93; }
+.openapi-help { margin: 6px 0 0; color: #748078; font-size: 9px; line-height: 1.5; }
+.openapi-source-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; margin-top: 11px; padding: 9px 13px; border-top: 1px solid #29312b; background: #171d19; }
+.openapi-muted { min-width: 0; color: #7c887f; font: 8px/1.5 'DM Mono', monospace; }
+.openapi-operations { display: flex; flex-direction: column; gap: 11px; max-height: 57vh; overflow: auto; padding: 11px; }
+.openapi-group { display: flex; flex-direction: column; gap: 4px; }
+.openapi-group-title { margin: 2px 3px 4px; color: #8f9b91; font: 8px 'DM Mono', monospace; letter-spacing: .8px; text-transform: uppercase; }
+.openapi-operation { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 8px; color: #bbc5bc; text-align: left; border: 1px solid #2d372f; border-radius: 5px; background: #111613; cursor: pointer; }
+.openapi-operation:hover, .openapi-operation.active { color: #edf4eb; border-color: #52644d; background: #1a231c; }
+.openapi-operation-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.openapi-operation-name { overflow: hidden; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.openapi-operation-path { overflow: hidden; color: #728076; font: 8px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.openapi-method { flex: 0 0 auto; min-width: 43px; padding: 4px 5px; color: #b9dfa7; border: 1px solid #364837; border-radius: 3px; background: #1a261d; font: 8px 'DM Mono', monospace; text-align: center; }
+.openapi-method[data-method="POST"], .openapi-method[data-method="PATCH"] { color: #e3ca91; border-color: #554b35; background: #252118; }
+.openapi-method[data-method="DELETE"] { color: #e5a19a; border-color: #563c38; background: #261b1a; }
+.openapi-description { margin: 0; padding: 11px 13px 2px; color: #929e94; font-size: 10px; line-height: 1.55; }
+.openapi-arguments-form { display: flex; flex-direction: column; gap: 9px; padding: 10px 13px 12px; }
+.openapi-argument { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: #9da89f; font: 9px 'DM Mono', monospace; }
+.openapi-argument > span { display: flex; align-items: center; gap: 6px; }
+.openapi-argument code { color: #6f7d73; font: 8px 'DM Mono', monospace; }
+.openapi-argument input, .openapi-argument select, .openapi-argument textarea { width: 100%; min-width: 0; min-height: 32px; padding: 7px 8px; color: #dce5dc; border: 1px solid #323c35; border-radius: 5px; outline: 0; background: #101512; font: 9px/1.5 'DM Mono', monospace; }
+.openapi-argument textarea { min-height: 76px; resize: vertical; }
+.openapi-argument input:focus, .openapi-argument select:focus, .openapi-argument textarea:focus { border-color: #799269; box-shadow: 0 0 0 2px #a7ed7214; }
+.openapi-required { color: #e8b9a6; font-size: 8px; }
+.openapi-run-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 13px; border-top: 1px solid #29312b; background: #171d19; }
+.openapi-output-content { display: flex; flex-direction: column; gap: 10px; min-height: 123px; padding: 11px; }
+.openapi-output-block { min-width: 0; }
+.openapi-output-label { margin-bottom: 5px; color: #89978b; font: 8px 'DM Mono', monospace; letter-spacing: .5px; text-transform: uppercase; }
+.openapi-output-content pre { max-height: 280px; margin: 0; padding: 9px; overflow: auto; color: #c5d6c1; border: 1px solid #2b362e; border-radius: 4px; background: #0f1411; font: 8px/1.6 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.openapi-launch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 13px; border-top: 1px solid #29312b; background: #171d19; }
+.openapi-launch > div { display: flex; flex-direction: column; gap: 4px; }
+.openapi-launch strong { color: #b6c3b7; font-size: 9px; font-weight: 500; }
+.openapi-launch span { color: #77837a; font: 8px 'DM Mono', monospace; }
+.openapi-operations .workflow-muted { padding: 10px 3px; }
+.openapi-view > .workflow-notice { margin-top: 12px; }
+
 /* Artifact Gallery */
 .rail.gallery-mode { background: #121714; }
 .rail.gallery-mode .tool-list, .rail.gallery-mode .search-box { opacity: .62; }
@@ -401,6 +456,8 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .workflow-page-heading { flex-direction: column; }
   .workflow-toolbar { justify-content: flex-start; }
   .workflow-layout { grid-template-columns: minmax(0, 1fr); }
+  .openapi-layout { grid-template-columns: minmax(0, 1fr); }
+  .openapi-operations { max-height: 38vh; }
   .artifact-gallery-heading { flex-direction: column; }
   .artifact-gallery-actions { justify-content: flex-start; }
   .artifact-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -408,6 +465,7 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 @media (max-width: 650px) {
   .content-navigation { gap: 10px; }
   .content-topline { gap: 8px; }
+  .workspace-tabs { max-width: 100%; overflow-x: auto; }
   .workspace-tabs { gap: 0; padding: 2px; }
   .workspace-tab { padding: 5px 6px; font-size: 8px; }
   .workflow-view { padding-top: 21px; }
@@ -427,6 +485,11 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .recipe-final-actions { justify-content: stretch; }
   .recipe-final-actions .workflow-button { flex: 1; }
   .artifact-gallery-view { padding-top: 21px; }
+  .openapi-view { padding-top: 21px; }
+  .openapi-heading { flex-direction: column; }
+  .openapi-heading h2 { font-size: 21px; }
+  .openapi-source-actions, .openapi-run-actions, .openapi-launch { align-items: flex-start; flex-direction: column; }
+  .openapi-source-actions .workflow-button, .openapi-run-actions .workflow-button, .openapi-launch .workflow-button { width: 100%; }
   .artifact-gallery-heading h2 { font-size: 21px; }
   .artifact-gallery-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .gallery-selection-count { grid-column: 1 / -1; }

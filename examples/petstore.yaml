@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: Pet Store Fixture
+  version: 1.0.0
+  description: A small local API used by the OpenAPI importer smoke test.
+servers:
+  - url: http://127.0.0.1:7332
+tags:
+  - name: Pets
+    description: Browse and create pets.
+paths:
+  /pets:
+    get:
+      operationId: list_pets
+      summary: List pets
+      description: Return pets, optionally limited to the first few results.
+      tags: [Pets]
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of pets to return.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: X-Request-Id
+          in: header
+          description: Optional identifier echoed by the fixture.
+          required: false
+          schema:
+            type: string
+        - name: filter
+          in: query
+          style: deepObject
+          explode: true
+          description: Optional structured pet filters.
+          required: false
+          schema:
+            type: object
+            properties:
+              status:
+                type: string
+                enum: [available, adopted]
+      responses:
+        '200':
+          description: The matching pets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pet'
+    post:
+      operationId: create_pet
+      summary: Create a pet
+      description: Add a pet to the fixture store.
+      tags: [Pets]
+      parameters:
+        - name: X-Request-Id
+          in: header
+          description: Optional identifier echoed by the fixture.
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: The pet's name.
+                status:
+                  type: string
+                  enum: [available, adopted]
+                  default: available
+      responses:
+        '201':
+          description: The created pet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+  /pets/{petId}:
+    get:
+      operationId: get_pet
+      summary: Get a pet
+      description: Return one pet by its identifier.
+      tags: [Pets]
+      parameters:
+        - name: petId
+          in: path
+          description: The pet identifier.
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The requested pet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+        '404':
+          description: No pet has that identifier.
+components:
+  schemas:
+    Pet:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        status:
+          type: string
+          enum: [available, adopted]

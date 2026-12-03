@@ -70,6 +70,7 @@ try {
     const addButton = page.locator(`button[data-action="add-resource"][data-uri="${uri}"]`);
     await addButton.waitFor({ state: "visible" });
     await addButton.click();
+    await page.locator(`article.pack-section[data-uri="${uri}"]`).waitFor({ state: "visible" });
   }
 
   await page.locator("#pack-title").fill("Field Guide: Offline Notes");

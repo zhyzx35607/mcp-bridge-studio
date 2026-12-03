@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolRequest } from "@modelcontextprotocol/sdk/types.js";
 import {
   resolveStepArguments,
   summarizeWorkflow,
@@ -24,6 +24,7 @@ import {
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
+import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -32,6 +33,7 @@ type Options = {
   command?: string;
   args: string[];
   cwd?: string;
+  openApiSource?: string;
   host: string;
   port: number;
 };
@@ -40,6 +42,7 @@ function parseOptions(argv: string[]): Options {
   let command: string | undefined;
   let args: string[] = [];
   let cwd: string | undefined;
+  let openApiSource: string | undefined;
   let port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
 
@@ -56,6 +59,9 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--command") {
       command = argv[++i];
       if (!command) throw new Error("--command needs an executable path");
+    } else if (option === "--openapi") {
+      openApiSource = argv[++i];
+      if (!openApiSource) throw new Error("--openapi needs a file path or URL");
     } else if (option === "--arg") {
       const value = argv[++i];
       if (value === undefined) throw new Error("--arg needs a value");
@@ -63,7 +69,7 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--port") {
       port = Number(argv[++i]);
     } else if (option === "--help" || option === "-h") {
-      console.log(`MCP Connection Playground and Local HTTP Bridge\n\nUsage:\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n\nThe playground starts without an upstream server; connect from the browser. The filesystem demo is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
+      console.log(`MCP Connection Playground and Local HTTP Bridge\n\nUsage:\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n  mcp-bridge import-openapi <file-or-url> --serve [--port 7331]\n\nThe playground starts without an upstream server; connect from the browser. The filesystem demo is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
       process.exit(0);
     } else {
       throw new Error(`Unknown option: ${option}`);
@@ -73,12 +79,15 @@ function parseOptions(argv: string[]): Options {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT/--port must be an integer from 0 to 65535");
   }
-  return { command, args, cwd, host, port };
+  return { command, args, cwd, openApiSource, host, port };
 }
 
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
   if (options.cwd) options.cwd = await realpath(options.cwd);
+  let importedOpenApi: OpenApiImporter | undefined = options.openApiSource
+    ? await importOpenApi(options.openApiSource)
+    : undefined;
   let client: Client | undefined;
   if (options.command) {
     client = new Client({ name: "mcp-tool-explorer", version });
@@ -101,7 +110,62 @@ async function main(): Promise<void> {
   app.use(express.json({ limit: "20mb" }));
   const artifacts = new ArtifactStore();
   const playground = mountConnectionPlayground(app, undefined, artifacts);
-  const currentClient = () => client ?? playground.getClient();
+  const openApiClient = (): Client | undefined => importedOpenApi ? {
+    listTools: async () => ({ tools: importedOpenApi!.tools }),
+    callTool: (input: CallToolRequest["params"]) => importedOpenApi!.callTool({ name: input.name, arguments: input.arguments }),
+  } as unknown as Client : undefined;
+  const currentClient = () => importedOpenApi ? openApiClient() : client ?? playground.getClient();
+
+  app.post("/api/openapi/preview", async (request, response) => {
+    const source = request.body?.source;
+    if (typeof source !== "string" || source.length === 0) {
+      response.status(400).json({ error: "source must contain an OpenAPI document or URL" });
+      return;
+    }
+    try {
+      const importer = await importOpenApi(source, typeof request.body?.filename === "string" ? request.body.filename : undefined);
+      response.json({ operations: importer.operations.map((operation) => ({
+        name: operation.name,
+        group: operation.group,
+        method: operation.method,
+        path: operation.path,
+        description: operation.description || operation.summary,
+        inputSchema: operation.inputSchema,
+      })) });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/openapi/try", async (request, response) => {
+    const source = request.body?.source;
+    const name = request.body?.operation;
+    const args = request.body?.arguments ?? {};
+    if (typeof source !== "string" || typeof name !== "string" || !isRecord(args)) {
+      response.status(400).json({ error: "source, operation, and an arguments object are required" });
+      return;
+    }
+    try {
+      const importer = await importOpenApi(source, typeof request.body?.filename === "string" ? request.body.filename : undefined);
+      response.json(await importer.tryTool({ name, arguments: args }));
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/openapi/launch", async (request, response) => {
+    const source = request.body?.source;
+    if (typeof source !== "string" || source.length === 0) {
+      response.status(400).json({ error: "source must contain an OpenAPI document or URL" });
+      return;
+    }
+    try {
+      importedOpenApi = await importOpenApi(source, typeof request.body?.filename === "string" ? request.body.filename : undefined);
+      response.json({ tools: importedOpenApi.tools });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
 
   app.get("/api/artifacts", (_request, response) => {
     response.json({ artifacts: artifacts.list() });
@@ -314,7 +378,7 @@ async function main(): Promise<void> {
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : options.port;
     console.log(`MCP Connection Playground: http://${options.host}:${port}`);
-    console.log(`Streamable HTTP MCP endpoint (connect a server first): http://${options.host}:${port}/mcp`);
+    console.log(`Streamable HTTP MCP endpoint: http://${options.host}:${port}/mcp`);
   });
 
   const shutdown = () => {
