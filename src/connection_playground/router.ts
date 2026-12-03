@@ -1,0 +1,269 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import express, { type Express, type Router } from "express";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+export type StdioProfile = {
+  id: string;
+  name: string;
+  transport: "stdio";
+  command: string;
+  args: string[];
+  cwd?: string;
+};
+
+export type HttpProfile = {
+  id: string;
+  name: string;
+  transport: "http";
+  url: string;
+};
+
+export type ConnectionProfile = StdioProfile | HttpProfile;
+
+type Catalog = {
+  tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
+  resources: Awaited<ReturnType<Client["listResources"]>>["resources"];
+  prompts: Awaited<ReturnType<Client["listPrompts"]>>["prompts"];
+};
+
+type StoredProfiles = { profiles: ConnectionProfile[]; lastProfileId?: string };
+type ActiveConnection = { client: Client; transport: StdioClientTransport | StreamableHTTPClientTransport };
+
+const clientInfo = { name: "mcp-connection-playground", version: "1.0.0" };
+
+export function createConnectionPlayground(storageDirectory = path.resolve(process.cwd(), ".tmp")): {
+  router: Router;
+  close: () => Promise<void>;
+  getClient: () => Client | undefined;
+} {
+  const router = express.Router();
+  const profilesFile = path.join(storageDirectory, "connection-playground-profiles.json");
+  let stored: StoredProfiles | undefined;
+  let active: ActiveConnection | undefined;
+  let activeProfile: ConnectionProfile | undefined;
+  let connectionError: string | undefined;
+  let catalog: Catalog = { tools: [], resources: [], prompts: [] };
+
+  async function loadStored(): Promise<StoredProfiles> {
+    if (stored) return stored;
+    try {
+      const parsed = JSON.parse(await readFile(profilesFile, "utf8")) as StoredProfiles;
+      stored = { profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [], lastProfileId: parsed.lastProfileId };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      stored = { profiles: [] };
+    }
+    activeProfile = stored.profiles.find((profile) => profile.id === stored?.lastProfileId);
+    return stored;
+  }
+
+  async function persist(): Promise<void> {
+    const current = await loadStored();
+    await mkdir(storageDirectory, { recursive: true });
+    await writeFile(profilesFile, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+  }
+
+  async function closeActive(): Promise<void> {
+    const previous = active;
+    active = undefined;
+    catalog = { tools: [], resources: [], prompts: [] };
+    if (previous) {
+      await previous.client.close().catch(() => undefined);
+      await previous.transport.close().catch(() => undefined);
+    }
+  }
+
+  async function discover(client: Client): Promise<Catalog> {
+    const [tools, resources, prompts] = await Promise.all([
+      client.listTools().catch(() => ({ tools: [] })),
+      client.listResources().catch(() => ({ resources: [] })),
+      client.listPrompts().catch(() => ({ prompts: [] })),
+    ]);
+    return { tools: tools.tools, resources: resources.resources, prompts: prompts.prompts };
+  }
+
+  async function connect(profile: ConnectionProfile): Promise<void> {
+    await closeActive();
+    activeProfile = profile;
+    connectionError = undefined;
+    const client = new Client(clientInfo);
+    const transport = profile.transport === "stdio"
+      ? new StdioClientTransport({ command: profile.command, args: profile.args, cwd: profile.cwd, stderr: "inherit" })
+      : new StreamableHTTPClientTransport(new URL(profile.url));
+    try {
+      await client.connect(transport);
+      const found = await discover(client);
+      active = { client, transport };
+      catalog = found;
+      connectionError = undefined;
+    } catch (error) {
+      await client.close().catch(() => undefined);
+      await transport.close().catch(() => undefined);
+      connectionError = errorMessage(error);
+      throw error;
+    }
+  }
+
+  async function getState() {
+    await loadStored();
+    if (active) catalog = await discover(active.client);
+    return {
+      connected: Boolean(active),
+      profile: activeProfile,
+      tools: catalog.tools,
+      resources: catalog.resources,
+      prompts: catalog.prompts,
+      ...(connectionError ? { error: connectionError } : {}),
+    };
+  }
+
+  router.get("/state", async (_request, response) => {
+    try { response.json(await getState()); }
+    catch (error) { response.status(500).json({ error: errorMessage(error) }); }
+  });
+
+  router.get("/profiles", async (_request, response) => {
+    try { response.json({ profiles: (await loadStored()).profiles }); }
+    catch (error) { response.status(500).json({ error: errorMessage(error) }); }
+  });
+
+  router.post("/profiles", async (request, response) => {
+    try {
+      const profile = parseProfile(request.body?.profile);
+      const current = await loadStored();
+      current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+      await persist();
+      response.json({ profile });
+    } catch (error) { response.status(400).json({ error: errorMessage(error) }); }
+  });
+
+  router.post("/connect", async (request, response) => {
+    try {
+      const profile = parseProfile(request.body?.profile);
+      const current = await loadStored();
+      current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+      current.lastProfileId = profile.id;
+      await persist();
+      await connect(profile);
+      response.json({ state: await getState() });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error), state: await getState() });
+    }
+  });
+
+  router.post("/reconnect", async (_request, response) => {
+    try {
+      const current = await loadStored();
+      const profile = current.profiles.find((item) => item.id === current.lastProfileId);
+      if (!profile) {
+        response.status(400).json({ error: "Save or connect a profile before reconnecting." });
+        return;
+      }
+      await connect(profile);
+      response.json({ state: await getState() });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error), state: await getState() });
+    }
+  });
+
+  router.post("/disconnect", async (_request, response) => {
+    await closeActive();
+    connectionError = undefined;
+    response.json({ state: await getState() });
+  });
+
+  router.post("/resources/read", async (request, response) => {
+    if (!active) {
+      response.status(409).json({ error: "Connect to an MCP server before reading a resource." });
+      return;
+    }
+    const uri = request.body?.uri;
+    if (typeof uri !== "string" || !uri) {
+      response.status(400).json({ error: "uri must be a non-empty string" });
+      return;
+    }
+    const jsonRpc = { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri } };
+    const start = process.hrtime.bigint();
+    try {
+      const result = await active.client.readResource({ uri });
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
+    } catch (error) {
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
+    }
+  });
+
+  router.post("/tools/:name/call", async (request, response) => {
+    if (!active) {
+      response.status(409).json({ error: "Connect to an MCP server before running a tool." });
+      return;
+    }
+    const supplied = request.body?.arguments;
+    if (supplied !== undefined && (typeof supplied !== "object" || supplied === null || Array.isArray(supplied))) {
+      response.status(400).json({ error: "arguments must be a JSON object" });
+      return;
+    }
+    const name = request.params.name;
+    const args = supplied ?? {};
+    const jsonRpc = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+    const start = process.hrtime.bigint();
+    try {
+      const result = await active.client.callTool({ name, arguments: args });
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
+    } catch (error) {
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
+    }
+  });
+
+  return {
+    router,
+    getClient: () => active?.client,
+    close: async () => { await closeActive(); },
+  };
+}
+
+export function mountConnectionPlayground(app: Express, storageDirectory?: string): {
+  close: () => Promise<void>;
+  getClient: () => Client | undefined;
+} {
+  const playground = createConnectionPlayground(storageDirectory);
+  app.use("/api/playground", playground.router);
+  return { close: playground.close, getClient: playground.getClient };
+}
+
+function parseProfile(value: unknown): ConnectionProfile {
+  if (!isRecord(value)) throw new Error("profile must be an object");
+  const name = typeof value.name === "string" && value.name.trim() ? value.name.trim() : "MCP server";
+  const id = typeof value.id === "string" && value.id ? value.id : randomUUID();
+  if (value.transport === "stdio") {
+    if (typeof value.command !== "string" || !value.command.trim()) throw new Error("stdio profiles need a command");
+    const args = value.args === undefined ? [] : value.args;
+    if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) throw new Error("args must be a list of strings");
+    if (value.cwd !== undefined && (typeof value.cwd !== "string" || !value.cwd.trim())) throw new Error("cwd must be a non-empty path");
+    return { id, name, transport: "stdio", command: value.command, args, ...(typeof value.cwd === "string" ? { cwd: value.cwd } : {}) };
+  }
+  if (value.transport === "http") {
+    if (typeof value.url !== "string") throw new Error("HTTP profiles need a URL");
+    let url: URL;
+    try { url = new URL(value.url); } catch { throw new Error("Enter a valid HTTP MCP endpoint URL"); }
+    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("HTTP profiles must use http or https");
+    if (url.username || url.password) throw new Error("Credentials in endpoint URLs are not saved; remove them before connecting.");
+    return { id, name, transport: "http", url: url.toString() };
+  }
+  throw new Error("transport must be stdio or http");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -23,7 +23,7 @@
           <div class="rail-heading">
             <div>
               <div class="section-kicker">WORKSPACE</div>
-              <h1>Tools <span class="count-badge" id="tool-count">—</span></h1>
+              <h1><span id="catalog-title">Tools</span> <span class="count-badge" id="tool-count">—</span></h1>
             </div>
             <button class="icon-button" id="refresh-button" type="button" title="Refresh tools" aria-label="Refresh tools">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.1 8a6.4 6.4 0 0 0-11-2L3 8m0 0V4.8M3 8h3.2M3.9 12a6.4 6.4 0 0 0 11 2l2.1-2m0 0v3.2m0-3.2h-3.2"/></svg>
@@ -34,9 +34,18 @@
             <input id="tool-search" type="search" placeholder="Find a tool…" autocomplete="off" aria-label="Find a tool" />
             <kbd>/</kbd>
           </label>
-          <div class="tool-list" id="tool-list" role="listbox" aria-label="Available tools" aria-live="polite">
-            <div class="list-placeholder"><span class="spinner small"></span><span>Discovering tools</span></div>
+          <div class="rail-tabs" role="tablist" aria-label="Server catalog">
+            <button class="rail-tab active" id="tab-tools" type="button" role="tab" aria-selected="true" data-catalog="tools">Tools <span id="tool-tab-count">0</span></button>
+            <button class="rail-tab" id="tab-resources" type="button" role="tab" aria-selected="false" data-catalog="resources">Resources <span id="resource-count">0</span></button>
+            <button class="rail-tab" id="tab-prompts" type="button" role="tab" aria-selected="false" data-catalog="prompts">Prompts <span id="prompt-count">0</span></button>
           </div>
+          <div class="tool-list" id="tool-list" role="listbox" aria-label="Available tools" aria-live="polite">
+            <div class="list-placeholder"><span>Connect to discover server capabilities</span></div>
+          </div>
+          <section class="recent-panel" aria-label="Recent calls">
+            <div class="recent-heading"><span class="section-kicker">RECENT CALLS</span><button class="text-button" type="button" id="clear-recent">Clear</button></div>
+            <div id="recent-calls" class="recent-calls"><span class="recent-empty">Tool calls will appear here.</span></div>
+          </section>
           <div class="rail-footer">
             <span class="live-mark"></span>
             <div><strong id="transport-label">Connecting to server</strong><span id="bridge-label">Waiting for tools</span></div>
@@ -45,7 +54,26 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button></div></div><div class="endpoint"><span class="endpoint-dot"></span><code>localhost · /mcp</code><span class="endpoint-label">STREAMABLE HTTP</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
+          <section class="connect-panel panel" aria-label="MCP server connection">
+            <div class="connect-panel-heading">
+              <div><div class="section-kicker">CONNECTION</div><h2>Connect an MCP server</h2></div>
+              <div class="connect-actions"><button type="button" id="example-profile" class="secondary-button">Try example server</button><button type="button" id="disconnect-button" class="secondary-button" disabled>Disconnect</button><button type="button" id="reconnect-button" class="secondary-button" disabled>Reconnect ↻</button></div>
+            </div>
+            <form id="connection-form">
+              <div class="connection-fields">
+                <label class="field"><span class="field-label">Saved profile</span><select id="saved-profile" class="field-control"><option value="">New connection…</option></select></label>
+                <label class="field"><span class="field-label">Profile name</span><input id="profile-name" class="field-control" type="text" placeholder="My MCP server" required /></label>
+                <label class="field"><span class="field-label">Transport</span><select id="profile-transport" class="field-control"><option value="stdio">Local stdio</option><option value="http">Streamable HTTP</option></select></label>
+                <label class="field stdio-field"><span class="field-label">Command</span><input id="profile-command" class="field-control" type="text" placeholder="node" autocomplete="off" /></label>
+                <label class="field stdio-field"><span class="field-label">Arguments <span class="field-type">one per line</span></span><textarea id="profile-args" class="field-control connection-code" rows="2" placeholder="--flag&#10;value" spellcheck="false"></textarea></label>
+                <label class="field stdio-field"><span class="field-label">Working directory <span class="field-type">optional</span></span><input id="profile-cwd" class="field-control" type="text" placeholder="Current directory" /></label>
+                <label class="field http-field hidden"><span class="field-label">Streamable HTTP endpoint</span><input id="profile-url" class="field-control" type="url" placeholder="http://127.0.0.1:4000/mcp" /></label>
+              </div>
+              <div class="connection-footer"><span id="connection-hint" class="form-note">Profiles are saved locally in this workspace.</span><div><button type="button" id="save-profile" class="secondary-button">Save profile</button><button type="submit" id="connect-button" class="run-button"><span>Connect</span><span class="run-shortcut">↵</span></button></div></div>
+            </form>
+          </section>
+          <div class="discovery-summary" id="discovery-summary"><span class="live-mark"></span><span id="discovery-label">No server connected. Add a stdio command or HTTP endpoint to begin.</span></div>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>
             <div class="section-kicker">READY TO EXPLORE</div>
@@ -54,6 +82,7 @@
             <div class="empty-hint"><span class="hint-key">01</span><span>Select a tool</span><span class="hint-arrow">→</span><span class="hint-key">02</span><span>Fill in arguments</span><span class="hint-arrow">→</span><span class="hint-key">03</span><span>Run it</span></div>
           </div>
 
+          <section class="catalog-view hidden" id="catalog-view" aria-live="polite"></section>
           <article class="tool-view hidden" id="tool-view">
             <div class="tool-intro">
               <div class="tool-intro-copy">
@@ -83,7 +112,8 @@
                 <div class="result-content" id="result-content">
                   <div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>Run this tool to see its output here.</p><span>Results appear in real time</span></div>
                 </div>
-                <div class="result-footer"><span id="result-kind">No output yet</span><button type="button" class="copy-button hidden" id="copy-result">Copy output <span>⧉</span></button></div>
+                <div class="result-footer"><span id="result-kind">No output yet</span><span id="result-duration"></span><button type="button" class="copy-button hidden" id="copy-result">Copy result <span>⧉</span></button></div>
+                <details class="request-details hidden" id="request-details"><summary>JSON-RPC request</summary><pre id="request-json" class="output-json"></pre><button type="button" class="copy-button" id="copy-request">Copy example <span>⧉</span></button></details>
               </section>
             </div>
           </article>

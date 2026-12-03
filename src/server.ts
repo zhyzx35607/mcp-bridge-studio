@@ -15,12 +15,13 @@ import {
   WorkflowValidationError,
   type WorkflowDefinition,
 } from "./workflow_composer/workflow.js";
+import { mountConnectionPlayground } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
 
 type Options = {
-  command: string;
+  command?: string;
   args: string[];
   cwd?: string;
   host: string;
@@ -54,14 +55,13 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--port") {
       port = Number(argv[++i]);
     } else if (option === "--help" || option === "-h") {
-      console.log(`MCP Tool Explorer and Local HTTP Bridge\n\nUsage:\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n\nThe demo server is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
+      console.log(`MCP Connection Playground and Local HTTP Bridge\n\nUsage:\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n\nThe playground starts without an upstream server; connect from the browser. The filesystem demo is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
       process.exit(0);
     } else {
       throw new Error(`Unknown option: ${option}`);
     }
   }
 
-  if (!command) throw new Error("Choose --demo [directory] or --command <executable>");
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT/--port must be an integer from 0 to 65535");
   }
@@ -71,27 +71,37 @@ function parseOptions(argv: string[]): Options {
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
   if (options.cwd) options.cwd = await realpath(options.cwd);
-  const client = new Client({ name: "mcp-tool-explorer", version });
-  const stdio = new StdioClientTransport({
-    command: options.command,
-    args: options.args,
-    cwd: options.cwd,
-    stderr: "inherit",
-  });
+  let client: Client | undefined;
+  if (options.command) {
+    client = new Client({ name: "mcp-tool-explorer", version });
+    const stdio = new StdioClientTransport({
+      command: options.command,
+      args: options.args,
+      cwd: options.cwd,
+      stderr: "inherit",
+    });
 
-  stdio.onerror = (error) => console.error("MCP stdio connection error:", error.message);
-  stdio.onclose = () => console.error("MCP stdio server closed the connection.");
+    stdio.onerror = (error) => console.error("MCP stdio connection error:", error.message);
+    stdio.onclose = () => console.error("MCP stdio server closed the connection.");
 
-  await client.connect(stdio);
-  const { tools } = await client.listTools();
-  console.log(`Connected to MCP server; discovered ${tools.length} tool(s).`);
+    await client.connect(stdio);
+    const { tools } = await client.listTools();
+    console.log(`Connected to MCP server; discovered ${tools.length} tool(s).`);
+  }
 
   const app = express();
   app.use(express.json({ limit: "1mb" }));
+  const playground = mountConnectionPlayground(app);
+  const currentClient = () => client ?? playground.getClient();
 
   app.get("/api/tools", async (_request, response) => {
+    const connectedClient = currentClient();
+    if (!connectedClient) {
+      response.status(503).json({ error: "Connect an MCP server in the playground first." });
+      return;
+    }
     try {
-      response.json(await client.listTools());
+      response.json(await connectedClient.listTools());
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
     }
@@ -103,8 +113,13 @@ async function main(): Promise<void> {
       response.status(400).json({ error: "arguments must be a JSON object" });
       return;
     }
+    const connectedClient = currentClient();
+    if (!connectedClient) {
+      response.status(503).json({ error: "Connect an MCP server in the playground first." });
+      return;
+    }
     try {
-      const result = await client.callTool({ name: request.params.name, arguments: supplied ?? {} });
+      const result = await connectedClient.callTool({ name: request.params.name, arguments: supplied ?? {} });
       response.json(result);
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
@@ -136,8 +151,13 @@ async function main(): Promise<void> {
     }
 
     const step = workflow.steps.find((candidate) => candidate.id === stepId)!;
+    const connectedClient = currentClient();
+    if (!connectedClient) {
+      response.status(409).json({ error: "Connect an MCP server in the playground before running workflows." });
+      return;
+    }
     try {
-      const result = await client.callTool({ name: step.tool, arguments: argumentsObject });
+      const result = await connectedClient.callTool({ name: step.tool, arguments: argumentsObject });
       response.json({
         arguments: argumentsObject,
         result,
@@ -149,6 +169,11 @@ async function main(): Promise<void> {
   });
 
   app.all("/mcp", async (request, response, next) => {
+    const connectedClient = currentClient();
+    if (!connectedClient) {
+      response.status(503).json({ error: "Connect an MCP server in the playground first." });
+      return;
+    }
     const bridge = new Server({ name: "mcp-tool-explorer-http", version }, { capabilities: { tools: {} } });
     const httpTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -156,10 +181,10 @@ async function main(): Promise<void> {
     });
 
     bridge.setRequestHandler(ListToolsRequestSchema, async (incoming) => {
-      return client.listTools(incoming.params?.cursor ? { cursor: incoming.params.cursor } : undefined);
+      return connectedClient.listTools(incoming.params?.cursor ? { cursor: incoming.params.cursor } : undefined);
     });
     bridge.setRequestHandler(CallToolRequestSchema, async (incoming) => {
-      return client.callTool({
+      return connectedClient.callTool({
         name: incoming.params.name,
         arguments: incoming.params.arguments ?? {},
       });
@@ -188,13 +213,14 @@ async function main(): Promise<void> {
   const server = app.listen(options.port, options.host, () => {
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : options.port;
-    console.log(`Tool explorer: http://${options.host}:${port}`);
-    console.log(`Streamable HTTP MCP endpoint: http://${options.host}:${port}/mcp`);
+    console.log(`MCP Connection Playground: http://${options.host}:${port}`);
+    console.log(`Streamable HTTP MCP endpoint (connect a server first): http://${options.host}:${port}/mcp`);
   });
 
   const shutdown = () => {
     server.close();
-    void client.close();
+    void client?.close();
+    void playground.close();
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);

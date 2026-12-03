@@ -1,45 +1,46 @@
-# MCP Tool Explorer and Local HTTP Bridge
+# MCP Connection Playground
 
-Connect an existing stdio MCP server, inspect its tools in a browser, and expose the same tools through a local Streamable HTTP endpoint.
+Connect to a local stdio or Streamable HTTP MCP server, inspect its tools and resources, and try a tool from a generated argument form. Calls show the JSON-RPC request, response, and duration so you can understand what the server accepts before using it in a workflow.
 
-## Quickstart
+## Browser walkthrough
 
-Requires Node.js 22 or newer.
+Requires Node.js 22 or newer. After installing dependencies, start the app with one command:
 
 ```sh
 npm ci
-npm run dev -- --demo
+npm run playground:demo
 ```
 
-Open <http://127.0.0.1:3000>. The demo starts a filesystem MCP server rooted at the included `examples/sample-files` directory, where you can list and read the sample file. To select a different directory, pass it after `--demo`:
+Open <http://127.0.0.1:3000> and click **Try example server** to fill in the included stdio server. You can also enter these values manually:
+
+| Field | Value |
+| --- | --- |
+| Name | Greeting example |
+| Command | `node` |
+| Arguments | `examples/connection-playground-server.mjs` |
+| Working directory | The repository root |
+
+Choose **Connect** to discover the `greet` tool and the welcome resource. Select `greet`, enter a name, choose a tone, and run it. The result panel includes the returned payload and a JSON-RPC request you can copy. Select the welcome resource and choose **Read resource** to inspect its contents. Save the connection to keep it in the local profiles list for next time.
+
+The example server runs over stdio and needs no external service. Its `greet` tool demonstrates required strings, optional booleans, and enums; it also exposes a readable text resource.
+
+## Connect another server
+
+For stdio servers, enter the executable, one argument per line, and an optional working directory. For Streamable HTTP servers, select **HTTP** and provide the endpoint URL. Connection profiles are local to this workspace and can be saved and reconnected from the browser.
+
+The existing bridge mode remains available for exposing one stdio server to MCP clients over Streamable HTTP. For example, the filesystem demo is restricted to the selected directory:
+
+```sh
+npm run dev -- --demo examples/sample-files
+```
+
+Open <http://127.0.0.1:3000>. To select another directory, pass an absolute path after `--demo`:
 
 ```sh
 npm run dev -- --demo /absolute/path/to/sample-files
 ```
 
-The filesystem server can read only within that selected directory. Choose a directory containing files you are comfortable exposing to the local tool explorer and HTTP bridge.
-
-## Connect your server
-
-Pass the executable and its arguments after `--command`. Repeat `--arg` for each argument; the bridge starts the server as a child process using stdio:
-
-```sh
-npm run dev -- --command npx --arg -y --arg @modelcontextprotocol/server-filesystem --arg /absolute/path/to/notes
-```
-
-For example, replace the executable and arguments with those used to start your own stdio MCP server. The bridge lists the server's tools, creates forms from their input schemas, and forwards calls to that server.
-
-## Streamable HTTP
-
-The same tools are available to MCP clients at:
-
-```text
-http://127.0.0.1:3000/mcp
-```
-
-The server binds to localhost by default. Set `PORT` to change the port, for example `PORT=4317 npm run dev -- --demo`. An MCP SDK client can connect with `StreamableHTTPClientTransport` using that URL, then call `listTools()` and `callTool()` as usual.
-
-The browser explorer uses `GET /api/tools` to load tool names and schemas and `POST /api/tools/:name` with `{ "arguments": { ... } }` to invoke a tool. Results preserve the server's text content, structured content, and tool-reported error flag.
+The bridge's Streamable HTTP endpoint is <http://127.0.0.1:3000/mcp>. Set `PORT` to change the local app port. The server binds to `127.0.0.1` by default.
 
 ## Workflows
 
@@ -51,8 +52,10 @@ The browser runs one step at a time through `POST /api/workflows/run-step`, whic
 
 ```sh
 npm run typecheck
+npm run test:workflow
+npm run test:playground
 npm run test:protocol
 npm run build
 ```
 
-The protocol smoke starts the demo bridge and uses an MCP SDK client over Streamable HTTP to list the filesystem tools, list the fixture directory, and read a fixture file.
+The connection-playground smoke starts the Node app, connects to the included stdio MCP server and a real Streamable HTTP bridge, inspects a live schema and resource, invokes tools, and verifies the returned results and JSON-RPC request examples. The workflow smoke covers input and prior-result mappings; the protocol smoke covers the standalone Streamable HTTP bridge.

@@ -8,11 +8,13 @@
   },
   "scripts": {
     "dev": "tsx src/server.ts",
+    "playground:demo": "npm run dev",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
-    "test:protocol": "node tests/protocol-smoke.mjs"
+    "test:protocol": "node tests/protocol-smoke.mjs",
+    "test:playground": "node tests/connection-playground-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

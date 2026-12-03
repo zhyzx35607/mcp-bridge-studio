@@ -5,9 +5,16 @@ const fields = byId('form-fields');
 const runButton = byId('run-button');
 
 let tools = [];
+let resources = [];
+let prompts = [];
+let profiles = [];
+let activeProfile = null;
+let activeCatalog = 'tools';
 let selectedTool = null;
 let lastOutput = '';
+let lastRequest = '';
 let activeCall = 0;
+let recentCalls = [];
 
 const toolGlyphs = ['⌘', '⌁', '⌖', '⌕', '⌘', '↗', '⌗', '◇'];
 const escapeText = (value) => String(value ?? '');
@@ -15,11 +22,18 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
 
 function setConnection(state, label) {
   const connection = document.querySelector('.connection');
+  const discovery = byId('discovery-summary');
   connection.classList.toggle('connected', state === 'connected');
   connection.classList.toggle('failed', state === 'failed');
+  discovery.classList.toggle('connected', state === 'connected');
   byId('connection-label').textContent = label;
-  byId('transport-label').textContent = state === 'connected' ? 'Connected over stdio' : state === 'failed' ? 'Server unavailable' : 'Connecting to server';
-  byId('bridge-label').textContent = state === 'connected' ? 'HTTP bridge ready' : state === 'failed' ? 'Check the local process' : 'Waiting for tools';
+  byId('transport-label').textContent = state === 'connected' ? `Connected over ${activeProfile?.transport === 'http' ? 'HTTP' : 'stdio'}` : state === 'failed' ? 'Server unavailable' : 'No server connected';
+  byId('bridge-label').textContent = state === 'connected' ? activeProfile?.name || 'Ready to inspect' : state === 'failed' ? 'Check the connection details' : 'Choose a local server';
+  byId('disconnect-button').disabled = state !== 'connected';
+  byId('reconnect-button').disabled = !activeProfile;
+  byId('endpoint-label').textContent = state === 'connected' ? (activeProfile?.transport === 'http' ? activeProfile.url : `${activeProfile?.command} ${(activeProfile?.args ?? []).join(' ')}`) : 'No active server';
+  byId('transport-kind').textContent = state === 'connected' ? (activeProfile?.transport === 'http' ? 'STREAMABLE HTTP' : 'STDIO') : 'DISCONNECTED';
+  byId('discovery-label').textContent = state === 'connected' ? `${tools.length} tools · ${resources.length} resources · ${prompts.length} prompts discovered from ${activeProfile?.name || 'server'}.` : state === 'failed' ? 'Connection failed. Check the server details and reconnect.' : 'No server connected. Add a stdio command or HTTP endpoint to begin.';
 }
 
 function showPageError(message) {
@@ -32,40 +46,66 @@ function hidePageError() {
   byId('page-error').classList.add('hidden');
 }
 
-async function loadTools() {
+async function api(path, options = {}) {
+  const response = await fetch(path, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || payload.message || `The server returned HTTP ${response.status}.`);
+  return payload;
+}
+
+async function loadProfiles() {
+  try {
+    const payload = await api('/api/playground/profiles');
+    profiles = Array.isArray(payload.profiles) ? payload.profiles : [];
+    const select = byId('saved-profile');
+    const selected = select.value;
+    select.replaceChildren(new Option('New connection…', ''));
+    for (const profile of profiles) select.append(new Option(profile.name, profile.id));
+    if (profiles.some((profile) => profile.id === selected)) select.value = selected;
+    else if (activeProfile && profiles.some((profile) => profile.id === activeProfile.id)) select.value = activeProfile.id;
+  } catch (error) {
+    showPageError(`Could not load saved profiles. ${error instanceof Error ? error.message : ''}`.trim());
+  }
+}
+
+async function loadState() {
   const refresh = byId('refresh-button');
   refresh.disabled = true;
   hidePageError();
-  setConnection('connecting', 'Connecting');
   try {
-    const response = await fetch('/api/tools', { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(`The server returned HTTP ${response.status}.`);
-    const payload = await response.json();
-    const discovered = Array.isArray(payload) ? payload : payload.tools;
-    if (!Array.isArray(discovered)) throw new Error('The tools response did not contain a tools list.');
-    tools = discovered.filter((tool) => tool && typeof tool.name === 'string');
-    setConnection('connected', 'Connected');
-    byId('tool-count').textContent = String(tools.length);
+    const payload = await api('/api/playground/state');
+    activeProfile = payload.profile ?? null;
+    tools = Array.isArray(payload.tools) ? payload.tools : [];
+    resources = Array.isArray(payload.resources) ? payload.resources : [];
+    prompts = Array.isArray(payload.prompts) ? payload.prompts : [];
+    setConnection(payload.connected ? 'connected' : (payload.error ? 'failed' : 'idle'), payload.connected ? 'Connected' : (payload.error ? 'Disconnected' : 'Connect a server'));
+    if (activeProfile) fillProfile(activeProfile);
+    byId('tool-tab-count').textContent = String(tools.length);
+    byId('resource-count').textContent = String(resources.length);
+    byId('prompt-count').textContent = String(prompts.length);
+    byId('tool-count').textContent = String(activeCatalog === 'tools' ? tools.length : activeCatalog === 'resources' ? resources.length : prompts.length);
     renderToolList();
     if (selectedTool) {
       const stillAvailable = tools.find((tool) => tool.name === selectedTool.name);
       if (stillAvailable) selectTool(stillAvailable);
       else clearSelection();
     }
+    if (payload.error) showPageError(payload.error);
     if (tools.length === 0) {
-      byId('empty-title').textContent = 'No tools found.';
-      byId('empty-copy').textContent = 'The server is connected, but it has not exposed any tools yet.';
-    } else if (!selectedTool) {
-      byId('empty-title').textContent = 'Your tools, in one place.';
-      byId('empty-copy').textContent = 'Choose a tool from the workspace to inspect its schema and run it against your MCP server.';
+      byId('empty-title').textContent = payload.connected ? 'No tools found.' : 'Connect a server to get started.';
+      byId('empty-copy').textContent = payload.connected ? 'The server is connected, but it has not exposed any tools yet. Browse resources and prompts from the catalog.' : 'Enter a local stdio command or Streamable HTTP endpoint above, then inspect its tools and schemas here.';
+    } else if (!selectedTool && !byId('catalog-view').classList.contains('hidden')) {
+      renderCatalog(activeCatalog);
     }
   } catch (error) {
     setConnection('failed', 'Disconnected');
     tools = [];
+    resources = [];
+    prompts = [];
     byId('tool-count').textContent = '0';
     renderToolList(error instanceof Error ? error.message : 'Could not load tools.');
     clearSelection();
-    showPageError(`Could not connect to the local tool server. ${error instanceof Error ? error.message : ''}`.trim());
+    showPageError(`Could not load connection state. ${error instanceof Error ? error.message : ''}`.trim());
   } finally {
     refresh.disabled = false;
   }
@@ -81,11 +121,12 @@ function renderToolList(errorMessage = '') {
     list.append(message);
     return;
   }
-  const filtered = tools.filter((tool) => `${tool.name} ${tool.description ?? ''}`.toLowerCase().includes(query));
+  const entries = activeCatalog === 'tools' ? tools : activeCatalog === 'resources' ? resources : prompts;
+  const filtered = entries.filter((tool) => `${tool.name ?? tool.title ?? tool.uri ?? ''} ${tool.description ?? tool.title ?? ''}`.toLowerCase().includes(query));
   if (!filtered.length) {
     const message = document.createElement('div');
     message.className = 'list-message';
-    message.textContent = tools.length ? 'No tools match your search.' : 'This server has no tools yet.';
+    message.textContent = entries.length ? 'No entries match your search.' : `This server has no ${activeCatalog} yet.`;
     list.append(message);
     return;
   }
@@ -98,23 +139,248 @@ function renderToolList(errorMessage = '') {
     const icon = document.createElement('span');
     icon.className = 'tool-item-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = toolGlyphs[Math.abs(hashString(tool.name)) % toolGlyphs.length];
+    const entryName = tool.name ?? tool.title ?? tool.uri ?? 'entry';
+    icon.textContent = toolGlyphs[Math.abs(hashString(entryName)) % toolGlyphs.length];
     const copy = document.createElement('span');
     copy.className = 'tool-item-copy';
     const name = document.createElement('span');
     name.className = 'tool-item-name';
-    name.textContent = tool.name;
+    name.textContent = entryName;
     const description = document.createElement('span');
     description.className = 'tool-item-desc';
-    description.textContent = tool.description || 'No description';
+    description.textContent = tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri : 'No description');
     copy.append(name, description);
     const arrow = document.createElement('span');
     arrow.className = 'tool-item-arrow';
     arrow.textContent = '›';
     button.append(icon, copy, arrow);
-    button.addEventListener('click', () => selectTool(tool));
+    button.addEventListener('click', () => activeCatalog === 'tools' ? selectTool(tool) : openCatalogItem(activeCatalog, tool));
     list.append(button);
   });
+}
+
+function fillProfile(profile) {
+  byId('saved-profile').value = profile.id || '';
+  byId('profile-name').value = profile.name || '';
+  byId('profile-transport').value = profile.transport || 'stdio';
+  byId('profile-command').value = profile.command || '';
+  byId('profile-args').value = (profile.args || []).join('\n');
+  byId('profile-cwd').value = profile.cwd || '';
+  byId('profile-url').value = profile.url || '';
+  updateTransportFields();
+}
+
+function updateTransportFields() {
+  const http = byId('profile-transport').value === 'http';
+  document.querySelectorAll('.stdio-field').forEach((field) => field.classList.toggle('hidden', http));
+  document.querySelectorAll('.http-field').forEach((field) => field.classList.toggle('hidden', !http));
+  byId('profile-command').required = !http;
+  byId('profile-url').required = http;
+}
+
+function readProfile() {
+  const profile = {
+    id: byId('saved-profile').value || undefined,
+    name: byId('profile-name').value.trim(),
+    transport: byId('profile-transport').value,
+  };
+  if (!profile.name) throw new Error('Enter a name for this connection profile.');
+  if (profile.transport === 'stdio') {
+    profile.command = byId('profile-command').value.trim();
+    if (!profile.command) throw new Error('Enter a command to start the MCP server.');
+    profile.args = byId('profile-args').value.split(/\r?\n/).filter((argument) => argument.length > 0);
+    profile.cwd = byId('profile-cwd').value.trim() || undefined;
+  } else {
+    profile.url = byId('profile-url').value.trim();
+    if (!profile.url) throw new Error('Enter a Streamable HTTP endpoint.');
+  }
+  return profile;
+}
+
+function selectCatalog(type) {
+  activeCatalog = type;
+  const labels = { tools: 'Tools', resources: 'Resources', prompts: 'Prompts' };
+  byId('catalog-title').textContent = labels[type];
+  byId('tool-count').textContent = String(type === 'tools' ? tools.length : type === 'resources' ? resources.length : prompts.length);
+  for (const tab of document.querySelectorAll('.rail-tab')) {
+    const active = tab.dataset.catalog === type;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  }
+  selectedTool = null;
+  byId('tool-view').classList.add('hidden');
+  byId('empty-state').classList.toggle('hidden', type !== 'tools');
+  if (type === 'tools') {
+    byId('empty-title').textContent = tools.length ? 'Your tools, in one place.' : 'No tools found.';
+    byId('empty-copy').textContent = tools.length ? 'Choose a tool from the workspace to inspect its schema and run it against your MCP server.' : 'The server is connected, but it has not exposed any tools yet.';
+  }
+  byId('catalog-view').classList.toggle('hidden', type === 'tools');
+  if (type !== 'tools') renderCatalog(type);
+  else {
+    byId('crumb-tool').textContent = 'Explorer';
+    renderToolList();
+  }
+  renderToolList();
+}
+
+function openCatalogItem(type, item) {
+  selectCatalog(type);
+  byId('empty-state').classList.add('hidden');
+  const view = byId('catalog-view');
+  view.replaceChildren();
+  const panel = document.createElement('section');
+  panel.className = 'panel catalog-detail';
+  const heading = document.createElement('div');
+  heading.className = 'catalog-detail-heading';
+  const kicker = document.createElement('div');
+  kicker.className = 'section-kicker';
+  kicker.textContent = type === 'resources' ? 'MCP RESOURCE' : 'MCP PROMPT';
+  const title = document.createElement('h2');
+  title.textContent = item.name || item.title || item.uri || 'Unnamed entry';
+  const description = document.createElement('p');
+  description.textContent = item.description || item.title || item.uri || 'No description provided.';
+  heading.append(kicker, title, description);
+  panel.append(heading);
+  if (type === 'prompts' && Array.isArray(item.arguments) && item.arguments.length) {
+    const args = document.createElement('div');
+    args.className = 'catalog-arguments';
+    const label = document.createElement('div');
+    label.className = 'output-label';
+    label.textContent = 'Arguments';
+    const pre = document.createElement('pre');
+    pre.className = 'output-json';
+    pre.textContent = JSON.stringify(item.arguments, null, 2);
+    args.append(label, pre);
+    panel.append(args);
+  }
+  if (type === 'resources' && item.uri) {
+    const readButton = document.createElement('button');
+    readButton.type = 'button';
+    readButton.className = 'run-button resource-read-button';
+    readButton.textContent = 'Read resource';
+    const output = document.createElement('div');
+    output.className = 'resource-read-output hidden';
+    readButton.addEventListener('click', () => readResource(item.uri, readButton, output));
+    panel.append(readButton, output);
+  }
+  const details = document.createElement('details');
+  details.className = 'catalog-raw';
+  const summary = document.createElement('summary');
+  summary.textContent = type === 'resources' ? 'Resource metadata' : 'Prompt metadata';
+  const pre = document.createElement('pre');
+  pre.className = 'output-json';
+  pre.textContent = JSON.stringify(item, null, 2);
+  details.append(summary, pre);
+  panel.append(details);
+  view.append(panel);
+  byId('crumb-tool').textContent = title.textContent;
+}
+
+async function readResource(uri, button, output) {
+  button.disabled = true;
+  button.textContent = 'Reading…';
+  output.classList.remove('hidden');
+  output.replaceChildren();
+  try {
+    const payload = await api('/api/playground/resources/read', {
+      method: 'POST',
+      body: JSON.stringify({ uri }),
+    });
+    const result = payload.result ?? payload;
+    const contents = Array.isArray(result.contents) ? result.contents : [];
+    const heading = document.createElement('div');
+    heading.className = 'resource-read-heading';
+    heading.textContent = `Resource contents · ${payload.durationMs ?? 0} ms`;
+    output.append(heading);
+    if (!contents.length) {
+      const pre = document.createElement('pre');
+      pre.className = 'output-json';
+      pre.textContent = JSON.stringify(result, null, 2);
+      output.append(pre);
+    }
+    for (const content of contents) {
+      const pre = document.createElement('pre');
+      pre.className = 'output-text';
+      pre.textContent = typeof content.text === 'string' ? content.text : JSON.stringify(content, null, 2);
+      output.append(pre);
+    }
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'copy-button';
+    copy.textContent = 'Copy resource result ⧉';
+    copy.addEventListener('click', () => copyText(JSON.stringify(result, null, 2), copy, 'Copy resource result '));
+    output.append(copy);
+    if (payload.request) {
+      const request = document.createElement('details');
+      request.className = 'catalog-raw';
+      const summary = document.createElement('summary');
+      summary.textContent = 'JSON-RPC request';
+      const pre = document.createElement('pre');
+      pre.className = 'output-json';
+      pre.textContent = JSON.stringify(payload.request, null, 2);
+      const copyRequest = document.createElement('button');
+      copyRequest.type = 'button';
+      copyRequest.className = 'copy-button';
+      copyRequest.textContent = 'Copy example ⧉';
+      copyRequest.addEventListener('click', () => copyText(pre.textContent, copyRequest, 'Copy example '));
+      request.append(summary, pre, copyRequest);
+      output.append(request);
+    }
+  } catch (error) {
+    const pre = document.createElement('pre');
+    pre.className = 'output-text output-error';
+    pre.textContent = error instanceof Error ? error.message : 'Could not read resource.';
+    output.append(pre);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Read resource';
+  }
+}
+
+function renderCatalog(type) {
+  const view = byId('catalog-view');
+  view.replaceChildren();
+  const entries = type === 'resources' ? resources : prompts;
+  if (!entries.length) {
+    const panel = document.createElement('section');
+    panel.className = 'panel catalog-empty';
+    panel.textContent = `This server has not advertised any ${type} yet.`;
+    view.append(panel);
+    return;
+  }
+  const panel = document.createElement('section');
+  panel.className = 'panel catalog-empty';
+  panel.textContent = `Select a ${type === 'resources' ? 'resource' : 'prompt'} from the left to inspect its metadata.`;
+  view.append(panel);
+  byId('crumb-tool').textContent = type === 'resources' ? 'Resources' : 'Prompts';
+}
+
+function renderRecentCalls() {
+  const target = byId('recent-calls');
+  target.replaceChildren();
+  if (!recentCalls.length) {
+    const empty = document.createElement('span');
+    empty.className = 'recent-empty';
+    empty.textContent = 'Tool calls will appear here.';
+    target.append(empty);
+    return;
+  }
+  for (const call of recentCalls) {
+    const row = document.createElement('div');
+    row.className = 'recent-call';
+    const label = document.createElement('span');
+    label.textContent = call.name;
+    const duration = document.createElement('span');
+    duration.textContent = `${call.durationMs} ms`;
+    row.append(label, duration);
+    target.append(row);
+  }
+}
+
+function addRecentCall(entry) {
+  recentCalls.unshift(entry);
+  recentCalls = recentCalls.slice(0, 6);
+  renderRecentCalls();
 }
 
 function hashString(value) {
@@ -126,8 +392,9 @@ function hashString(value) {
 function clearSelection() {
   selectedTool = null;
   byId('tool-view').classList.add('hidden');
+  byId('catalog-view').classList.add('hidden');
   byId('empty-state').classList.remove('hidden');
-  byId('crumb-tool').textContent = 'Explorer';
+  byId('crumb-tool').textContent = 'Connection';
   renderToolList();
 }
 
@@ -138,6 +405,7 @@ function selectTool(tool) {
   selectedTool = tool;
   hidePageError();
   byId('empty-state').classList.add('hidden');
+  byId('catalog-view').classList.add('hidden');
   byId('tool-view').classList.remove('hidden');
   byId('selected-name').textContent = tool.name;
   byId('crumb-tool').textContent = tool.name;
@@ -354,11 +622,14 @@ function resetResult() {
   setResultState('', 'Waiting');
   byId('result-kind').textContent = 'No output yet';
   byId('copy-result').classList.add('hidden');
+  byId('request-details').classList.add('hidden');
+  byId('result-duration').textContent = '';
   lastOutput = '';
+  lastRequest = '';
   byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>Run this tool to see its output here.</p><span>Results appear in real time</span></div>';
 }
 
-function renderResult(result) {
+function renderResult(result, request, durationMs) {
   const content = byId('result-content');
   content.replaceChildren();
   const outputStrings = [];
@@ -408,8 +679,12 @@ function renderResult(result) {
     block.append(label, pre);
     content.append(block);
   }
-  lastOutput = outputStrings.join('\n\n');
+  lastOutput = JSON.stringify(result, null, 2) ?? outputStrings.join('\n\n');
+  lastRequest = JSON.stringify(request, null, 2);
   byId('result-kind').textContent = `${items.length + (result?.structuredContent !== undefined ? 1 : 0)} output ${items.length === 1 ? 'block' : 'blocks'}`;
+  byId('result-duration').textContent = `${durationMs} ms`;
+  byId('request-json').textContent = lastRequest;
+  byId('request-details').classList.toggle('hidden', !request);
   byId('copy-result').classList.toggle('hidden', !lastOutput);
   setResultState(reportedError ? 'error' : 'success', reportedError ? 'Tool error' : 'Complete');
 }
@@ -427,14 +702,14 @@ async function runTool(event) {
   byId('result-kind').textContent = 'Waiting for tool response';
   byId('result-content').innerHTML = '<div class="result-placeholder"><span class="spinner"></span><p>Calling tool…</p><span>The server is processing your request</span></div>';
   try {
-    const response = await fetch(`/api/tools/${encodeURIComponent(toolName)}`, {
+    const payload = await api(`/api/playground/tools/${encodeURIComponent(toolName)}/call`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ arguments: parsed.arguments }),
     });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || payload.message || `The server returned HTTP ${response.status}.`);
-    if (requestId === activeCall && selectedTool?.name === toolName) renderResult(payload.result ?? payload);
+    if (requestId === activeCall && selectedTool?.name === toolName) {
+      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0);
+      addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
+    }
   } catch (error) {
     if (requestId !== activeCall || selectedTool?.name !== toolName) return;
     const content = byId('result-content');
@@ -451,6 +726,7 @@ async function runTool(event) {
     content.append(block);
     byId('result-kind').textContent = 'Call failed';
     lastOutput = pre.textContent;
+    byId('result-duration').textContent = '';
     byId('copy-result').classList.remove('hidden');
     setResultState('error', 'Failed');
   } finally {
@@ -462,18 +738,101 @@ async function runTool(event) {
 }
 
 form.addEventListener('submit', runTool);
-byId('refresh-button').addEventListener('click', loadTools);
+byId('refresh-button').addEventListener('click', loadState);
 byId('tool-search').addEventListener('input', () => renderToolList());
-byId('copy-result').addEventListener('click', async () => {
-  if (!lastOutput) return;
+document.querySelectorAll('.rail-tab').forEach((tab) => tab.addEventListener('click', () => selectCatalog(tab.dataset.catalog)));
+byId('profile-transport').addEventListener('change', updateTransportFields);
+byId('saved-profile').addEventListener('change', () => {
+  const profile = profiles.find((item) => item.id === byId('saved-profile').value);
+  if (profile) fillProfile(profile);
+  else fillProfile({ name: '', transport: 'stdio', command: '', args: [], cwd: '', url: '' });
+});
+byId('example-profile').addEventListener('click', () => {
+  byId('saved-profile').value = '';
+  fillProfile({ name: 'Example server', transport: 'stdio', command: 'node', args: ['examples/connection-playground-server.mjs'], cwd: '.' });
+});
+byId('connection-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = byId('connect-button');
+  button.disabled = true;
+  byId('connection-hint').textContent = 'Starting the MCP server…';
+  hidePageError();
   try {
-    await navigator.clipboard.writeText(lastOutput);
-    byId('copy-result').firstChild.textContent = 'Copied ';
-    setTimeout(() => { byId('copy-result').firstChild.textContent = 'Copy output '; }, 1100);
-  } catch {
-    byId('copy-result').firstChild.textContent = 'Select output to copy ';
+    const profile = readProfile();
+    await api('/api/playground/connect', { method: 'POST', body: JSON.stringify({ profile }) });
+    await loadProfiles();
+    await loadState();
+    byId('connection-hint').textContent = `Connected to ${profile.name}.`;
+  } catch (error) {
+    await loadProfiles();
+    await loadState();
+    setConnection('failed', 'Connection failed');
+    showPageError(error instanceof Error ? error.message : 'Could not connect to the MCP server.');
+    byId('connection-hint').textContent = 'Connection failed. Check the error and try again.';
+  } finally {
+    button.disabled = false;
   }
 });
+byId('save-profile').addEventListener('click', async () => {
+  hidePageError();
+  try {
+    const profile = readProfile();
+    const payload = await api('/api/playground/profiles', { method: 'POST', body: JSON.stringify({ profile }) });
+    await loadProfiles();
+    if (payload.profile?.id) byId('saved-profile').value = payload.profile.id;
+    byId('connection-hint').textContent = `Saved “${profile.name}” locally.`;
+  } catch (error) {
+    showPageError(error instanceof Error ? error.message : 'Could not save this profile.');
+  }
+});
+byId('reconnect-button').addEventListener('click', async () => {
+  byId('connection-hint').textContent = 'Reconnecting…';
+  hidePageError();
+  try {
+    await api('/api/playground/reconnect', { method: 'POST', body: '{}' });
+    await loadState();
+    byId('connection-hint').textContent = 'Connection refreshed; server catalogs reloaded.';
+  } catch (error) {
+    setConnection('failed', 'Disconnected');
+    showPageError(error instanceof Error ? error.message : 'Could not reconnect.');
+    byId('connection-hint').textContent = 'Reconnect failed. Check the server details.';
+  }
+});
+byId('disconnect-button').addEventListener('click', async () => {
+  try {
+    await api('/api/playground/disconnect', { method: 'POST', body: '{}' });
+    activeProfile = null;
+    tools = [];
+    resources = [];
+    prompts = [];
+    clearSelection();
+    await loadState();
+    byId('connection-hint').textContent = 'Disconnected from server.';
+  } catch (error) {
+    showPageError(error instanceof Error ? error.message : 'Could not disconnect.');
+  }
+});
+byId('clear-recent').addEventListener('click', () => {
+  recentCalls = [];
+  renderRecentCalls();
+});
+byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), 'Copy example '));
+byId('copy-result').addEventListener('click', async () => {
+  if (!lastOutput) return;
+  await copyText(lastOutput, byId('copy-result'), 'Copy result ');
+});
+
+async function copyText(text, button, label) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    button.firstChild.textContent = 'Copied ';
+    setTimeout(() => { button.firstChild.textContent = label; }, 1100);
+  } catch {
+    button.firstChild.textContent = 'Copy unavailable ';
+  }
+}
+
 document.addEventListener('keydown', (event) => {
   if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     event.preventDefault();
@@ -482,4 +841,6 @@ document.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && selectedTool) form.requestSubmit();
 });
 
-loadTools();
+updateTransportFields();
+renderRecentCalls();
+loadProfiles().then(loadState);

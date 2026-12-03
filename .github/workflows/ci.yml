@@ -17,4 +17,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:workflow
       - run: npm run test:protocol
+      - run: npm run test:playground
       - run: npm run build
