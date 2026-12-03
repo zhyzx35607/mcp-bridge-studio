@@ -249,7 +249,7 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 /* Workflow composer */
 .content-navigation { display: flex; align-items: center; gap: 23px; }
 .workspace-tabs { display: flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid #2a332c; border-radius: 6px; background: #141a16; }
-.workspace-tab { padding: 5px 9px; color: #818c84; border: 0; border-radius: 4px; background: transparent; font: 10px 'DM Mono', monospace; cursor: pointer; }
+.workspace-tab { display: inline-flex; align-items: center; padding: 5px 9px; color: #818c84; border: 0; border-radius: 4px; background: transparent; font: 10px 'DM Mono', monospace; cursor: pointer; text-decoration: none; }
 .workspace-tab:hover { color: #d6ded7; }
 .workspace-tab.active { color: #dfe9df; background: #263129; box-shadow: inset 0 0 0 1px #364639; }
 .rail.workflows-mode { background: #121714; }

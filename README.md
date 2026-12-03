@@ -24,6 +24,12 @@ Choose **Connect** to discover the `greet` tool and the welcome resource. Select
 
 The example server runs over stdio and needs no external service. Its `greet` tool demonstrates required strings, optional booleans, and enums; it also exposes a readable text resource.
 
+## Reading packs
+
+Connect any MCP server in Explorer, then choose **Reading packs** in the workspace navigation. Add readable text or Markdown resources to preview their actual contents, rename and reorder sections, and save the pack locally. Export it as a self-contained HTML reader or a Markdown bundle; both formats include a clickable contents list and the originating server and resource URI for each document.
+
+The included notes library is backed by files in `examples/resource-packs/library/`. Connect it from Explorer with command `node` and argument `examples/resource-packs/server.mjs`, or run `npm run smoke:resource-packs` to exercise the complete browser workflow.
+
 ## Connect another server
 
 For stdio servers, enter the executable, one argument per line, and an optional working directory. For Streamable HTTP servers, select **HTTP** and provide the endpoint URL. Connection profiles are local to this workspace and can be saved and reconnected from the browser.
@@ -55,7 +61,9 @@ npm run typecheck
 npm run test:workflow
 npm run test:playground
 npm run test:protocol
+npm run test:resource-packs-exports
+npm run smoke:resource-packs
 npm run build
 ```
 
-The connection-playground smoke starts the Node app, connects to the included stdio MCP server and a real Streamable HTTP bridge, inspects a live schema and resource, invokes tools, and verifies the returned results and JSON-RPC request examples. The workflow smoke covers input and prior-result mappings; the protocol smoke covers the standalone Streamable HTTP bridge.
+The resource-pack export check covers section order, HTML escaping, and internal links. The browser smoke uses Playwright Chromium to connect to the file-backed notes library, arrange three resources, export both formats, and read the HTML with networking disabled. Install the browser with `PLAYWRIGHT_BROWSERS_PATH=.tmp/playwright npm_config_cache=.tmp/npm-cache npx playwright install chromium` when running that smoke locally. The connection-playground smoke connects to the included stdio MCP server and a real Streamable HTTP bridge, inspects a live schema and resource, invokes tools, and verifies the returned results and JSON-RPC request examples. The workflow smoke covers input and prior-result mappings; the protocol smoke covers the standalone Streamable HTTP bridge.

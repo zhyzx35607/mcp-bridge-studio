@@ -1,0 +1,8 @@
+Field notes
+===========
+
+This plain text document is stored in the local notes library and read through MCP.
+
+The pack keeps the original server and resource URI beside each section so a reader can find the source later.
+
+Escaping sample: <script>document.body.dataset.injected = "yes"</script> & "quoted text"

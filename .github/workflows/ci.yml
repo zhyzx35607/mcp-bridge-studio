@@ -14,7 +14,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install --with-deps chromium
+      - run: npm run test:resource-packs-exports
       - run: npm run typecheck
+      - run: npm run smoke:resource-packs
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run test:playground

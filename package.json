@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit",
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
-    "test:playground": "node tests/connection-playground-smoke.mjs"
+    "test:playground": "node tests/connection-playground-smoke.mjs",
+    "test:resource-packs-exports": "node --import tsx tests/resource-packs-exports-smoke.mjs",
+    "smoke:resource-packs": "node tests/resource-packs-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -24,6 +26,7 @@
   "devDependencies": {
     "@types/express": "^5.0.3",
     "@types/node": "^22.15.30",
+    "playwright": "^1.65.2",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3"
   }

@@ -16,6 +16,7 @@ import {
   type WorkflowDefinition,
 } from "./workflow_composer/workflow.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
+import { mountResourcePacks } from "./resource_packs/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -90,9 +91,17 @@ async function main(): Promise<void> {
   }
 
   const app = express();
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "20mb" }));
   const playground = mountConnectionPlayground(app);
   const currentClient = () => client ?? playground.getClient();
+  mountResourcePacks(
+    app,
+    currentClient,
+    path.resolve(process.cwd(), ".tmp"),
+    () => client
+      ? client.getServerVersion()?.name ?? (options.command ? path.basename(options.command) : undefined)
+      : playground.getProfileName() ?? playground.getClient()?.getServerVersion()?.name,
+  );
 
   app.get("/api/tools", async (_request, response) => {
     const connectedClient = currentClient();
@@ -204,6 +213,7 @@ async function main(): Promise<void> {
     }
   });
 
+  app.use("/reading-packs", express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/resource_packs/ui")));
   app.use(express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public")));
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     console.error("HTTP request failed:", errorMessage(error));

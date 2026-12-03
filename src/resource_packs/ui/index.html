@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101412" />
+    <title>Reading Packs · Relay</title>
+    <link rel="stylesheet" href="/reading-packs/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Relay home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>relay<span class="brand-period">.</span></span>
+        </a>
+        <div class="topbar-center"><span class="eyebrow">OFFLINE KNOWLEDGE</span><span class="topbar-divider"></span><span class="muted">Local workspace</span></div>
+        <a class="back-link" href="/">← Explorer</a>
+      </header>
+
+      <main class="reading-workspace">
+        <div class="page-heading">
+          <div>
+            <div class="section-kicker">MCP RESOURCE LIBRARY</div>
+            <h1>Reading packs</h1>
+            <p>Collect the documents you need, arrange them into a guide, and take them offline.</p>
+          </div>
+          <div class="connection-state" id="connection-state" role="status">
+            <span class="connection-dot"></span><span id="connection-label">Finding connected server…</span>
+          </div>
+        </div>
+
+        <section class="pack-toolbar" aria-label="Reading pack details">
+          <label class="saved-pack-field">
+            <span class="field-label">SAVED PACKS</span>
+            <select id="saved-packs" aria-label="Choose a saved reading pack"><option value="">New pack</option></select>
+          </label>
+          <span class="toolbar-separator" aria-hidden="true"></span>
+          <label class="pack-title-field">
+            <span class="field-label">PACK TITLE</span>
+            <input id="pack-title" type="text" maxlength="100" value="Untitled reading pack" autocomplete="off" />
+          </label>
+          <div class="pack-actions">
+            <span id="save-state" class="save-state" role="status">Unsaved changes</span>
+            <button class="button secondary" id="new-pack" type="button">New pack</button>
+            <button class="button primary" id="save-pack" type="button"><span aria-hidden="true">⌁</span> Save pack</button>
+          </div>
+        </section>
+
+        <div class="builder-layout">
+          <section class="library-panel" aria-labelledby="library-title">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">CONNECTED RESOURCES</div>
+                <h2 id="library-title">Document library <span id="resource-count" class="count-badge">—</span></h2>
+              </div>
+              <button class="icon-button" id="refresh-resources" type="button" aria-label="Refresh resources" title="Refresh resources">↻</button>
+            </div>
+            <label class="search-box">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.4"/><path d="m13 13 4 4"/></svg>
+              <input id="resource-search" type="search" placeholder="Find a resource…" autocomplete="off" aria-label="Find a resource" />
+              <kbd>/</kbd>
+            </label>
+            <div id="resource-list" class="resource-list" aria-live="polite">
+              <div class="list-placeholder"><span>Connect an MCP server to browse its resources.</span></div>
+            </div>
+            <div class="library-footer"><span class="live-mark"></span><span id="library-server">Waiting for an active connection</span></div>
+          </section>
+
+          <section class="pack-panel" aria-labelledby="pack-heading">
+            <div class="panel-heading pack-panel-heading">
+              <div>
+                <div class="section-kicker">YOUR READING ORDER</div>
+                <h2 id="pack-heading">Pack contents <span id="section-count" class="count-badge">0</span></h2>
+              </div>
+              <div class="download-actions">
+                <button class="button export-button" id="download-markdown" type="button" disabled><span aria-hidden="true">↓</span> Markdown</button>
+                <button class="button export-button html-export" id="download-html" type="button" disabled><span aria-hidden="true">↓</span> Offline HTML</button>
+              </div>
+            </div>
+            <div id="pack-notice" class="notice hidden" role="status"></div>
+            <div id="pack-sections" class="pack-sections" aria-live="polite">
+              <div class="empty-pack">
+                <div class="empty-icon" aria-hidden="true">▤</div>
+                <h3>Your reading pack starts here</h3>
+                <p>Add documents from the library. Each one is read from the connected server and previewed here.</p>
+                <span class="empty-hint">Choose a resource <b>→</b> Add to pack</span>
+              </div>
+            </div>
+            <div class="pack-footer"><span>PREVIEWING SAVED DOCUMENT TEXT</span><span id="pack-word-count">0 words</span></div>
+          </section>
+        </div>
+
+        <footer class="page-footer"><span>RELAY <span class="footer-version">· OFFLINE READING PACKS</span></span><span>YOUR SERVER · YOUR MACHINE</span></footer>
+      </main>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/reading-packs/app.js"></script>
+  </body>
+</html>
