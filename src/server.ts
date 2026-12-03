@@ -1,0 +1,166 @@
+import { createRequire } from "node:module";
+import { realpath } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+
+const require = createRequire(import.meta.url);
+const version = "1.0.0";
+
+type Options = {
+  command: string;
+  args: string[];
+  cwd?: string;
+  host: string;
+  port: number;
+};
+
+function parseOptions(argv: string[]): Options {
+  let command: string | undefined;
+  let args: string[] = [];
+  let cwd: string | undefined;
+  let port = Number(process.env.PORT ?? 3000);
+  const host = process.env.HOST ?? "127.0.0.1";
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const option = argv[i];
+    if (option === "--demo") {
+      const selectedDirectory = argv[i + 1] && !argv[i + 1]!.startsWith("--")
+        ? argv[++i]!
+        : "examples/sample-files";
+      const directory = path.resolve(selectedDirectory);
+      command = process.execPath;
+      args = [require.resolve("@modelcontextprotocol/server-filesystem/dist/index.js"), directory];
+      cwd = directory;
+    } else if (option === "--command") {
+      command = argv[++i];
+      if (!command) throw new Error("--command needs an executable path");
+    } else if (option === "--arg") {
+      const value = argv[++i];
+      if (value === undefined) throw new Error("--arg needs a value");
+      args.push(value);
+    } else if (option === "--port") {
+      port = Number(argv[++i]);
+    } else if (option === "--help" || option === "-h") {
+      console.log(`MCP Tool Explorer and Local HTTP Bridge\n\nUsage:\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n\nThe demo server is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
+      process.exit(0);
+    } else {
+      throw new Error(`Unknown option: ${option}`);
+    }
+  }
+
+  if (!command) throw new Error("Choose --demo [directory] or --command <executable>");
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error("PORT/--port must be an integer from 0 to 65535");
+  }
+  return { command, args, cwd, host, port };
+}
+
+async function main(): Promise<void> {
+  const options = parseOptions(process.argv.slice(2));
+  if (options.cwd) options.cwd = await realpath(options.cwd);
+  const client = new Client({ name: "mcp-tool-explorer", version });
+  const stdio = new StdioClientTransport({
+    command: options.command,
+    args: options.args,
+    cwd: options.cwd,
+    stderr: "inherit",
+  });
+
+  stdio.onerror = (error) => console.error("MCP stdio connection error:", error.message);
+  stdio.onclose = () => console.error("MCP stdio server closed the connection.");
+
+  await client.connect(stdio);
+  const { tools } = await client.listTools();
+  console.log(`Connected to MCP server; discovered ${tools.length} tool(s).`);
+
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+
+  app.get("/api/tools", async (_request, response) => {
+    try {
+      response.json(await client.listTools());
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/tools/:name", async (request, response) => {
+    const supplied = request.body?.arguments;
+    if (supplied !== undefined && (typeof supplied !== "object" || supplied === null || Array.isArray(supplied))) {
+      response.status(400).json({ error: "arguments must be a JSON object" });
+      return;
+    }
+    try {
+      const result = await client.callTool({ name: request.params.name, arguments: supplied ?? {} });
+      response.json(result);
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.all("/mcp", async (request, response, next) => {
+    const bridge = new Server({ name: "mcp-tool-explorer-http", version }, { capabilities: { tools: {} } });
+    const httpTransport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+
+    bridge.setRequestHandler(ListToolsRequestSchema, async (incoming) => {
+      return client.listTools(incoming.params?.cursor ? { cursor: incoming.params.cursor } : undefined);
+    });
+    bridge.setRequestHandler(CallToolRequestSchema, async (incoming) => {
+      return client.callTool({
+        name: incoming.params.name,
+        arguments: incoming.params.arguments ?? {},
+      });
+    });
+
+    const cleanup = () => {
+      void httpTransport.close();
+      void bridge.close();
+    };
+    response.once("close", cleanup);
+    try {
+      await bridge.connect(httpTransport);
+      await httpTransport.handleRequest(request, response, request.body);
+    } catch (error) {
+      cleanup();
+      next(error);
+    }
+  });
+
+  app.use(express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public")));
+  app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
+    console.error("HTTP request failed:", errorMessage(error));
+    if (!response.headersSent) response.status(500).json({ error: "Internal server error" });
+  });
+
+  const server = app.listen(options.port, options.host, () => {
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : options.port;
+    console.log(`Tool explorer: http://${options.host}:${port}`);
+    console.log(`Streamable HTTP MCP endpoint: http://${options.host}:${port}/mcp`);
+  });
+
+  const shutdown = () => {
+    server.close();
+    void client.close();
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+main().catch((error: unknown) => {
+  console.error(errorMessage(error));
+  process.exitCode = 1;
+});

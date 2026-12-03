@@ -1,0 +1,3 @@
+Welcome to the MCP Tool Explorer sample directory.
+
+Use the list_directory and read_file tools to explore this file. The demo MCP server is restricted to this directory.
