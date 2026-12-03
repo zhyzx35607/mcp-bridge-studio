@@ -45,7 +45,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="endpoint"><span class="endpoint-dot"></span><code>localhost · /mcp</code><span class="endpoint-label">STREAMABLE HTTP</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button></div></div><div class="endpoint"><span class="endpoint-dot"></span><code>localhost · /mcp</code><span class="endpoint-label">STREAMABLE HTTP</span></div></div>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>
             <div class="section-kicker">READY TO EXPLORE</div>
@@ -87,11 +87,61 @@
               </section>
             </div>
           </article>
+          <section class="workflow-view hidden" id="workflow-view" aria-labelledby="workflow-title">
+            <header class="workflow-page-heading">
+              <div>
+                <div class="section-kicker">WORKFLOW COMPOSER</div>
+                <h2 id="workflow-title">Repeatable tool runs</h2>
+                <p>Connect MCP tools, map each step’s inputs, then save a workflow for next time.</p>
+              </div>
+              <div class="workflow-toolbar">
+                <select id="saved-workflows" class="workflow-select" aria-label="Saved workflows"><option value="">Unsaved workflow</option></select>
+                <button type="button" class="workflow-button secondary" id="new-workflow">New</button>
+                <button type="button" class="workflow-button" id="save-workflow">Save workflow</button>
+                <button type="button" class="workflow-button secondary" id="export-workflow">Export JSON</button>
+                <button type="button" class="workflow-button secondary" id="import-workflow">Import JSON</button>
+                <input type="file" id="workflow-file" accept="application/json,.json" class="visually-hidden" />
+              </div>
+            </header>
+            <div class="workflow-notice hidden" id="workflow-notice" role="status"></div>
+            <div class="workflow-layout">
+              <div class="workflow-builder">
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">DETAILS</div><h3>Workflow</h3></div><span id="workflow-step-count" class="workflow-tag">0 steps</span></div>
+                  <div class="workflow-details">
+                    <label class="workflow-field"><span>Name</span><input id="workflow-name" type="text" value="New workflow" placeholder="e.g. Read a fixture file" maxlength="100" /></label>
+                    <label class="workflow-field"><span>Description</span><textarea id="workflow-description" rows="2" placeholder="What does this workflow do?"></textarea></label>
+                  </div>
+                </section>
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">WORKFLOW INPUTS</div><h3>Values supplied when you run it</h3></div><button type="button" class="workflow-button small secondary" id="add-input">Add input</button></div>
+                  <div class="workflow-input-editor" id="workflow-input-editor"></div>
+                  <p class="workflow-help">Reference an input with <code>{"$input":"name"}</code>. Choose a type so the runner sends numbers, booleans, and JSON as structured values.</p>
+                </section>
+                <section class="workflow-panel steps-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">ORDERED STEPS</div><h3>Tool calls</h3></div><div class="add-step-controls"><select id="tool-to-add" class="workflow-select" aria-label="Tool to add"></select><button type="button" class="workflow-button small" id="add-step">Add step</button></div></div>
+                  <div class="workflow-steps" id="workflow-steps"></div>
+                </section>
+                <section class="workflow-panel workflow-summary-panel"><div class="workflow-panel-heading"><div><div class="section-kicker">WORKFLOW SUMMARY</div><h3>What this workflow does</h3></div></div><p id="workflow-summary">Add a tool step to describe the workflow.</p></section>
+              </div>
+              <aside class="workflow-runner">
+                <section class="workflow-panel run-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">RUN WORKFLOW</div><h3>Inputs</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-workflow"><span>▶</span> Run all</button></div>
+                  <div class="workflow-run-inputs" id="workflow-run-inputs"><p class="workflow-muted">Add workflow inputs or use defaults in the editor.</p></div>
+                </section>
+                <section class="workflow-panel run-results-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">STEP-BY-STEP OUTPUT</div><h3>Results</h3></div><span id="workflow-run-state" class="workflow-run-state">Waiting</span></div>
+                  <div class="workflow-results" id="workflow-results"><div class="workflow-result-placeholder">Run the workflow to inspect each tool result.</div></div>
+                </section>
+              </aside>
+            </div>
+          </section>
           <div class="error-banner hidden" id="page-error" role="alert"></div>
           <footer class="page-footer"><span>RELAY <span class="footer-version">· LOCAL MCP BRIDGE</span></span><span>YOUR SERVER · YOUR MACHINE</span></footer>
         </section>
       </main>
     </div>
     <script type="module" src="/app.js"></script>
+    <script type="module" src="/workflow-composer.js"></script>
   </body>
 </html>

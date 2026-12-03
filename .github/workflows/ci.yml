@@ -15,5 +15,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run build

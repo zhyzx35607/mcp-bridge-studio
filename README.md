@@ -41,6 +41,12 @@ The server binds to localhost by default. Set `PORT` to change the port, for exa
 
 The browser explorer uses `GET /api/tools` to load tool names and schemas and `POST /api/tools/:name` with `{ "arguments": { ... } }` to invoke a tool. Results preserve the server's text content, structured content, and tool-reported error flag.
 
+## Workflows
+
+Open **Workflows** in the browser to save reusable sequences of MCP tools. Add steps in order, declare workflow inputs, and map arguments with JSON references such as `{ "$input": "filePath" }` or `{ "$step": "read", "path": "structuredContent.content" }`. Run the workflow to see each step's resolved arguments and result; any step can be rerun with earlier results retained. Workflows are stored in this browser's local storage and can be exported or imported as JSON. The export includes a readable step summary.
+
+The browser runs one step at a time through `POST /api/workflows/run-step`, which resolves input and earlier-step references before forwarding the call to the connected MCP server.
+
 ## Development checks
 
 ```sh

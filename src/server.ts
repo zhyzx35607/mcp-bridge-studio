@@ -8,6 +8,13 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import {
+  resolveStepArguments,
+  summarizeWorkflow,
+  validateWorkflow,
+  WorkflowValidationError,
+  type WorkflowDefinition,
+} from "./workflow_composer/workflow.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -104,6 +111,43 @@ async function main(): Promise<void> {
     }
   });
 
+  app.post("/api/workflows/run-step", async (request, response) => {
+    let workflow: WorkflowDefinition;
+    let stepId: string;
+    let inputs: Record<string, unknown>;
+    let priorResults: Record<string, unknown>;
+    let argumentsObject: Record<string, unknown>;
+
+    try {
+      workflow = validateWorkflow(request.body?.workflow);
+      stepId = request.body?.stepId;
+      inputs = request.body?.inputs ?? {};
+      priorResults = request.body?.priorResults ?? {};
+      if (typeof stepId !== "string" || !workflow.steps.some((step) => step.id === stepId)) {
+        throw new WorkflowValidationError("stepId must identify a step in the workflow.");
+      }
+      if (!isRecord(inputs) || !isRecord(priorResults)) {
+        throw new WorkflowValidationError("inputs and priorResults must be JSON objects.");
+      }
+      argumentsObject = resolveStepArguments(workflow, stepId, inputs, priorResults);
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+      return;
+    }
+
+    const step = workflow.steps.find((candidate) => candidate.id === stepId)!;
+    try {
+      const result = await client.callTool({ name: step.tool, arguments: argumentsObject });
+      response.json({
+        arguments: argumentsObject,
+        result,
+        workflowSummary: summarizeWorkflow(workflow),
+      });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
   app.all("/mcp", async (request, response, next) => {
     const bridge = new Server({ name: "mcp-tool-explorer-http", version }, { capabilities: { tools: {} } });
     const httpTransport = new StreamableHTTPServerTransport({
@@ -158,6 +202,10 @@ async function main(): Promise<void> {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 main().catch((error: unknown) => {
