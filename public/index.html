@@ -25,7 +25,7 @@
               <div class="section-kicker">WORKSPACE</div>
               <h1><span id="catalog-title">Tools</span> <span class="count-badge" id="tool-count">—</span></h1>
             </div>
-            <button class="icon-button" id="refresh-button" type="button" title="Refresh tools" aria-label="Refresh tools">
+            <button class="icon-button" id="refresh-button" type="button" title="Refresh server catalogs" aria-label="Refresh resources and tools">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.1 8a6.4 6.4 0 0 0-11-2L3 8m0 0V4.8M3 8h3.2M3.9 12a6.4 6.4 0 0 0 11 2l2.1-2m0 0v3.2m0-3.2h-3.2"/></svg>
             </button>
           </div>
@@ -45,6 +45,10 @@
           <section class="recent-panel" aria-label="Recent calls">
             <div class="recent-heading"><span class="section-kicker">RECENT CALLS</span><button class="text-button" type="button" id="clear-recent">Clear</button></div>
             <div id="recent-calls" class="recent-calls"><span class="recent-empty">Tool calls will appear here.</span></div>
+          </section>
+          <section class="recent-panel recent-resources-panel" aria-label="Recently opened resources">
+            <div class="recent-heading"><span class="section-kicker">RECENT RESOURCES</span><button class="text-button" type="button" id="clear-recent-resources">Clear</button></div>
+            <div id="recent-resources" class="recent-calls"><span class="recent-empty">Opened resources will appear here.</span></div>
           </section>
           <div class="rail-footer">
             <span class="live-mark"></span>
@@ -183,6 +187,49 @@
               </aside>
             </div>
           </section>
+          <section class="workflow-view tool-recipe-view hidden" id="tool-recipe-view" aria-labelledby="tool-recipe-title">
+            <header class="workflow-page-heading">
+              <div><div class="section-kicker">MCP TOOL RECIPES</div><h2 id="tool-recipe-title">Repeat the useful calls</h2><p>Build a short sequence from connected tools and review each call before it runs.</p></div>
+              <div class="workflow-toolbar">
+                <select id="saved-recipes" class="workflow-select" aria-label="Saved recipes"><option value="">New recipe</option></select>
+                <button type="button" class="workflow-button secondary" id="new-recipe">New</button>
+                <button type="button" class="workflow-button secondary" id="duplicate-recipe">Duplicate</button>
+                <button type="button" class="workflow-button" id="save-recipe">Save recipe</button>
+                <button type="button" class="workflow-button secondary" id="export-recipe">Export JSON</button>
+              </div>
+            </header>
+            <div class="workflow-notice hidden" id="recipe-notice" role="status"></div>
+            <div class="workflow-layout">
+              <div class="workflow-builder">
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">DETAILS</div><h3>Recipe</h3></div><span id="recipe-step-count" class="workflow-tag">0 steps</span></div>
+                  <div class="workflow-details">
+                    <label class="workflow-field"><span>Name</span><input id="recipe-name" type="text" value="New recipe" maxlength="100" placeholder="e.g. Transform a text file" /></label>
+                    <label class="workflow-field"><span>Description</span><textarea id="recipe-description" rows="2" placeholder="What should these calls do?"></textarea></label>
+                  </div>
+                </section>
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">RECIPE INPUTS</div><h3>Values supplied when you run it</h3></div><button type="button" class="workflow-button small secondary" id="recipe-add-input">Add input</button></div>
+                  <div class="recipe-input-editor" id="recipe-input-editor"></div>
+                </section>
+                <section class="workflow-panel steps-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">ORDERED CALLS</div><h3>Connected tools</h3></div><div class="add-step-controls"><select id="recipe-tool-picker" class="workflow-select" aria-label="Tool to add to recipe"></select><button type="button" class="workflow-button small" id="recipe-add-step">Add step</button></div></div>
+                  <div class="workflow-steps" id="recipe-steps"></div>
+                </section>
+              </div>
+              <aside class="workflow-runner">
+                <section class="workflow-panel run-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">RUN RECIPE</div><h3>Inputs</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-recipe"><span>▶</span> Run recipe</button></div>
+                  <div class="workflow-run-inputs" id="recipe-run-inputs"><p class="workflow-muted">Add named inputs to fill them in when you run the recipe.</p></div>
+                </section>
+                <section class="workflow-panel run-results-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">CALL RESULTS</div><h3>Actual MCP results</h3></div><span id="recipe-run-state" class="workflow-run-state">Waiting</span></div>
+                  <div class="recipe-final-actions"><button type="button" class="workflow-button secondary" id="copy-final-result" disabled>Copy final result</button><button type="button" class="workflow-button secondary" id="download-final-result" disabled>Download result</button></div>
+                  <div class="workflow-results" id="recipe-results"><div class="workflow-result-placeholder">Run the recipe to inspect each tool call.</div></div>
+                </section>
+              </aside>
+            </div>
+          </section>
           <section class="artifact-gallery-view hidden" id="artifact-gallery-view" aria-labelledby="artifact-gallery-title">
             <header class="artifact-gallery-heading">
               <div><div class="section-kicker">SESSION ARTIFACTS</div><h2 id="artifact-gallery-title">Artifact Gallery <span id="artifact-gallery-count" class="count-badge">0</span></h2><p>Images returned by your connected MCP tool calls.</p></div>
@@ -214,5 +261,6 @@
     </div>
     <script type="module" src="/app.js"></script>
     <script type="module" src="/workflow-composer.js"></script>
+    <script type="module" src="/tool-recipes.js"></script>
   </body>
 </html>

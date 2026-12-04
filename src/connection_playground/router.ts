@@ -28,6 +28,7 @@ export type ConnectionProfile = StdioProfile | HttpProfile;
 type Catalog = {
   tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
   resources: Awaited<ReturnType<Client["listResources"]>>["resources"];
+  resourceTemplates: Awaited<ReturnType<Client["listResourceTemplates"]>>["resourceTemplates"];
   prompts: Awaited<ReturnType<Client["listPrompts"]>>["prompts"];
 };
 
@@ -49,7 +50,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   let active: ActiveConnection | undefined;
   let activeProfile: ConnectionProfile | undefined;
   let connectionError: string | undefined;
-  let catalog: Catalog = { tools: [], resources: [], prompts: [] };
+  let catalog: Catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
 
   async function loadStored(): Promise<StoredProfiles> {
     if (stored) return stored;
@@ -73,7 +74,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   async function closeActive(): Promise<void> {
     const previous = active;
     active = undefined;
-    catalog = { tools: [], resources: [], prompts: [] };
+    catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
     if (previous) {
       await previous.client.close().catch(() => undefined);
       await previous.transport.close().catch(() => undefined);
@@ -81,12 +82,13 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   }
 
   async function discover(client: Client): Promise<Catalog> {
-    const [tools, resources, prompts] = await Promise.all([
+    const [tools, resources, resourceTemplates, prompts] = await Promise.all([
       client.listTools().catch(() => ({ tools: [] })),
       client.listResources().catch(() => ({ resources: [] })),
+      client.listResourceTemplates().catch(() => ({ resourceTemplates: [] })),
       client.listPrompts().catch(() => ({ prompts: [] })),
     ]);
-    return { tools: tools.tools, resources: resources.resources, prompts: prompts.prompts };
+    return { tools: tools.tools, resources: resources.resources, resourceTemplates: resourceTemplates.resourceTemplates, prompts: prompts.prompts };
   }
 
   async function connect(profile: ConnectionProfile): Promise<void> {
@@ -119,6 +121,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       profile: activeProfile,
       tools: catalog.tools,
       resources: catalog.resources,
+      resourceTemplates: catalog.resourceTemplates,
       prompts: catalog.prompts,
       ...(connectionError ? { error: connectionError } : {}),
     };

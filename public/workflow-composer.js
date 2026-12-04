@@ -476,16 +476,16 @@ function startNewWorkflow() {
 }
 
 function activateTabs() {
-  const explorerTab = byId('explorer-tab'); const workflowsTab = byId('workflows-tab');
+  const explorerTab = byId('explorer-tab'); const workflowsTab = byId('workflows-tab'); const recipesTab = byId('tool-recipes-tab');
   const galleryTab = byId('gallery-tab'); const galleryView = byId('artifact-gallery-view');
   const workflowView = byId('workflow-view'); const toolView = byId('tool-view'); const empty = byId('empty-state');
   const connectionPanel = document.querySelector('.connect-panel'); const discoverySummary = byId('discovery-summary');
   const catalogView = byId('catalog-view');
   const rail = document.querySelector('.rail');
   explorerTab.addEventListener('click', () => {
-    explorerTab.classList.add('active'); workflowsTab.classList.remove('active'); galleryTab.classList.remove('active');
-    explorerTab.setAttribute('aria-selected', 'true'); workflowsTab.setAttribute('aria-selected', 'false'); galleryTab.setAttribute('aria-selected', 'false');
-    workflowView.classList.add('hidden'); galleryView.classList.add('hidden'); rail.classList.remove('workflows-mode', 'gallery-mode');
+    explorerTab.classList.add('active'); workflowsTab.classList.remove('active'); recipesTab.classList.remove('active'); galleryTab.classList.remove('active');
+    explorerTab.setAttribute('aria-selected', 'true'); workflowsTab.setAttribute('aria-selected', 'false'); recipesTab.setAttribute('aria-selected', 'false'); galleryTab.setAttribute('aria-selected', 'false');
+    workflowView.classList.add('hidden'); byId('tool-recipe-view').classList.add('hidden'); galleryView.classList.add('hidden'); rail.classList.remove('workflows-mode', 'gallery-mode');
     connectionPanel.classList.remove('hidden'); discoverySummary.classList.remove('hidden');
     const activeCatalog = document.querySelector('.rail-tab.active')?.dataset.catalog;
     if (activeCatalog && activeCatalog !== 'tools') {
@@ -494,9 +494,9 @@ function activateTabs() {
     else { toolView.classList.add('hidden'); catalogView.classList.add('hidden'); empty.classList.remove('hidden'); }
   });
   workflowsTab.addEventListener('click', () => {
-    workflowsTab.classList.add('active'); explorerTab.classList.remove('active'); galleryTab.classList.remove('active');
-    workflowsTab.setAttribute('aria-selected', 'true'); explorerTab.setAttribute('aria-selected', 'false'); galleryTab.setAttribute('aria-selected', 'false');
-    empty.classList.add('hidden'); toolView.classList.add('hidden'); catalogView.classList.add('hidden'); galleryView.classList.add('hidden');
+    workflowsTab.classList.add('active'); explorerTab.classList.remove('active'); recipesTab.classList.remove('active'); galleryTab.classList.remove('active');
+    workflowsTab.setAttribute('aria-selected', 'true'); explorerTab.setAttribute('aria-selected', 'false'); recipesTab.setAttribute('aria-selected', 'false'); galleryTab.setAttribute('aria-selected', 'false');
+    empty.classList.add('hidden'); toolView.classList.add('hidden'); catalogView.classList.add('hidden'); galleryView.classList.add('hidden'); byId('tool-recipe-view').classList.add('hidden');
     connectionPanel.classList.add('hidden'); discoverySummary.classList.add('hidden');
     workflowView.classList.remove('hidden'); rail.classList.remove('gallery-mode'); rail.classList.add('workflows-mode');
     byId('crumb-tool').textContent = 'Workflows';
@@ -519,7 +519,7 @@ function bind() {
   byId('run-workflow').addEventListener('click', runAll);
   document.addEventListener('click', (event) => {
     if (event.target.closest('#refresh-button')) void refreshTools();
-    if (event.target.closest('.tool-item') && byId('workflows-tab').classList.contains('active')) byId('explorer-tab').click();
+    if (event.target.closest('.tool-item') && (byId('workflows-tab').classList.contains('active') || byId('tool-recipes-tab').classList.contains('active'))) byId('explorer-tab').click();
   });
 }
 

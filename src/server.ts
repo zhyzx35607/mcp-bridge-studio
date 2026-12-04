@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolRequest } from "@modelcontextprotocol/sdk/types.js";
 import {
   resolveStepArguments,
   summarizeWorkflow,
@@ -15,6 +15,12 @@ import {
   WorkflowValidationError,
   type WorkflowDefinition,
 } from "./workflow_composer/workflow.js";
+import {
+  resolveRecipeStepArguments,
+  RecipeValidationError,
+  validateRecipe,
+  type RecipeDefinition,
+} from "./tool_recipes/recipe.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
@@ -27,6 +33,7 @@ type Options = {
   command?: string;
   args: string[];
   cwd?: string;
+  openApiSource?: string;
   host: string;
   port: number;
 };
@@ -35,6 +42,7 @@ function parseOptions(argv: string[]): Options {
   let command: string | undefined;
   let args: string[] = [];
   let cwd: string | undefined;
+  let openApiSource: string | undefined;
   let port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
 
@@ -51,6 +59,9 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--command") {
       command = argv[++i];
       if (!command) throw new Error("--command needs an executable path");
+    } else if (option === "--openapi") {
+      openApiSource = argv[++i];
+      if (!openApiSource) throw new Error("--openapi needs a file path or URL");
     } else if (option === "--arg") {
       const value = argv[++i];
       if (value === undefined) throw new Error("--arg needs a value");
@@ -58,7 +69,7 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--port") {
       port = Number(argv[++i]);
     } else if (option === "--help" || option === "-h") {
-      console.log(`MCP Connection Playground and Local HTTP Bridge\n\nUsage:\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n\nThe playground starts without an upstream server; connect from the browser. The filesystem demo is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
+      console.log(`MCP Connection Playground and Local HTTP Bridge\n\nUsage:\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n  mcp-bridge import-openapi <file-or-url> --serve [--port 7331]\n\nThe playground starts without an upstream server; connect from the browser. The filesystem demo is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
       process.exit(0);
     } else {
       throw new Error(`Unknown option: ${option}`);
@@ -68,12 +79,15 @@ function parseOptions(argv: string[]): Options {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("PORT/--port must be an integer from 0 to 65535");
   }
-  return { command, args, cwd, host, port };
+  return { command, args, cwd, openApiSource, host, port };
 }
 
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
   if (options.cwd) options.cwd = await realpath(options.cwd);
+  let importedOpenApi: OpenApiImporter | undefined = options.openApiSource
+    ? await importOpenApi(options.openApiSource)
+    : undefined;
   let client: Client | undefined;
   if (options.command) {
     client = new Client({ name: "mcp-tool-explorer", version });
@@ -212,6 +226,61 @@ async function main(): Promise<void> {
     }
   });
 
+  app.post("/api/tool-recipes/run-step", async (request, response) => {
+    let recipe: RecipeDefinition;
+    let stepId: string;
+    let inputs: Record<string, unknown>;
+    let priorResults: Record<string, unknown>;
+    let argumentsObject: Record<string, unknown>;
+
+    try {
+      recipe = validateRecipe(request.body?.recipe);
+      stepId = request.body?.stepId;
+      inputs = request.body?.inputs ?? {};
+      priorResults = request.body?.priorResults ?? {};
+      if (typeof stepId !== "string") throw new RecipeValidationError("stepId must identify a step in the recipe.");
+      if (!isRecord(inputs) || !isRecord(priorResults)) {
+        throw new RecipeValidationError("inputs and priorResults must be JSON objects.");
+      }
+      argumentsObject = resolveRecipeStepArguments(recipe, stepId, inputs, priorResults);
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+      return;
+    }
+
+    const step = recipe.steps.find((candidate) => candidate.id === stepId)!;
+    if (request.body?.confirmed !== true) {
+      response.json({ arguments: argumentsObject });
+      return;
+    }
+
+    const connectedClient = currentClient();
+    if (!connectedClient) {
+      response.status(409).json({ error: "Connect to an MCP server before running a recipe." });
+      return;
+    }
+    const requestExample = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: step.tool, arguments: argumentsObject },
+    };
+    const start = process.hrtime.bigint();
+    try {
+      const result = await connectedClient.callTool({ name: step.tool, arguments: argumentsObject });
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.json({
+        arguments: argumentsObject,
+        result,
+        durationMs: Math.round(durationMs * 100) / 100,
+        request: requestExample,
+        artifacts: artifacts.capture(step.tool, result),
+      });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error), request: requestExample });
+    }
+  });
+
   app.all("/mcp", async (request, response, next) => {
     const connectedClient = currentClient();
     if (!connectedClient) {
@@ -261,7 +330,7 @@ async function main(): Promise<void> {
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : options.port;
     console.log(`MCP Connection Playground: http://${options.host}:${port}`);
-    console.log(`Streamable HTTP MCP endpoint (connect a server first): http://${options.host}:${port}/mcp`);
+    console.log(`Streamable HTTP MCP endpoint: http://${options.host}:${port}/mcp`);
   });
 
   const shutdown = () => {

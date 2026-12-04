@@ -6,15 +6,18 @@ const runButton = byId('run-button');
 
 let tools = [];
 let resources = [];
+let resourceTemplates = [];
 let prompts = [];
 let profiles = [];
 let activeProfile = null;
 let activeCatalog = 'tools';
 let selectedTool = null;
+let selectedResource = null;
 let lastOutput = '';
 let lastRequest = '';
 let activeCall = 0;
 let recentCalls = [];
+let recentResources = loadRecentResources();
 let galleryArtifacts = [];
 let compareArtifactIds = new Set();
 let recipes = [];
@@ -87,30 +90,37 @@ async function loadState() {
     activeProfile = payload.profile ?? null;
     tools = Array.isArray(payload.tools) ? payload.tools : [];
     resources = Array.isArray(payload.resources) ? payload.resources : [];
+    resourceTemplates = Array.isArray(payload.resourceTemplates) ? payload.resourceTemplates : [];
     prompts = Array.isArray(payload.prompts) ? payload.prompts : [];
     setConnection(payload.connected ? 'connected' : (payload.error ? 'failed' : 'idle'), payload.connected ? 'Connected' : (payload.error ? 'Disconnected' : 'Connect a server'));
     if (activeProfile) fillProfile(activeProfile);
     byId('tool-tab-count').textContent = String(tools.length);
-    byId('resource-count').textContent = String(resources.length);
+    byId('resource-count').textContent = String(resources.length + resourceTemplates.length);
     byId('prompt-count').textContent = String(prompts.length);
-    byId('tool-count').textContent = String(activeCatalog === 'tools' ? tools.length : activeCatalog === 'resources' ? resources.length : prompts.length);
+    byId('tool-count').textContent = String(activeCatalog === 'tools' ? tools.length : activeCatalog === 'resources' ? resources.length + resourceTemplates.length : prompts.length);
     renderToolList();
     if (selectedTool) {
       const stillAvailable = tools.find((tool) => tool.name === selectedTool.name);
       if (stillAvailable) selectTool(stillAvailable);
       else clearSelection();
     }
+    if (!selectedTool && !byId('catalog-view').classList.contains('hidden')) {
+      if (activeCatalog === 'resources' && selectedResource) {
+        const current = [...resources, ...resourceTemplates].find((resource) => (resource.uri || resource.uriTemplate) === (selectedResource.uri || selectedResource.uriTemplate));
+        if (current) openCatalogItem('resources', current);
+        else { selectedResource = null; renderCatalog(activeCatalog); }
+      } else renderCatalog(activeCatalog);
+    }
     if (payload.error) showPageError(payload.error);
     if (tools.length === 0) {
       byId('empty-title').textContent = payload.connected ? 'No tools found.' : 'Connect a server to get started.';
       byId('empty-copy').textContent = payload.connected ? 'The server is connected, but it has not exposed any tools yet. Browse resources and prompts from the catalog.' : 'Enter a local stdio command or Streamable HTTP endpoint above, then inspect its tools and schemas here.';
-    } else if (!selectedTool && !byId('catalog-view').classList.contains('hidden')) {
-      renderCatalog(activeCatalog);
     }
   } catch (error) {
     setConnection('failed', 'Disconnected');
     tools = [];
     resources = [];
+    resourceTemplates = [];
     prompts = [];
     byId('tool-count').textContent = '0';
     renderToolList(error instanceof Error ? error.message : 'Could not load tools.');
@@ -131,8 +141,8 @@ function renderToolList(errorMessage = '') {
     list.append(message);
     return;
   }
-  const entries = activeCatalog === 'tools' ? tools : activeCatalog === 'resources' ? resources : prompts;
-  const filtered = entries.filter((tool) => `${tool.name ?? tool.title ?? tool.uri ?? ''} ${tool.description ?? tool.title ?? ''}`.toLowerCase().includes(query));
+  const entries = activeCatalog === 'tools' ? tools : activeCatalog === 'resources' ? [...resources, ...resourceTemplates] : prompts;
+  const filtered = entries.filter((tool) => `${tool.name ?? tool.title ?? tool.uri ?? tool.uriTemplate ?? ''} ${tool.description ?? tool.title ?? ''} ${tool.mimeType ?? ''}`.toLowerCase().includes(query));
   if (!filtered.length) {
     const message = document.createElement('div');
     message.className = 'list-message';
@@ -149,7 +159,7 @@ function renderToolList(errorMessage = '') {
     const icon = document.createElement('span');
     icon.className = 'tool-item-icon';
     icon.setAttribute('aria-hidden', 'true');
-    const entryName = tool.name ?? tool.title ?? tool.uri ?? 'entry';
+    const entryName = tool.name ?? tool.title ?? tool.uri ?? tool.uriTemplate ?? 'entry';
     icon.textContent = toolGlyphs[Math.abs(hashString(entryName)) % toolGlyphs.length];
     const copy = document.createElement('span');
     copy.className = 'tool-item-copy';
@@ -158,12 +168,17 @@ function renderToolList(errorMessage = '') {
     name.textContent = entryName;
     const description = document.createElement('span');
     description.className = 'tool-item-desc';
-    description.textContent = tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri : 'No description');
+    const resourceMime = activeCatalog === 'resources' && tool.mimeType ? ` · ${tool.mimeType}` : '';
+    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : 'No description')}${resourceMime}`;
     copy.append(name, description);
     const arrow = document.createElement('span');
     arrow.className = 'tool-item-arrow';
     arrow.textContent = '›';
     button.append(icon, copy, arrow);
+    if (activeCatalog === 'resources') {
+      button.dataset.resourceUri = tool.uri || '';
+      button.dataset.resourceTemplate = tool.uriTemplate || '';
+    }
     button.addEventListener('click', () => activeCatalog === 'tools' ? selectTool(tool) : openCatalogItem(activeCatalog, tool));
     list.append(button);
   });
@@ -208,10 +223,14 @@ function readProfile() {
 }
 
 function selectCatalog(type) {
+  if (byId('openapi-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCatalog = type;
+  if (type !== 'resources') selectedResource = null;
   const labels = { tools: 'Tools', resources: 'Resources', prompts: 'Prompts' };
   byId('catalog-title').textContent = labels[type];
-  byId('tool-count').textContent = String(type === 'tools' ? tools.length : type === 'resources' ? resources.length : prompts.length);
+  byId('tool-search').placeholder = type === 'resources' ? 'Find a resource…' : type === 'prompts' ? 'Find a prompt…' : 'Find a tool…';
+  byId('tool-search').setAttribute('aria-label', `Find a ${type === 'resources' ? 'resource' : type === 'prompts' ? 'prompt' : 'tool'}`);
+  byId('tool-count').textContent = String(type === 'tools' ? tools.length : type === 'resources' ? resources.length + resourceTemplates.length : prompts.length);
   for (const tab of document.querySelectorAll('.rail-tab')) {
     const active = tab.dataset.catalog === type;
     tab.classList.toggle('active', active);
@@ -234,9 +253,15 @@ function selectCatalog(type) {
 }
 
 function openCatalogItem(type, item) {
+  if (type === 'resources') {
+    selectedResource = item;
+    renderResourceReader(item);
+    return;
+  }
   selectCatalog(type);
   byId('empty-state').classList.add('hidden');
   const view = byId('catalog-view');
+  revokeResourceDownload(view);
   view.replaceChildren();
   const panel = document.createElement('section');
   panel.className = 'panel catalog-detail';
@@ -244,7 +269,7 @@ function openCatalogItem(type, item) {
   heading.className = 'catalog-detail-heading';
   const kicker = document.createElement('div');
   kicker.className = 'section-kicker';
-  kicker.textContent = type === 'resources' ? 'MCP RESOURCE' : 'MCP PROMPT';
+  kicker.textContent = 'MCP PROMPT';
   const title = document.createElement('h2');
   title.textContent = item.name || item.title || item.uri || 'Unnamed entry';
   const description = document.createElement('p');
@@ -263,20 +288,10 @@ function openCatalogItem(type, item) {
     args.append(label, pre);
     panel.append(args);
   }
-  if (type === 'resources' && item.uri) {
-    const readButton = document.createElement('button');
-    readButton.type = 'button';
-    readButton.className = 'run-button resource-read-button';
-    readButton.textContent = 'Read resource';
-    const output = document.createElement('div');
-    output.className = 'resource-read-output hidden';
-    readButton.addEventListener('click', () => readResource(item.uri, readButton, output));
-    panel.append(readButton, output);
-  }
   const details = document.createElement('details');
   details.className = 'catalog-raw';
   const summary = document.createElement('summary');
-  summary.textContent = type === 'resources' ? 'Resource metadata' : 'Prompt metadata';
+    summary.textContent = 'Prompt metadata';
   const pre = document.createElement('pre');
   pre.className = 'output-json';
   pre.textContent = JSON.stringify(item, null, 2);
@@ -286,13 +301,89 @@ function openCatalogItem(type, item) {
   byId('crumb-tool').textContent = title.textContent;
 }
 
-async function readResource(uri, button, output) {
-  button.disabled = true;
-  button.textContent = 'Reading…';
-  output.classList.remove('hidden');
-  output.replaceChildren();
+function renderResourceReader(item) {
+  selectCatalog('resources');
+  selectedResource = item;
+  byId('empty-state').classList.add('hidden');
+  const view = byId('catalog-view');
+  revokeResourceDownload(view);
+  view.replaceChildren();
+  const reader = document.createElement('section');
+  reader.className = 'panel catalog-detail resource-reader';
+  reader.id = 'resource-reader';
+  const heading = document.createElement('div');
+  heading.className = 'catalog-detail-heading';
+  const kicker = document.createElement('div');
+  kicker.className = 'section-kicker';
+  kicker.textContent = item.uriTemplate ? 'MCP RESOURCE TEMPLATE' : 'MCP RESOURCE';
+  const title = document.createElement('h2');
+  title.textContent = item.name || item.title || item.uri || item.uriTemplate || 'Unnamed resource';
+  const description = document.createElement('p');
+  description.textContent = item.description || 'No description provided.';
+  heading.append(kicker, title, description);
+  reader.append(heading);
+
+  const metadata = document.createElement('p');
+  metadata.className = 'resource-metadata';
+  metadata.textContent = `${item.mimeType || 'MIME type not declared'} · ${item.uri || item.uriTemplate}`;
+  reader.append(metadata);
+
+  if (item.uriTemplate) {
+    const templateForm = document.createElement('form');
+    templateForm.id = 'resource-template-form';
+    templateForm.className = 'resource-template-form';
+    const params = [...item.uriTemplate.matchAll(/\{([^{}]+)\}/g)].map((match) => match[1]);
+    for (const name of params) {
+      const label = document.createElement('label');
+      label.className = 'field resource-template-field';
+      const caption = document.createElement('span');
+      caption.className = 'field-label';
+      caption.textContent = name;
+      const input = document.createElement('input');
+      input.className = 'field-control';
+      input.name = name;
+      input.required = true;
+      input.autocomplete = 'off';
+      label.append(caption, input);
+      templateForm.append(label);
+    }
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.id = 'resource-read-template';
+    submit.className = 'run-button';
+    submit.textContent = 'Read resource';
+    templateForm.append(submit);
+    templateForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+    const uri = item.uriTemplate.replace(/\{([^{}]+)\}/g, (_match, name) => encodeURIComponent(String(new FormData(templateForm).get(name) || '')));
+      readResource(uri, item, reader);
+    });
+    reader.append(templateForm);
+  } else {
+    const readButton = document.createElement('button');
+    readButton.type = 'button';
+    readButton.className = 'run-button resource-read-button';
+    readButton.textContent = 'Open resource';
+    readButton.addEventListener('click', () => readResource(item.uri, item, reader));
+    reader.append(readButton);
+    readResource(item.uri, item, reader);
+  }
+
+  view.append(reader);
+  byId('crumb-tool').textContent = title.textContent;
+  renderToolList();
+}
+
+async function readResource(uri, metadata, output) {
+  const button = output.querySelector('.resource-read-button, #resource-read-template');
+  if (button) { button.disabled = true; button.textContent = 'Reading…'; }
+  output.querySelector('.resource-read-output')?.remove();
+  const container = document.createElement('div');
+  container.className = 'resource-read-output';
+  container.setAttribute('aria-live', 'polite');
+  output.append(container);
   try {
-    const payload = await api('/api/playground/resources/read', {
+    const payload = await api('/api/resource-reader/read', {
       method: 'POST',
       body: JSON.stringify({ uri }),
     });
@@ -300,57 +391,248 @@ async function readResource(uri, button, output) {
     const contents = Array.isArray(result.contents) ? result.contents : [];
     const heading = document.createElement('div');
     heading.className = 'resource-read-heading';
-    heading.textContent = `Resource contents · ${payload.durationMs ?? 0} ms`;
-    output.append(heading);
+    heading.textContent = `${contents[0]?.mimeType || metadata.mimeType || 'Resource'} · ${payload.durationMs ?? 0} ms`;
+    container.append(heading);
     if (!contents.length) {
       const pre = document.createElement('pre');
       pre.className = 'output-json';
       pre.textContent = JSON.stringify(result, null, 2);
-      output.append(pre);
+      container.append(pre);
     }
-    for (const content of contents) {
-      const pre = document.createElement('pre');
-      pre.className = 'output-text';
-      pre.textContent = typeof content.text === 'string' ? content.text : JSON.stringify(content, null, 2);
-      output.append(pre);
-    }
+    const textParts = contents.map((content) => {
+      if (typeof content.text === 'string') return content.text;
+      const mimeType = (content.mimeType || metadata.mimeType || '').split(';')[0].toLowerCase();
+      return mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType.endsWith('+json')
+        ? decodeBase64Text(content.blob || '') : '';
+    });
+    const plainText = textParts.filter(Boolean).join('\n');
+    for (const content of contents) renderResourceContent(container, { ...content, mimeType: content.mimeType || metadata.mimeType });
+    const findRow = document.createElement('div');
+    findRow.className = 'resource-reader-controls';
+    const find = document.createElement('input');
+    find.type = 'search';
+    find.id = 'resource-find';
+    find.setAttribute('aria-label', 'Find in document');
+    find.placeholder = 'Find in document';
+    const findStatus = document.createElement('span');
+    findStatus.className = 'resource-find-status';
+    find.addEventListener('input', () => {
+      const needle = find.value.trim().toLowerCase();
+      const count = needle ? countOccurrences(plainText.toLowerCase(), needle) : 0;
+      findStatus.textContent = needle ? `${count} match${count === 1 ? '' : 'es'}` : '';
+      const marks = container.querySelectorAll('mark.resource-find-match');
+      marks.forEach((mark) => mark.replaceWith(document.createTextNode(mark.textContent || '')));
+      if (needle) highlightText(container.querySelector('.resource-document'), needle);
+    });
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'copy-button';
-    copy.textContent = 'Copy resource result ⧉';
-    copy.addEventListener('click', () => copyText(JSON.stringify(result, null, 2), copy, 'Copy resource result '));
-    output.append(copy);
-    if (payload.request) {
-      const request = document.createElement('details');
-      request.className = 'catalog-raw';
-      const summary = document.createElement('summary');
-      summary.textContent = 'JSON-RPC request';
-      const pre = document.createElement('pre');
-      pre.className = 'output-json';
-      pre.textContent = JSON.stringify(payload.request, null, 2);
-      const copyRequest = document.createElement('button');
-      copyRequest.type = 'button';
-      copyRequest.className = 'copy-button';
-      copyRequest.textContent = 'Copy example ⧉';
-      copyRequest.addEventListener('click', () => copyText(pre.textContent, copyRequest, 'Copy example '));
-      request.append(summary, pre, copyRequest);
-      output.append(request);
+    copy.textContent = 'Copy text ⧉';
+    copy.addEventListener('click', () => copyText(plainText, copy, 'Copy text '));
+    findRow.append(find, findStatus, copy);
+    container.append(findRow);
+    if (contents.length) {
+      const download = document.createElement('a');
+      download.id = 'resource-download';
+      download.className = 'workflow-button artifact-viewer-download';
+      const original = { ...contents[0], mimeType: contents[0].mimeType || metadata.mimeType };
+      download.href = URL.createObjectURL(resourceBlob(original));
+      download.download = resourceFilename(metadata, uri, contents[0]);
+      download.textContent = 'Download original';
+      container.append(download);
     }
+    rememberResource(metadata, uri);
+    renderRecentResources();
   } catch (error) {
     const pre = document.createElement('pre');
     pre.className = 'output-text output-error';
     pre.textContent = error instanceof Error ? error.message : 'Could not read resource.';
-    output.append(pre);
+    container.append(pre);
   } finally {
-    button.disabled = false;
-    button.textContent = 'Read resource';
+    if (button) { button.disabled = false; button.textContent = 'Read resource'; }
+  }
+}
+
+function renderResourceContent(container, content) {
+  const mimeType = String(content.mimeType || 'text/plain').toLowerCase().split(';')[0].trim();
+  if (mimeType.startsWith('image/') && typeof content.blob === 'string') {
+    const image = document.createElement('img');
+    image.className = 'resource-document resource-document-image';
+    image.src = `data:${mimeType};base64,${content.blob}`;
+    image.alt = 'MCP resource image';
+    container.append(image);
+    return;
+  }
+
+  const text = typeof content.text === 'string' ? content.text : typeof content.blob === 'string' ? decodeBase64Text(content.blob) : JSON.stringify(content, null, 2);
+  if (mimeType === 'application/json' || mimeType.endsWith('+json')) {
+    const pre = document.createElement('pre');
+    pre.className = 'output-json resource-document';
+    try { pre.textContent = JSON.stringify(JSON.parse(text), null, 2); }
+    catch { pre.textContent = text; }
+    container.append(pre);
+  } else if (mimeType === 'text/markdown' || mimeType === 'text/x-markdown') {
+    const markdown = document.createElement('article');
+    markdown.className = 'resource-document resource-markdown';
+    renderMarkdown(markdown, text);
+    container.append(markdown);
+  } else {
+    const pre = document.createElement('pre');
+    pre.className = 'output-text resource-document';
+    pre.textContent = text;
+    container.append(pre);
+  }
+}
+
+function revokeResourceDownload(root) {
+  const download = root.querySelector('#resource-download');
+  if (download?.href.startsWith('blob:')) URL.revokeObjectURL(download.href);
+}
+
+function renderMarkdown(target, markdown) {
+  let paragraph = [];
+  let list = null;
+  let code = null;
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const p = document.createElement('p');
+    p.textContent = paragraph.join(' ');
+    target.append(p);
+    paragraph = [];
+  };
+  const flushList = () => { if (list) { target.append(list); list = null; } };
+  for (const line of markdown.split(/\r?\n/)) {
+    if (line.trim().startsWith('```')) {
+      flushParagraph(); flushList();
+      if (code) { target.append(code); code = null; }
+      else { code = document.createElement('pre'); code.className = 'markdown-code'; }
+      continue;
+    }
+    if (code) { code.textContent += `${code.textContent ? '\n' : ''}${line}`; continue; }
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (heading) {
+      flushParagraph(); flushList();
+      const element = document.createElement(`h${heading[1].length}`);
+      element.textContent = heading[2];
+      target.append(element);
+      continue;
+    }
+    const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
+    const ordered = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+    if (bullet || ordered) {
+      flushParagraph();
+      const wanted = ordered ? 'ol' : 'ul';
+      if (!list || list.tagName.toLowerCase() !== wanted) { flushList(); list = document.createElement(wanted); }
+      const item = document.createElement('li');
+      item.textContent = (bullet || ordered)[1];
+      list.append(item);
+      continue;
+    }
+    if (!line.trim()) { flushParagraph(); flushList(); }
+    else { flushList(); paragraph.push(line.trim()); }
+  }
+  flushParagraph();
+  flushList();
+  if (code) target.append(code);
+}
+
+function resourceBlob(content) {
+  const mimeType = content.mimeType || 'application/octet-stream';
+  if (typeof content.text === 'string') return new Blob([content.text], { type: mimeType });
+  if (typeof content.blob === 'string') {
+    const binary = atob(content.blob);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return new Blob([bytes], { type: mimeType });
+  }
+  return new Blob([], { type: mimeType });
+}
+
+function decodeBase64Text(value) {
+  try { return new TextDecoder().decode(Uint8Array.from(atob(value), (character) => character.charCodeAt(0))); }
+  catch { return value; }
+}
+
+function resourceFilename(metadata, uri, content) {
+  const uriPath = (() => { try { return new URL(uri).pathname; } catch { return uri; } })();
+  const candidate = metadata.name || uriPath.split('/').filter(Boolean).at(-1) || 'resource';
+  const safe = candidate.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-');
+  if (/\.[a-z0-9]{1,8}$/i.test(safe)) return safe;
+  const mime = content.mimeType || metadata.mimeType || '';
+  const extensions = { 'text/markdown': '.md', 'text/plain': '.txt', 'application/json': '.json', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
+  return `${safe}${extensions[mime] || ''}`;
+}
+
+function countOccurrences(text, needle) {
+  let count = 0;
+  let position = 0;
+  while ((position = text.indexOf(needle, position)) !== -1) { count += 1; position += needle.length; }
+  return count;
+}
+
+function highlightText(root, needle) {
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.textContent || '';
+    const lower = text.toLowerCase();
+    if (!lower.includes(needle)) continue;
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    let index;
+    while ((index = lower.indexOf(needle, cursor)) !== -1) {
+      fragment.append(document.createTextNode(text.slice(cursor, index)));
+      const mark = document.createElement('mark');
+      mark.className = 'resource-find-match';
+      mark.textContent = text.slice(index, index + needle.length);
+      fragment.append(mark);
+      cursor = index + needle.length;
+    }
+    fragment.append(document.createTextNode(text.slice(cursor)));
+    node.replaceWith(fragment);
+  }
+}
+
+function loadRecentResources() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('relay-recent-resources') || '[]');
+    return Array.isArray(stored) ? stored.filter((item) => item && typeof item.uri === 'string').slice(0, 8) : [];
+  } catch { return []; }
+}
+
+function rememberResource(metadata, uri) {
+  const entry = { name: metadata.name || metadata.title || uri, uri, description: metadata.description || '', mimeType: metadata.mimeType || '' };
+  recentResources = [entry, ...recentResources.filter((item) => item.uri !== uri)].slice(0, 8);
+  try { localStorage.setItem('relay-recent-resources', JSON.stringify(recentResources)); } catch { /* Browser storage may be disabled. */ }
+}
+
+function renderRecentResources() {
+  const target = byId('recent-resources');
+  if (!target) return;
+  target.replaceChildren();
+  if (!recentResources.length) {
+    const empty = document.createElement('span');
+    empty.className = 'recent-empty';
+    empty.textContent = 'Opened resources will appear here.';
+    target.append(empty);
+    return;
+  }
+  for (const item of recentResources) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'recent-resource-link';
+    button.textContent = item.name;
+    button.title = item.uri;
+    button.addEventListener('click', () => openCatalogItem('resources', item));
+    target.append(button);
   }
 }
 
 function renderCatalog(type) {
   const view = byId('catalog-view');
   view.replaceChildren();
-  const entries = type === 'resources' ? resources : prompts;
+  const entries = type === 'resources' ? [...resources, ...resourceTemplates] : prompts;
   if (!entries.length) {
     const panel = document.createElement('section');
     panel.className = 'panel catalog-empty';
@@ -1268,6 +1550,384 @@ async function runTool(event) {
   }
 }
 
+let openApiImport = { source: '', filename: '', operations: [], selected: null, tested: false, enabled: false };
+
+function setOpenApiNotice(message = '', error = false) {
+  const notice = byId('openapi-notice');
+  notice.textContent = message;
+  notice.classList.toggle('hidden', !message);
+  notice.classList.toggle('error', error);
+}
+
+function resetOpenApiResult() {
+  openApiImport.tested = false;
+  byId('openapi-try-state').textContent = 'Try an operation to inspect its request and response.';
+  byId('openapi-launch').disabled = true;
+  byId('openapi-response-status').textContent = 'Waiting';
+  const content = byId('openapi-output-content');
+  content.replaceChildren();
+  const placeholder = document.createElement('div');
+  placeholder.className = 'workflow-result-placeholder';
+  placeholder.textContent = 'Try an operation to see the generated HTTP request and API response.';
+  content.append(placeholder);
+}
+
+function invalidateOpenApiPreview() {
+  openApiImport.source = '';
+  openApiImport.filename = '';
+  openApiImport.operations = [];
+  openApiImport.selected = null;
+  openApiImport.enabled = false;
+  byId('openapi-operation-count').textContent = 'No document';
+  byId('openapi-selected-title').textContent = 'Select an operation';
+  byId('openapi-selected-description').textContent = 'Generated parameters and a live request preview will appear here.';
+  byId('openapi-method').classList.add('hidden');
+  byId('openapi-arguments-form').replaceChildren();
+  byId('openapi-try').disabled = true;
+  byId('openapi-launch').textContent = 'Enable MCP bridge';
+  byId('openapi-bridge-state').textContent = 'BRIDGE NOT ENABLED';
+  byId('openapi-bridge-state').classList.remove('enabled');
+  const sourceKind = document.querySelector('input[name="openapi-source-kind"]:checked').value;
+  const selectedFile = byId('openapi-file').files?.[0];
+  byId('openapi-source-name').textContent = sourceKind === 'file'
+    ? (selectedFile?.name || 'Select a YAML or JSON file.')
+    : (byId('openapi-url').value.trim() || 'Enter a document URL.');
+  const operations = byId('openapi-operations');
+  operations.replaceChildren();
+  const empty = document.createElement('p');
+  empty.className = 'workflow-muted';
+  empty.textContent = 'Load a document to inspect its operations.';
+  operations.append(empty);
+  resetOpenApiResult();
+}
+
+async function readOpenApiSource() {
+  const kind = document.querySelector('input[name="openapi-source-kind"]:checked').value;
+  if (kind === 'url') {
+    const source = byId('openapi-url').value.trim();
+    if (!source) throw new Error('Enter the URL of an OpenAPI document.');
+    try { new URL(source); } catch { throw new Error('Enter a valid document URL.'); }
+    return { source, filename: source.split('/').pop()?.split('?')[0] || 'openapi-url' };
+  }
+  const file = byId('openapi-file').files?.[0];
+  if (!file) throw new Error('Choose a local YAML or JSON document.');
+  const source = await file.text();
+  if (!source.trim()) throw new Error('The selected document is empty.');
+  return { source, filename: file.name };
+}
+
+function showOpenApiView() {
+  for (const id of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
+    byId(id).classList.remove('active');
+    byId(id).setAttribute('aria-selected', 'false');
+  }
+  byId('openapi-tab').classList.add('active');
+  byId('openapi-tab').setAttribute('aria-selected', 'true');
+  for (const id of ['empty-state', 'tool-view', 'catalog-view', 'workflow-view', 'tool-recipe-view', 'artifact-gallery-view']) byId(id).classList.add('hidden');
+  document.querySelector('.connect-panel').classList.add('hidden');
+  byId('discovery-summary').classList.add('hidden');
+  document.querySelector('.rail').classList.remove('gallery-mode', 'workflows-mode');
+  byId('openapi-view').classList.remove('hidden');
+  byId('crumb-tool').textContent = 'OpenAPI Import';
+}
+
+function renderOpenApiOperations() {
+  const container = byId('openapi-operations');
+  container.replaceChildren();
+  const groups = new Map();
+  for (const operation of openApiImport.operations) {
+    const group = operation.group || 'Other operations';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(operation);
+  }
+  for (const [groupName, operations] of groups) {
+    const group = document.createElement('section');
+    group.className = 'openapi-group';
+    const title = document.createElement('h4');
+    title.className = 'openapi-group-title';
+    title.textContent = groupName;
+    group.append(title);
+    for (const operation of operations) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `openapi-operation${openApiImport.selected?.name === operation.name ? ' active' : ''}`;
+      button.setAttribute('aria-pressed', String(openApiImport.selected?.name === operation.name));
+      const method = document.createElement('span');
+      method.className = 'openapi-method';
+      method.dataset.method = String(operation.method || 'GET').toUpperCase();
+      method.textContent = String(operation.method || 'GET').toUpperCase();
+      const copy = document.createElement('span');
+      copy.className = 'openapi-operation-copy';
+      const name = document.createElement('span');
+      name.className = 'openapi-operation-name';
+      name.textContent = operation.name;
+      const path = document.createElement('span');
+      path.className = 'openapi-operation-path';
+      path.textContent = operation.path || '';
+      copy.append(name, path);
+      button.append(method, copy);
+      button.addEventListener('click', () => selectOpenApiOperation(operation));
+      group.append(button);
+    }
+    container.append(group);
+  }
+}
+
+function selectOpenApiOperation(operation) {
+  openApiImport.selected = operation;
+  byId('openapi-selected-title').textContent = operation.name;
+  byId('openapi-selected-description').textContent = operation.description || 'No description is documented for this operation.';
+  const method = byId('openapi-method');
+  method.textContent = String(operation.method || 'GET').toUpperCase();
+  method.dataset.method = method.textContent;
+  method.classList.remove('hidden');
+  const form = byId('openapi-arguments-form');
+  form.replaceChildren();
+  const schema = operation.inputSchema || {};
+  const properties = schema.properties || {};
+  const required = new Set(schema.required || []);
+  if (Object.keys(properties).length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'workflow-muted';
+    empty.textContent = 'This operation takes no inputs.';
+    form.append(empty);
+  }
+  for (const [name, property] of Object.entries(properties)) {
+    form.append(makeOpenApiArgument(name, property || {}, required.has(name)));
+  }
+  byId('openapi-try').disabled = false;
+  resetOpenApiResult();
+  renderOpenApiOperations();
+  setOpenApiNotice('');
+}
+
+function makeOpenApiArgument(name, schema, isRequired) {
+  const label = document.createElement('label');
+  label.className = 'openapi-argument';
+  const title = document.createElement('span');
+  title.append(document.createTextNode(name));
+  if (isRequired) {
+    const required = document.createElement('b');
+    required.className = 'openapi-required';
+    required.textContent = 'required';
+    title.append(required);
+  }
+  if (schema.type) {
+    const type = document.createElement('code');
+    type.textContent = schema.type;
+    title.append(type);
+  }
+  label.append(title);
+  let control;
+  if (Array.isArray(schema.enum)) {
+    control = document.createElement('select');
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = 'Choose…';
+    control.append(empty);
+    for (const value of schema.enum) {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = String(value);
+      control.append(option);
+    }
+  } else if (schema.type === 'boolean') {
+    control = document.createElement('select');
+    for (const [value, text] of [['', 'Choose…'], ['true', 'true'], ['false', 'false']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      control.append(option);
+    }
+  } else if (schema.type === 'object' || schema.type === 'array') {
+    control = document.createElement('textarea');
+    control.placeholder = schema.type === 'array' ? '[]' : '{}';
+  } else {
+    control = document.createElement('input');
+    control.type = schema.type === 'integer' || schema.type === 'number' ? 'number' : 'text';
+    if (schema.type === 'integer') control.step = '1';
+    if (schema.format === 'date' || schema.format === 'date-time') control.placeholder = schema.format === 'date' ? 'YYYY-MM-DD' : 'ISO 8601 date and time';
+  }
+  control.dataset.openapiName = name;
+  control.dataset.openapiType = schema.type || (Array.isArray(schema.enum) ? 'string' : 'string');
+  control.required = isRequired;
+  if (schema.default !== undefined) control.value = typeof schema.default === 'string' ? schema.default : JSON.stringify(schema.default);
+  label.append(control);
+  if (schema.description) {
+    const help = document.createElement('small');
+    help.className = 'openapi-help';
+    help.textContent = schema.description;
+    label.append(help);
+  }
+  return label;
+}
+
+function collectOpenApiArguments() {
+  const result = {};
+  for (const control of byId('openapi-arguments-form').querySelectorAll('[data-openapi-name]')) {
+    const name = control.dataset.openapiName;
+    const type = control.dataset.openapiType;
+    const value = control.value;
+    if (value === '') {
+      if (control.required) throw new Error(`Enter a value for ${name}.`);
+      continue;
+    }
+    if (type === 'boolean') result[name] = value === 'true';
+    else if (type === 'integer' || type === 'number') {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || (type === 'integer' && !Number.isInteger(parsed))) throw new Error(`${name} must be a valid ${type}.`);
+      result[name] = parsed;
+    } else if (type === 'array' || type === 'object') {
+      try { result[name] = JSON.parse(value); }
+      catch { throw new Error(`${name} must be valid JSON.`); }
+    } else result[name] = value;
+  }
+  return result;
+}
+
+function appendOpenApiOutputBlock(container, labelText, value) {
+  const block = document.createElement('div');
+  block.className = 'openapi-output-block';
+  const label = document.createElement('div');
+  label.className = 'openapi-output-label';
+  label.textContent = labelText;
+  const pre = document.createElement('pre');
+  pre.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  block.append(label, pre);
+  container.append(block);
+}
+
+async function previewOpenApi() {
+  const button = byId('openapi-preview');
+  button.disabled = true;
+  button.textContent = 'Parsing…';
+  setOpenApiNotice('');
+  try {
+    const { source, filename } = await readOpenApiSource();
+    const payload = await api('/api/openapi/preview', { method: 'POST', body: JSON.stringify({ source, filename }) });
+    openApiImport = { source, filename, operations: Array.isArray(payload.operations) ? payload.operations : [], selected: null, tested: false, enabled: false };
+    byId('openapi-operation-count').textContent = `${openApiImport.operations.length} ${openApiImport.operations.length === 1 ? 'operation' : 'operations'}`;
+    byId('openapi-source-name').textContent = filename;
+    renderOpenApiOperations();
+    byId('openapi-selected-title').textContent = 'Select an operation';
+    byId('openapi-selected-description').textContent = 'Choose a generated tool to inspect its inputs and try a live request.';
+    byId('openapi-arguments-form').replaceChildren();
+    byId('openapi-try').disabled = true;
+    byId('openapi-launch').disabled = true;
+    byId('openapi-bridge-state').textContent = 'BRIDGE NOT ENABLED';
+    byId('openapi-bridge-state').classList.remove('enabled');
+    resetOpenApiResult();
+    if (openApiImport.operations.length === 0) setOpenApiNotice('This document has no supported operations.', true);
+  } catch (error) {
+    invalidateOpenApiPreview();
+    setOpenApiNotice(error instanceof Error ? error.message : 'Could not parse this OpenAPI document.', true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Preview operations';
+  }
+}
+
+async function tryOpenApiOperation() {
+  if (!openApiImport.selected) return;
+  let argumentsObject;
+  try { argumentsObject = collectOpenApiArguments(); }
+  catch (error) { setOpenApiNotice(error instanceof Error ? error.message : 'Check the operation inputs.', true); return; }
+  const button = byId('openapi-try');
+  button.disabled = true;
+  byId('openapi-try-state').textContent = 'Sending request…';
+  byId('openapi-response-status').textContent = 'Running';
+  setOpenApiNotice('');
+  try {
+    const payload = await api('/api/openapi/try', {
+      method: 'POST',
+      body: JSON.stringify({ source: openApiImport.source, filename: openApiImport.filename, operation: openApiImport.selected.name, arguments: argumentsObject }),
+    });
+    const content = byId('openapi-output-content');
+    content.replaceChildren();
+    appendOpenApiOutputBlock(content, 'Generated HTTP request', payload.request || {});
+    appendOpenApiOutputBlock(content, `API response${payload.response?.status ? ` · HTTP ${payload.response.status}` : ''}`, payload.response ?? payload);
+    const status = Number(payload.response?.status);
+    const success = Number.isFinite(status) && status >= 200 && status < 400;
+    openApiImport.tested = success;
+    byId('openapi-response-status').textContent = Number.isFinite(status) ? `HTTP ${status}` : (success ? 'Succeeded' : 'Completed');
+    byId('openapi-try-state').textContent = success ? 'Request inspected; bridge can be enabled.' : 'Inspect the response, then adjust inputs or source.';
+    byId('openapi-launch').disabled = !success;
+    if (!success) setOpenApiNotice('The API did not return a successful status, so bridge launch remains disabled.', true);
+  } catch (error) {
+    byId('openapi-response-status').textContent = 'Failed';
+    byId('openapi-try-state').textContent = 'The request failed; bridge launch is disabled.';
+    setOpenApiNotice(error instanceof Error ? error.message : 'The API request failed.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function launchOpenApiBridge() {
+  if (!openApiImport.tested) return;
+  const button = byId('openapi-launch');
+  button.disabled = true;
+  button.textContent = 'Enabling…';
+  setOpenApiNotice('');
+  try {
+    const payload = await api('/api/openapi/launch', {
+      method: 'POST',
+      body: JSON.stringify({ source: openApiImport.source, filename: openApiImport.filename }),
+    });
+    openApiImport.enabled = true;
+    byId('openapi-bridge-state').textContent = 'MCP BRIDGE ENABLED';
+    byId('openapi-bridge-state').classList.add('enabled');
+    byId('openapi-try-state').textContent = 'Generated operations are available through the local MCP bridge.';
+    button.textContent = 'Bridge enabled';
+    if (Array.isArray(payload.tools)) {
+      tools = payload.tools;
+      byId('tool-tab-count').textContent = String(tools.length);
+      byId('tool-count').textContent = String(tools.length);
+      renderToolList();
+    }
+    setOpenApiNotice(`Enabled ${payload.tools?.length ?? openApiImport.operations.length} MCP tools. Connect an MCP client to the local /mcp endpoint.`);
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Enable MCP bridge';
+    setOpenApiNotice(error instanceof Error ? error.message : 'Could not enable the MCP bridge.', true);
+  }
+}
+
+byId('openapi-tab').addEventListener('click', showOpenApiView);
+for (const tabId of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
+  byId(tabId).addEventListener('click', () => {
+    byId('openapi-tab').classList.remove('active');
+    byId('openapi-tab').setAttribute('aria-selected', 'false');
+    byId('openapi-view').classList.add('hidden');
+  });
+}
+document.querySelectorAll('input[name="openapi-source-kind"]').forEach((control) => control.addEventListener('change', () => {
+  const isFile = control.value === 'file' && control.checked;
+  byId('openapi-file-source').classList.toggle('hidden', !isFile);
+  byId('openapi-url-source').classList.toggle('hidden', isFile);
+  invalidateOpenApiPreview();
+}));
+byId('openapi-file').addEventListener('change', () => {
+  const file = byId('openapi-file').files?.[0];
+  byId('openapi-source-name').textContent = file?.name || 'Select a YAML or JSON file.';
+  invalidateOpenApiPreview();
+});
+byId('openapi-url').addEventListener('input', invalidateOpenApiPreview);
+byId('openapi-arguments-form').addEventListener('input', () => {
+  if (openApiImport.tested) {
+    resetOpenApiResult();
+    byId('openapi-try-state').textContent = 'Inputs changed; try this operation again before enabling the bridge.';
+  }
+});
+byId('openapi-arguments-form').addEventListener('change', () => {
+  if (openApiImport.tested) {
+    resetOpenApiResult();
+    byId('openapi-try-state').textContent = 'Inputs changed; try this operation again before enabling the bridge.';
+  }
+});
+byId('openapi-preview').addEventListener('click', previewOpenApi);
+byId('openapi-try').addEventListener('click', tryOpenApiOperation);
+byId('openapi-launch').addEventListener('click', launchOpenApiBridge);
+
 form.addEventListener('submit', runTool);
 byId('refresh-button').addEventListener('click', loadState);
 byId('tool-search').addEventListener('input', () => renderToolList());
@@ -1417,6 +2077,7 @@ document.addEventListener('keydown', (event) => {
 
 updateTransportFields();
 renderRecentCalls();
+renderRecentResources();
 renderGallery();
 void refreshGallery();
 loadProfiles().then(loadState);

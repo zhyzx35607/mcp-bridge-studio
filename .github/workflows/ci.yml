@@ -18,6 +18,9 @@ jobs:
       - run: npm run test:resource-packs-exports
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs
       - run: npm run typecheck
+      - run: node scripts/smoke-tool-recipes.mjs
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:resource-packs
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
@@ -28,3 +31,4 @@ jobs:
       - run: npm run test:protocol
       - run: npm run test:playground
       - run: npm run build
+      - run: npm run test:openapi
