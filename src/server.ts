@@ -25,6 +25,7 @@ import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
+import { mountResourceReader } from "./resource_reader/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -166,6 +167,7 @@ async function main(): Promise<void> {
       response.status(400).json({ error: errorMessage(error) });
     }
   });
+  mountResourceReader(app, () => playground.getClient() ?? client);
 
   app.get("/api/artifacts", (_request, response) => {
     response.json({ artifacts: artifacts.list() });

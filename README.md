@@ -30,6 +30,25 @@ Connect any MCP server in Explorer, then choose **Reading packs** in the workspa
 
 The included notes library is backed by files in `examples/resource-packs/library/`. Connect it from Explorer with command `node` and argument `examples/resource-packs/server.mjs`, or run `npm run smoke:resource-packs` to exercise the complete browser workflow.
 
+## Resource reader
+
+In Explorer, connect an MCP server and open **Resources** to browse its listed resources and resource templates. The catalog shows each entry's name, description, and MIME type; use **Refresh** to reload the server's catalogs. Open a listed resource to read it, or choose a template and fill in its URI parameters. The reader uses the returned MIME type to display text, Markdown, JSON, and supported images. Find text within a document, copy its text, or download the original content. Recently opened resources remain available as links in the workspace.
+
+To try the included resource server, start the app with `npm run dev`, then enter these values in the connection form:
+
+| Field | Value |
+| --- | --- |
+| Name | Resource Reader example |
+| Command | `node` |
+| Arguments | `examples/resource-reader/server.mjs` |
+| Working directory | The repository root |
+
+After connecting, select the **Resource Reader guide** to open the Markdown document. The **Person profile** template accepts a name such as `Ada` and returns a JSON resource. The smoke script drives the browser through both reads and checks the downloaded content:
+
+```sh
+node scripts/smoke-resource-reader.mjs
+```
+
 ## Connect another server
 
 For stdio servers, enter the executable, one argument per line, and an optional working directory. For Streamable HTTP servers, select **HTTP** and provide the endpoint URL. Connection profiles are local to this workspace and can be saved and reconnected from the browser.
