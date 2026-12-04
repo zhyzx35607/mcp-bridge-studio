@@ -135,6 +135,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .catalog-raw pre { margin-top: 10px; }
 .request-details { padding: 11px 14px 12px; border-top: 1px solid #29312b; background: #171d19; }
 .request-details pre { max-height: 180px; margin: 10px 0 5px; }
+.prompt-form { margin-top: 21px; }
+.prompt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; padding-bottom: 16px; }
+.prompt-field { min-width: 0; }
+.prompt-actions { display: flex; justify-content: flex-end; padding-top: 12px; border-top: 1px solid #29312b; }
+.prompt-notice { margin-top: 13px; padding: 9px 11px; color: #b7d8a7; border: 1px solid #3b503a; border-radius: 5px; background: #19221a; font-size: 10px; }
+.prompt-notice.error { color: #f3a19a; border-color: #603e39; background: #251a18; }
+.prompt-result { margin-top: 18px; padding-top: 15px; border-top: 1px solid #29312b; }
+.prompt-result-actions { display: flex; justify-content: flex-end; gap: 7px; margin-bottom: 13px; }
+.prompt-result-description { margin: 0 0 12px; color: #98a49a; font-size: 10px; line-height: 1.55; }
+.prompt-message { margin-top: 9px; padding: 11px; border: 1px solid #2d382f; border-radius: 6px; background: #111613; }
+.prompt-message h3 { margin: 0 0 8px; color: #a9c89a; font: 9px 'DM Mono', monospace; text-transform: uppercase; }
+.prompt-content-text { margin: 0; color: #d4ded5; font: 10px/1.65 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-content-image { display: block; max-width: 100%; max-height: 480px; object-fit: contain; }
+.prompt-content-audio { display: block; max-width: 100%; width: 420px; }
+.prompt-content-label { margin-bottom: 7px; color: #8f9c91; font: 8px 'DM Mono', monospace; overflow-wrap: anywhere; }
+.prompt-resource-download { color: #a7d792; font: 9px 'DM Mono', monospace; }
 .result-footer { gap: 10px; }
 .result-footer span:nth-child(2) { margin-left: auto; color: #8d9b8e; }
 .breadcrumbs { display: flex; align-items: center; gap: 9px; color: #7b857e; font-size: 11px; }
@@ -537,6 +553,7 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .recipe-library { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 650px) {
+  .prompt-fields { grid-template-columns: minmax(0, 1fr); }
   .content-navigation { gap: 10px; }
   .content-topline { gap: 8px; }
   .workspace-tabs { max-width: 100%; overflow-x: auto; }

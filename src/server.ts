@@ -25,6 +25,8 @@ import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
 import { mountToolRecipes } from "./tool_recipes/router.js";
+import { mountPromptComposer } from "./prompt_composer/router.js";
+import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -111,6 +113,7 @@ async function main(): Promise<void> {
   const artifacts = new ArtifactStore();
   const playground = mountConnectionPlayground(app, undefined, artifacts);
   const currentClient = () => client ?? playground.getClient();
+  mountPromptComposer(app, currentClient);
   mountToolRecipes(
     app,
     path.resolve(process.cwd(), ".tmp"),
@@ -153,6 +156,10 @@ async function main(): Promise<void> {
   app.get("/api/tools", async (_request, response) => {
     const connectedClient = currentClient();
     if (!connectedClient) {
+      if (importedOpenApi) {
+        response.json({ tools: importedOpenApi.tools });
+        return;
+      }
       response.status(503).json({ error: "Connect an MCP server in the playground first." });
       return;
     }
@@ -171,6 +178,14 @@ async function main(): Promise<void> {
     }
     const connectedClient = currentClient();
     if (!connectedClient) {
+      if (importedOpenApi) {
+        try {
+          response.json(await importedOpenApi.callTool({ name: request.params.name, arguments: supplied ?? {} }));
+        } catch (error) {
+          response.status(502).json({ error: errorMessage(error) });
+        }
+        return;
+      }
       response.status(503).json({ error: "Connect an MCP server in the playground first." });
       return;
     }
@@ -179,6 +194,39 @@ async function main(): Promise<void> {
       response.json({ ...result, artifacts: artifacts.capture(request.params.name, result) });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/openapi/preview", async (request, response) => {
+    try {
+      const importer = await importOpenApi(request.body?.source, request.body?.filename);
+      response.json({ title: importer.title, description: importer.description, operations: importer.operations });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/openapi/try", async (request, response) => {
+    try {
+      const importer = await importOpenApi(request.body?.source, request.body?.filename);
+      const name = request.body?.operation;
+      const args = request.body?.arguments ?? {};
+      if (typeof name !== "string" || !isRecord(args)) {
+        response.status(400).json({ error: "operation and arguments must identify an operation and JSON object." });
+        return;
+      }
+      response.json(await importer.tryTool({ name, arguments: args }));
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/openapi/launch", async (request, response) => {
+    try {
+      importedOpenApi = await importOpenApi(request.body?.source, request.body?.filename);
+      response.json({ tools: importedOpenApi.tools });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
     }
   });
 
@@ -283,7 +331,7 @@ async function main(): Promise<void> {
 
   app.all("/mcp", async (request, response, next) => {
     const connectedClient = currentClient();
-    if (!connectedClient) {
+    if (!connectedClient && !importedOpenApi) {
       response.status(503).json({ error: "Connect an MCP server in the playground first." });
       return;
     }
@@ -294,9 +342,17 @@ async function main(): Promise<void> {
     });
 
     bridge.setRequestHandler(ListToolsRequestSchema, async (incoming) => {
+      if (!connectedClient) {
+        if (!importedOpenApi) throw new Error("The OpenAPI bridge is no longer enabled.");
+        return { tools: importedOpenApi.tools };
+      }
       return connectedClient.listTools(incoming.params?.cursor ? { cursor: incoming.params.cursor } : undefined);
     });
     bridge.setRequestHandler(CallToolRequestSchema, async (incoming) => {
+      if (!connectedClient) {
+        if (!importedOpenApi) throw new Error("The OpenAPI bridge is no longer enabled.");
+        return importedOpenApi.callTool({ name: incoming.params.name, arguments: incoming.params.arguments ?? {} });
+      }
       const result = await connectedClient.callTool({
         name: incoming.params.name,
         arguments: incoming.params.arguments ?? {},

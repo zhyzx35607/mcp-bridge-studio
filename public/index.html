@@ -58,7 +58,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Recipes</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">Gallery <span id="gallery-tab-count">0</span></button><a class="workspace-tab" href="/reading-packs/">Reading packs</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Recipes</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Tool recipes</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">Gallery <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">Reading packs</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
           <section class="connect-panel panel" aria-label="MCP server connection">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">CONNECTION</div><h2>Connect an MCP server</h2></div>
@@ -121,6 +121,45 @@
               </section>
             </div>
           </article>
+          <section class="openapi-view hidden" id="openapi-view" aria-labelledby="openapi-title">
+            <header class="openapi-heading">
+              <div><div class="section-kicker">OPENAPI IMPORT</div><h2 id="openapi-title">Import an API as tools</h2><p>Preview an operation against its API before enabling the local MCP bridge.</p></div>
+              <span class="openapi-state" id="openapi-bridge-state">BRIDGE NOT ENABLED</span>
+            </header>
+            <section class="openapi-panel openapi-source-panel">
+              <div class="openapi-source-controls">
+                <label class="openapi-source-option"><input type="radio" name="openapi-source-kind" value="file" checked /> Local file</label>
+                <label class="openapi-source-option"><input type="radio" name="openapi-source-kind" value="url" /> Document URL</label>
+              </div>
+              <div id="openapi-file-source" class="openapi-source-field">
+                <label class="openapi-field">OpenAPI YAML or JSON<input id="openapi-file" type="file" accept=".yaml,.yml,.json,application/json" /></label>
+              </div>
+              <div id="openapi-url-source" class="openapi-source-field hidden">
+                <label class="openapi-field">Document URL<input id="openapi-url" type="url" placeholder="https://example.com/openapi.yaml" /></label>
+              </div>
+              <div class="openapi-source-actions"><span id="openapi-source-name" class="openapi-muted">Select a YAML or JSON file.</span><button type="button" class="workflow-button" id="openapi-preview">Preview operations</button></div>
+            </section>
+            <div class="workflow-notice hidden" id="openapi-notice" role="status"></div>
+            <div class="openapi-layout">
+              <section class="openapi-panel">
+                <div class="openapi-panel-heading"><div><div class="section-kicker">OPERATIONS</div><h3>Generated tools</h3></div><span class="openapi-state" id="openapi-operation-count">No document</span></div>
+                <div class="openapi-operations" id="openapi-operations"><p class="workflow-muted">Load a document to inspect its operations.</p></div>
+              </section>
+              <div class="openapi-runner">
+                <section class="openapi-panel">
+                  <div class="openapi-panel-heading"><div><div class="section-kicker">SELECTED OPERATION</div><h3 id="openapi-selected-title">Select an operation</h3></div><span class="openapi-method hidden" id="openapi-method"></span></div>
+                  <p class="openapi-description" id="openapi-selected-description">Generated parameters and a live request preview will appear here.</p>
+                  <form class="openapi-arguments-form" id="openapi-arguments-form"></form>
+                  <div class="openapi-run-actions"><span class="openapi-muted" id="openapi-try-state">Try an operation to inspect its request and response.</span><button type="button" class="workflow-button" id="openapi-try" disabled>Try operation</button></div>
+                </section>
+                <section class="openapi-panel">
+                  <div class="openapi-panel-heading"><div><div class="section-kicker">LIVE RESPONSE</div><h3>Request and API output</h3></div><span class="openapi-state" id="openapi-response-status">Waiting</span></div>
+                  <div class="openapi-output-content" id="openapi-output-content"><div class="workflow-result-placeholder">Try an operation to see the generated HTTP request and API response.</div></div>
+                  <div class="openapi-launch"><div><strong>Expose generated tools over MCP</strong><span>Connect a client to the local /mcp endpoint after enabling the bridge.</span></div><button type="button" class="workflow-button" id="openapi-launch" disabled>Enable MCP bridge</button></div>
+                </section>
+              </div>
+            </div>
+          </section>
           <section class="recipe-view hidden" id="recipe-view" aria-labelledby="recipe-title">
             <header class="recipe-page-heading">
               <div>

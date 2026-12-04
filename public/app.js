@@ -10,6 +10,7 @@ let resourceTemplates = [];
 let prompts = [];
 let profiles = [];
 let activeProfile = null;
+let connectionActive = false;
 let activeCatalog = 'tools';
 let selectedTool = null;
 let selectedResource = null;
@@ -88,6 +89,7 @@ async function loadState() {
   try {
     const payload = await api('/api/playground/state');
     activeProfile = payload.profile ?? null;
+    connectionActive = Boolean(payload.connected);
     tools = Array.isArray(payload.tools) ? payload.tools : [];
     resources = Array.isArray(payload.resources) ? payload.resources : [];
     resourceTemplates = Array.isArray(payload.resourceTemplates) ? payload.resourceTemplates : [];
@@ -118,6 +120,7 @@ async function loadState() {
     }
   } catch (error) {
     setConnection('failed', 'Disconnected');
+    connectionActive = false;
     tools = [];
     resources = [];
     resourceTemplates = [];
@@ -169,7 +172,10 @@ function renderToolList(errorMessage = '') {
     const description = document.createElement('span');
     description.className = 'tool-item-desc';
     const resourceMime = activeCatalog === 'resources' && tool.mimeType ? ` · ${tool.mimeType}` : '';
-    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : 'No description')}${resourceMime}`;
+    const argumentSummary = activeCatalog === 'prompts' && Array.isArray(tool.arguments)
+      ? ` · ${tool.arguments.length} ${tool.arguments.length === 1 ? 'argument' : 'arguments'}`
+      : '';
+    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : 'No description')}${resourceMime}${argumentSummary}`;
     copy.append(name, description);
     const arrow = document.createElement('span');
     arrow.className = 'tool-item-arrow';
@@ -223,7 +229,7 @@ function readProfile() {
 }
 
 function selectCatalog(type) {
-  if (byId('openapi-tab').classList.contains('active')) byId('explorer-tab').click();
+  if (byId('openapi-tab')?.classList.contains('active')) byId('explorer-tab').click();
   activeCatalog = type;
   if (type !== 'resources') selectedResource = null;
   const labels = { tools: 'Tools', resources: 'Resources', prompts: 'Prompts' };
@@ -269,36 +275,223 @@ function openCatalogItem(type, item) {
   heading.className = 'catalog-detail-heading';
   const kicker = document.createElement('div');
   kicker.className = 'section-kicker';
-  kicker.textContent = 'MCP PROMPT';
+  kicker.textContent = type === 'prompts' ? 'MCP PROMPT' : 'MCP ENTRY';
   const title = document.createElement('h2');
   title.textContent = item.name || item.title || item.uri || 'Unnamed entry';
   const description = document.createElement('p');
   description.textContent = item.description || item.title || item.uri || 'No description provided.';
   heading.append(kicker, title, description);
   panel.append(heading);
-  if (type === 'prompts' && Array.isArray(item.arguments) && item.arguments.length) {
-    const args = document.createElement('div');
-    args.className = 'catalog-arguments';
-    const label = document.createElement('div');
-    label.className = 'output-label';
-    label.textContent = 'Arguments';
+  if (type === 'prompts') {
+    renderPromptComposer(item, panel);
+  } else {
+    const details = document.createElement('details');
+    details.className = 'catalog-raw';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Entry metadata';
     const pre = document.createElement('pre');
     pre.className = 'output-json';
-    pre.textContent = JSON.stringify(item.arguments, null, 2);
-    args.append(label, pre);
-    panel.append(args);
+    pre.textContent = JSON.stringify(item, null, 2);
+    details.append(summary, pre);
+    panel.append(details);
   }
-  const details = document.createElement('details');
-  details.className = 'catalog-raw';
-  const summary = document.createElement('summary');
-    summary.textContent = 'Prompt metadata';
-  const pre = document.createElement('pre');
-  pre.className = 'output-json';
-  pre.textContent = JSON.stringify(item, null, 2);
-  details.append(summary, pre);
-  panel.append(details);
   view.append(panel);
   byId('crumb-tool').textContent = title.textContent;
+}
+
+function renderPromptComposer(prompt, panel) {
+  const form = document.createElement('form');
+  form.className = 'prompt-form';
+  form.setAttribute('aria-label', `Arguments for ${prompt.name}`);
+  const argumentsList = Array.isArray(prompt.arguments) ? prompt.arguments : [];
+  if (argumentsList.length) {
+    const fields = document.createElement('div');
+    fields.className = 'prompt-fields';
+    for (const argument of argumentsList) {
+      const label = document.createElement('label');
+      label.className = 'field prompt-field';
+      const caption = document.createElement('span');
+      caption.className = 'field-label';
+      caption.textContent = argument.required ? `${argument.name} *` : argument.name;
+      const input = document.createElement('input');
+      input.className = 'field-control';
+      input.name = argument.name;
+      input.autocomplete = 'off';
+      input.required = Boolean(argument.required);
+      if (argument.description) input.setAttribute('aria-describedby', `prompt-hint-${argument.name}`);
+      label.append(caption, input);
+      if (argument.description) {
+        const hint = document.createElement('span');
+        hint.className = 'field-hint';
+        hint.id = `prompt-hint-${argument.name}`;
+        hint.textContent = argument.description;
+        label.append(hint);
+      }
+      fields.append(label);
+    }
+    form.append(fields);
+  } else {
+    const note = document.createElement('p');
+    note.className = 'no-arguments';
+    note.textContent = 'This prompt takes no arguments.';
+    form.append(note);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'prompt-actions';
+  const submit = document.createElement('button');
+  submit.className = 'run-button';
+  submit.type = 'submit';
+  submit.textContent = 'Get prompt';
+  actions.append(submit);
+  form.append(actions);
+
+  const notice = document.createElement('div');
+  notice.className = 'prompt-notice hidden';
+  notice.setAttribute('role', 'status');
+  const output = document.createElement('section');
+  output.className = 'prompt-result hidden';
+  output.setAttribute('aria-live', 'polite');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    submit.textContent = 'Getting prompt…';
+    notice.classList.add('hidden');
+    notice.classList.remove('error');
+    output.classList.add('hidden');
+    try {
+      const suppliedArguments = Object.fromEntries([...new FormData(form).entries()].filter(([, value]) => value !== ''));
+      const payload = await api(`/api/prompts/${encodeURIComponent(prompt.name)}/get`, {
+        method: 'POST',
+        body: JSON.stringify({ arguments: suppliedArguments }),
+      });
+      renderPromptResult(payload.result, output, notice);
+    } catch (error) {
+      notice.textContent = error instanceof Error ? error.message : 'Could not get this prompt.';
+      notice.classList.remove('hidden');
+      notice.classList.add('error');
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Get prompt';
+    }
+  });
+  panel.append(form, notice, output);
+}
+
+function renderPromptResult(result, output, notice) {
+  notice.classList.add('hidden');
+  output.replaceChildren();
+  output.classList.remove('hidden');
+  const messages = Array.isArray(result?.messages) ? result.messages : [];
+  const actions = document.createElement('div');
+  actions.className = 'prompt-result-actions';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'workflow-button secondary';
+  copy.textContent = 'Copy as text';
+  copy.addEventListener('click', () => copyText(promptMessagesAsText(messages), copy, 'Copy as text'));
+  const download = document.createElement('button');
+  download.type = 'button';
+  download.className = 'workflow-button secondary';
+  download.textContent = 'Download JSON';
+  download.addEventListener('click', () => downloadPromptResult(result));
+  actions.append(copy, download);
+  output.append(actions);
+
+  if (result?.description) {
+    const description = document.createElement('p');
+    description.className = 'prompt-result-description';
+    description.textContent = result.description;
+    output.append(description);
+  }
+  if (!messages.length) {
+    const empty = document.createElement('p');
+    empty.className = 'no-arguments';
+    empty.textContent = 'The server returned no prompt messages.';
+    output.append(empty);
+    return;
+  }
+  messages.forEach((message, index) => {
+    const messageCard = document.createElement('article');
+    messageCard.className = 'prompt-message';
+    const role = document.createElement('h3');
+    role.textContent = message.role || `Message ${index + 1}`;
+    messageCard.append(role);
+    renderPromptContent(message.content, messageCard);
+    output.append(messageCard);
+  });
+}
+
+function renderPromptContent(content, target) {
+  if (content?.type === 'text') {
+    const text = document.createElement('pre');
+    text.className = 'prompt-content-text';
+    text.textContent = content.text || '';
+    target.append(text);
+  } else if (content?.type === 'image') {
+    const image = document.createElement('img');
+    image.className = 'prompt-content-image';
+    image.src = `data:${content.mimeType};base64,${content.data}`;
+    image.alt = 'Image returned by prompt';
+    target.append(image);
+  } else if (content?.type === 'audio') {
+    const audio = document.createElement('audio');
+    audio.className = 'prompt-content-audio';
+    audio.controls = true;
+    audio.src = `data:${content.mimeType};base64,${content.data}`;
+    target.append(audio);
+  } else if (content?.type === 'resource') {
+    const resource = content.resource || {};
+    const label = document.createElement('div');
+    label.className = 'prompt-content-label';
+    label.textContent = [resource.uri, resource.mimeType].filter(Boolean).join(' · ') || 'Embedded resource';
+    target.append(label);
+    if (typeof resource.text === 'string') {
+      const text = document.createElement('pre');
+      text.className = 'prompt-content-text';
+      text.textContent = resource.text;
+      target.append(text);
+    } else if (typeof resource.blob === 'string') {
+      const download = document.createElement('a');
+      download.className = 'prompt-resource-download';
+      download.href = `data:${resource.mimeType || 'application/octet-stream'};base64,${resource.blob}`;
+      download.download = resource.uri?.split('/').pop() || 'prompt-resource';
+      download.textContent = 'Download embedded resource';
+      target.append(download);
+    }
+  } else if (content?.type === 'resource_link') {
+    const link = document.createElement('div');
+    link.className = 'prompt-content-label';
+    link.textContent = `Resource link · ${content.title || content.name} · ${content.uri}`;
+    target.append(link);
+  } else {
+    const block = document.createElement('pre');
+    block.className = 'output-json';
+    block.textContent = JSON.stringify(content, null, 2);
+    target.append(block);
+  }
+}
+
+function promptMessagesAsText(messages) {
+  return messages.map((message) => {
+    const content = message.content;
+    let text;
+    if (content?.type === 'text') text = content.text;
+    else if (content?.type === 'resource' && typeof content.resource?.text === 'string') text = content.resource.text;
+    else if (content?.type === 'resource_link') text = `[Resource link: ${content.title || content.name} · ${content.uri}]`;
+    else text = `[${content?.type || 'content'}${content?.mimeType ? `: ${content.mimeType}` : ''}]`;
+    return `${String(message.role || 'message').toUpperCase()}\n${text || ''}`;
+  }).join('\n\n');
+}
+
+function downloadPromptResult(result) {
+  const blob = new Blob([`${JSON.stringify(result, null, 2)}\n`], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'prompt-result.json';
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function renderResourceReader(item) {
@@ -636,13 +829,19 @@ function renderCatalog(type) {
   if (!entries.length) {
     const panel = document.createElement('section');
     panel.className = 'panel catalog-empty';
-    panel.textContent = `This server has not advertised any ${type} yet.`;
+    panel.textContent = type === 'prompts'
+      ? connectionActive
+        ? 'This connected server does not publish prompts. Prompts appear here when a server advertises the MCP prompts capability.'
+        : 'Connect an MCP server that publishes prompts to fill and preview its prompt messages here.'
+      : `This server has not advertised any ${type} yet.`;
     view.append(panel);
     return;
   }
   const panel = document.createElement('section');
   panel.className = 'panel catalog-empty';
-  panel.textContent = `Select a ${type === 'resources' ? 'resource' : 'prompt'} from the left to inspect its metadata.`;
+  panel.textContent = type === 'prompts'
+    ? 'Select a prompt from the left to fill its arguments and preview the messages returned by prompts/get.'
+    : 'Select a resource from the left to inspect its contents.';
   view.append(panel);
   byId('crumb-tool').textContent = type === 'resources' ? 'Resources' : 'Prompts';
 }
@@ -1617,13 +1816,13 @@ async function readOpenApiSource() {
 }
 
 function showOpenApiView() {
-  for (const id of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
+  for (const id of ['explorer-tab', 'recipes-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
     byId(id).classList.remove('active');
     byId(id).setAttribute('aria-selected', 'false');
   }
   byId('openapi-tab').classList.add('active');
   byId('openapi-tab').setAttribute('aria-selected', 'true');
-  for (const id of ['empty-state', 'tool-view', 'catalog-view', 'workflow-view', 'tool-recipe-view', 'artifact-gallery-view']) byId(id).classList.add('hidden');
+  for (const id of ['empty-state', 'tool-view', 'catalog-view', 'workflow-view', 'recipe-view', 'tool-recipe-view', 'artifact-gallery-view']) byId(id).classList.add('hidden');
   document.querySelector('.connect-panel').classList.add('hidden');
   byId('discovery-summary').classList.add('hidden');
   document.querySelector('.rail').classList.remove('gallery-mode', 'workflows-mode');
@@ -1893,7 +2092,7 @@ async function launchOpenApiBridge() {
 }
 
 byId('openapi-tab').addEventListener('click', showOpenApiView);
-for (const tabId of ['explorer-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
+for (const tabId of ['explorer-tab', 'recipes-tab', 'workflows-tab', 'tool-recipes-tab', 'gallery-tab']) {
   byId(tabId).addEventListener('click', () => {
     byId('openapi-tab').classList.remove('active');
     byId('openapi-tab').setAttribute('aria-selected', 'false');
@@ -1940,7 +2139,7 @@ byId('saved-profile').addEventListener('change', () => {
 });
 byId('example-profile').addEventListener('click', () => {
   byId('saved-profile').value = '';
-  fillProfile({ name: 'Example server', transport: 'stdio', command: 'node', args: ['examples/connection-playground-server.mjs'], cwd: '.' });
+  fillProfile({ name: 'Prompt composer example', transport: 'stdio', command: 'node', args: ['examples/prompt-composer/server.mjs'], cwd: '.' });
 });
 byId('connection-form').addEventListener('submit', async (event) => {
   event.preventDefault();
