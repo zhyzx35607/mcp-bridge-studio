@@ -9,6 +9,11 @@ import { fileURLToPath } from "node:url";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const exampleServer = resolve(projectRoot, "examples/prompt-composer/server.mjs");
 const noPromptServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
+const promptServerCommand = process.env.PROMPT_COMPOSER_SERVER_COMMAND || process.execPath;
+const promptServerArgs = process.env.PROMPT_COMPOSER_SERVER_ARGS === undefined
+  ? [exampleServer]
+  : parseServerArgs(process.env.PROMPT_COMPOSER_SERVER_ARGS);
+const promptServerCwd = process.env.PROMPT_COMPOSER_SERVER_CWD || projectRoot;
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
@@ -60,9 +65,9 @@ try {
   const page = await context.newPage();
   await page.goto(baseUrl);
   await page.locator("#profile-name").fill("Prompt composer example");
-  await page.locator("#profile-command").fill(process.execPath);
-  await page.locator("#profile-args").fill(exampleServer);
-  await page.locator("#profile-cwd").fill(projectRoot);
+  await page.locator("#profile-command").fill(promptServerCommand);
+  await page.locator("#profile-args").fill(promptServerArgs.join("\n"));
+  await page.locator("#profile-cwd").fill(promptServerCwd);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
   await page.getByText("Connected", { exact: true }).waitFor({ timeout: 15_000 });
 
@@ -81,8 +86,8 @@ try {
   assert.equal(response.status(), 200, "prompts/get succeeds through the active connection");
   const { result } = await response.json();
   assert.equal(await page.locator(".prompt-message").count(), 2, "both returned messages are rendered");
-  assert.equal(await page.locator(".prompt-message h3").nth(0).innerText(), "user", "the user role is rendered");
-  assert.equal(await page.locator(".prompt-message h3").nth(1).innerText(), "assistant", "the assistant role is rendered");
+  assert.equal(await page.locator(".prompt-message h3").nth(0).textContent(), "user", "the user role is rendered");
+  assert.equal(await page.locator(".prompt-message h3").nth(1).textContent(), "assistant", "the assistant role is rendered");
   assert.ok((await page.locator(".prompt-result").innerText()).includes("Draft a concise email to Ada about release notes. Use a professional tone."), "the rendered message contains the server's actual text");
 
   await page.locator(".prompt-result-actions button", { hasText: "Copy as text" }).click();
@@ -138,4 +143,17 @@ async function availablePort() {
   if (!address || typeof address === "string") throw new Error("Could not choose a local smoke-test port");
   await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
   return address.port;
+}
+
+function parseServerArgs(value) {
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error("PROMPT_COMPOSER_SERVER_ARGS must be a JSON array of strings");
+  }
+  if (!Array.isArray(parsed) || parsed.some((argument) => typeof argument !== "string")) {
+    throw new Error("PROMPT_COMPOSER_SERVER_ARGS must be a JSON array of strings");
+  }
+  return parsed;
 }
