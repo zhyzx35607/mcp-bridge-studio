@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixtureServer = resolve(projectRoot, "examples/tool-recipes/server.mjs");
+const fixtureServer = resolve(projectRoot, "examples/tool-recipes/greeting-server.mjs");
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
