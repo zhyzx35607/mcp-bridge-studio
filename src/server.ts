@@ -18,6 +18,7 @@ import {
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
+import { mountToolRecipes } from "./tool_recipes/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -96,6 +97,13 @@ async function main(): Promise<void> {
   const artifacts = new ArtifactStore();
   const playground = mountConnectionPlayground(app, undefined, artifacts);
   const currentClient = () => client ?? playground.getClient();
+  mountToolRecipes(
+    app,
+    path.resolve(process.cwd(), ".tmp"),
+    currentClient,
+    () => playground.getProfileReference() ?? (client && options.command ? { name: path.basename(options.command) } : undefined),
+    artifacts,
+  );
 
   app.get("/api/artifacts", (_request, response) => {
     response.json({ artifacts: artifacts.list() });

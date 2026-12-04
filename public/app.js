@@ -17,6 +17,7 @@ let activeCall = 0;
 let recentCalls = [];
 let galleryArtifacts = [];
 let compareArtifactIds = new Set();
+let recipes = [];
 
 const toolGlyphs = ['⌘', '⌁', '⌖', '⌕', '⌘', '↗', '⌗', '◇'];
 const escapeText = (value) => String(value ?? '');
@@ -42,6 +43,13 @@ function showPageError(message) {
   const error = byId('page-error');
   error.textContent = message;
   error.classList.remove('hidden');
+}
+
+function showRecipeNotice(message, isError = false) {
+  const notice = byId('recipe-notice');
+  notice.textContent = message;
+  notice.classList.toggle('error', isError);
+  notice.classList.toggle('hidden', !message);
 }
 
 function hidePageError() {
@@ -560,15 +568,17 @@ function clearSelection() {
   byId('catalog-view').classList.add('hidden');
   byId('empty-state').classList.remove('hidden');
   byId('crumb-tool').textContent = 'Connection';
+  byId('save-recipe').disabled = true;
   renderToolList();
 }
 
 function selectTool(tool) {
-  if (byId('gallery-tab').classList.contains('active')) byId('explorer-tab').click();
+  if (byId('gallery-tab').classList.contains('active') || byId('recipes-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCall += 1;
   runButton.disabled = false;
   runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
   selectedTool = tool;
+  byId('save-recipe').disabled = false;
   hidePageError();
   byId('empty-state').classList.add('hidden');
   byId('catalog-view').classList.add('hidden');
@@ -593,6 +603,306 @@ function selectTool(tool) {
   }
   resetResult();
   renderToolList();
+}
+
+async function loadRecipes() {
+  try {
+    const payload = await api('/api/recipes');
+    recipes = Array.isArray(payload.recipes) ? payload.recipes : [];
+    renderRecipes();
+    const connection = activeProfile?.name ? `Using selected connection · ${activeProfile.name}` : 'Connect to an MCP server in Explorer to replay a recipe.';
+    byId('recipe-connection').textContent = connection;
+    showRecipeNotice('');
+  } catch (error) {
+    recipes = [];
+    renderRecipes();
+    showRecipeNotice(error instanceof Error ? error.message : 'Could not load recipes.', true);
+  }
+}
+
+function renderRecipes() {
+  const library = byId('recipe-library');
+  library.replaceChildren();
+  if (!recipes.length) {
+    const empty = document.createElement('div');
+    empty.className = 'recipe-empty';
+    const title = document.createElement('h3');
+    title.textContent = 'No recipes saved yet';
+    const copy = document.createElement('p');
+    copy.textContent = 'Choose a tool in Explorer, enter example values, and save it as a recipe.';
+    empty.append(title, copy);
+    library.append(empty);
+    return;
+  }
+  for (const recipe of recipes) library.append(makeRecipeCard(recipe));
+}
+
+function makeRecipeCard(recipe) {
+  const card = document.createElement('article');
+  card.className = 'recipe-card';
+  card.dataset.recipeId = recipe.id;
+
+  const heading = document.createElement('header');
+  heading.className = 'recipe-card-heading';
+  const titleGroup = document.createElement('div');
+  const title = document.createElement('h3');
+  title.textContent = recipe.name;
+  const subtitle = document.createElement('p');
+  subtitle.textContent = `${recipe.tool}${recipe.connection?.name ? ` · ${recipe.connection.name}` : ''}`;
+  titleGroup.append(title, subtitle);
+  const exportButton = document.createElement('button');
+  exportButton.type = 'button';
+  exportButton.className = 'workflow-button secondary recipe-export';
+  exportButton.textContent = 'Export JSON';
+  exportButton.addEventListener('click', () => void exportRecipe(recipe));
+  heading.append(titleGroup, exportButton);
+
+  const inputs = document.createElement('div');
+  inputs.className = 'recipe-inputs';
+  if (!recipe.variables?.length) {
+    const note = document.createElement('p');
+    note.className = 'recipe-no-inputs';
+    note.textContent = 'This tool has no editable inputs.';
+    inputs.append(note);
+  }
+  for (const variable of recipe.variables ?? []) {
+    const field = document.createElement('label');
+    field.className = 'recipe-input-field';
+    const label = document.createElement('span');
+    label.textContent = variable.name;
+    const value = document.createElement('textarea');
+    value.dataset.recipeInput = variable.name;
+    value.rows = Array.isArray(variable.exampleValue) || isPlainObject(variable.exampleValue) ? 3 : 1;
+    value.spellcheck = false;
+    value.value = JSON.stringify(variable.exampleValue, null, 2);
+    field.append(label, value);
+    inputs.append(field);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'recipe-card-actions';
+  const run = document.createElement('button');
+  run.type = 'button';
+  run.className = 'workflow-button recipe-run';
+  run.textContent = 'Replay recipe';
+  run.addEventListener('click', () => void replayRecipe(recipe, card, run));
+  actions.append(run);
+
+  const lastRun = recipe.lastRun;
+  const resultSection = document.createElement('section');
+  resultSection.className = 'recipe-last-run';
+  const resultHeading = document.createElement('div');
+  resultHeading.className = 'recipe-result-heading';
+  const resultTitle = document.createElement('strong');
+  resultTitle.textContent = 'Last result';
+  const executed = document.createElement('time');
+  executed.className = 'recipe-executed-at';
+  if (lastRun?.executedAt) {
+    executed.dateTime = lastRun.executedAt;
+    executed.textContent = new Date(lastRun.executedAt).toLocaleString();
+  } else {
+    executed.textContent = 'Not run yet';
+  }
+  resultHeading.append(resultTitle, executed);
+  const result = document.createElement('pre');
+  result.className = 'recipe-last-result';
+  result.textContent = lastRun ? JSON.stringify(lastRun.result, null, 2) : 'Replay this recipe to see its result.';
+  resultSection.append(resultHeading, result);
+  if (lastRun?.request) {
+    const requestDetails = document.createElement('details');
+    requestDetails.className = 'recipe-request-details';
+    const summary = document.createElement('summary');
+    summary.textContent = 'JSON-RPC request';
+    const request = document.createElement('pre');
+    request.className = 'recipe-request';
+    request.textContent = JSON.stringify(lastRun.request, null, 2);
+    const copyRequest = document.createElement('button');
+    copyRequest.type = 'button';
+    copyRequest.className = 'copy-button recipe-copy-request';
+    copyRequest.textContent = 'Copy request';
+    copyRequest.addEventListener('click', () => void copyText(request.textContent, copyRequest, 'Copy request'));
+    requestDetails.append(summary, request, copyRequest);
+    resultSection.append(requestDetails);
+  }
+  if (lastRun) {
+    const copyResult = document.createElement('button');
+    copyResult.type = 'button';
+    copyResult.className = 'copy-button recipe-copy-result';
+    copyResult.textContent = 'Copy result';
+    copyResult.addEventListener('click', () => void copyText(result.textContent, copyResult, 'Copy result'));
+    resultSection.append(copyResult);
+  }
+  card.append(heading, inputs, actions, resultSection);
+  return card;
+}
+
+function readRecipeInputs(card, recipe) {
+  const inputs = {};
+  for (const variable of recipe.variables ?? []) {
+    const control = [...card.querySelectorAll('[data-recipe-input]')].find((item) => item.dataset.recipeInput === variable.name);
+    if (!control) continue;
+    try {
+      inputs[variable.name] = JSON.parse(control.value);
+    } catch {
+      control.focus();
+      throw new Error(`Enter valid JSON for “${variable.name}”. Use double quotes around text values.`);
+    }
+  }
+  return inputs;
+}
+
+async function replayRecipe(recipe, card, button) {
+  let inputs;
+  try {
+    inputs = readRecipeInputs(card, recipe);
+  } catch (error) {
+    showRecipeNotice(error instanceof Error ? error.message : 'Check the recipe inputs.', true);
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Replaying…';
+  showRecipeNotice('');
+  try {
+    const payload = await api(`/api/recipes/${encodeURIComponent(recipe.id)}/replay`, {
+      method: 'POST',
+      body: JSON.stringify({ inputs }),
+    });
+    const updated = payload.recipe ?? {
+      ...recipe,
+      lastRun: {
+        executedAt: payload.executedAt,
+        arguments: payload.arguments,
+        request: payload.request,
+        result: payload.result,
+      },
+    };
+    recipes = recipes.map((entry) => entry.id === recipe.id ? updated : entry);
+    renderRecipes();
+    showRecipeNotice(`Replayed “${recipe.name}”.`);
+  } catch (error) {
+    showRecipeNotice(error instanceof Error ? error.message : 'Could not replay this recipe.', true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Replay recipe';
+  }
+}
+
+async function exportRecipe(recipe) {
+  try {
+    const exported = await api(`/api/recipes/${encodeURIComponent(recipe.id)}/export`);
+    const blob = new Blob([`${JSON.stringify(exported, null, 2)}\n`], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'recipe'}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showRecipeNotice(`Exported “${recipe.name}”.`);
+  } catch (error) {
+    showRecipeNotice(error instanceof Error ? error.message : 'Could not export this recipe.', true);
+  }
+}
+
+function openRecipeCreateDialog() {
+  if (!selectedTool) return;
+  const parsed = readArguments();
+  if (parsed.error) return;
+  const args = parsed.arguments;
+  const container = byId('recipe-create-variables');
+  container.replaceChildren();
+  byId('recipe-create-error').textContent = '';
+  byId('recipe-create-name').value = `${selectedTool.name} recipe`;
+  for (const [argument, exampleValue] of Object.entries(args)) {
+    const row = document.createElement('div');
+    row.className = 'recipe-variable-row';
+    row.dataset.argument = argument;
+    const argumentLabel = document.createElement('span');
+    argumentLabel.className = 'recipe-argument-name';
+    argumentLabel.textContent = argument;
+    const variableName = document.createElement('label');
+    variableName.className = 'workflow-field';
+    variableName.append(document.createTextNode('Variable name'));
+    const nameInput = document.createElement('input');
+    nameInput.dataset.variableName = '';
+    nameInput.value = argument;
+    nameInput.required = true;
+    variableName.append(nameInput);
+    const example = document.createElement('label');
+    example.className = 'workflow-field';
+    example.append(document.createTextNode('Example value · JSON'));
+    const exampleInput = document.createElement('textarea');
+    exampleInput.dataset.exampleValue = '';
+    exampleInput.rows = isPlainObject(exampleValue) || Array.isArray(exampleValue) ? 3 : 1;
+    exampleInput.spellcheck = false;
+    exampleInput.value = JSON.stringify(exampleValue, null, 2);
+    example.append(exampleInput);
+    row.append(argumentLabel, variableName, example);
+    container.append(row);
+  }
+  byId('recipe-create-dialog').showModal();
+}
+
+async function saveRecipe(event) {
+  event.preventDefault();
+  const name = byId('recipe-create-name').value.trim();
+  const rows = [...byId('recipe-create-variables').querySelectorAll('.recipe-variable-row')];
+  const variables = [];
+  const argumentTemplate = {};
+  const names = new Set();
+  try {
+    if (!name) throw new Error('Enter a name for this recipe.');
+    for (const row of rows) {
+      const variableName = row.querySelector('[data-variable-name]').value.trim();
+      if (!variableName || names.has(variableName)) throw new Error('Variable names must be unique and non-empty.');
+      names.add(variableName);
+      const exampleValue = JSON.parse(row.querySelector('[data-example-value]').value);
+      variables.push({ name: variableName, exampleValue });
+      argumentTemplate[row.dataset.argument] = { $variable: variableName };
+    }
+    const payload = await api('/api/recipes', {
+      method: 'POST',
+      body: JSON.stringify({ recipe: { name, tool: selectedTool.name, argumentTemplate, variables } }),
+    });
+    byId('recipe-create-dialog').close();
+    activateRecipeView(false);
+    await loadRecipes();
+    showRecipeNotice(`Saved “${payload.recipe?.name ?? name}”.`);
+  } catch (error) {
+    byId('recipe-create-error').textContent = error instanceof Error ? error.message : 'Could not save this recipe.';
+  }
+}
+
+async function importRecipe(file) {
+  try {
+    const recipe = JSON.parse(await file.text());
+    const payload = await api('/api/recipes/import', {
+      method: 'POST',
+      body: JSON.stringify({ recipe }),
+    });
+    await loadRecipes();
+    showRecipeNotice(`Imported “${payload.recipe?.name ?? recipe.name}”.`);
+  } catch (error) {
+    showRecipeNotice(error instanceof Error ? `Could not import recipe: ${error.message}` : 'Could not import this recipe.', true);
+  } finally {
+    byId('recipe-file').value = '';
+  }
+}
+
+function activateRecipeView(refresh = true) {
+  for (const tabId of ['explorer-tab', 'recipes-tab', 'workflows-tab', 'gallery-tab']) {
+    const tab = byId(tabId);
+    const active = tabId === 'recipes-tab';
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  }
+  for (const viewId of ['empty-state', 'tool-view', 'catalog-view', 'workflow-view', 'artifact-gallery-view']) byId(viewId).classList.add('hidden');
+  document.querySelector('.connect-panel').classList.add('hidden');
+  byId('discovery-summary').classList.add('hidden');
+  byId('recipe-view').classList.remove('hidden');
+  document.querySelector('.rail').classList.remove('workflows-mode', 'gallery-mode');
+  document.querySelector('.rail').classList.add('recipes-mode');
+  byId('crumb-tool').textContent = 'Recipes';
+  if (refresh) void loadRecipes();
 }
 
 function getProperties(schema) {
@@ -1037,10 +1347,28 @@ byId('clear-recent').addEventListener('click', () => {
   recentCalls = [];
   renderRecentCalls();
 });
+byId('save-recipe').addEventListener('click', openRecipeCreateDialog);
+byId('recipe-create-form').addEventListener('submit', saveRecipe);
+byId('recipe-create-cancel').addEventListener('click', () => byId('recipe-create-dialog').close());
+byId('recipes-tab').addEventListener('click', activateRecipeView);
+for (const tabId of ['explorer-tab', 'workflows-tab']) {
+  byId(tabId).addEventListener('click', () => {
+    byId('recipe-view').classList.add('hidden');
+    document.querySelector('.rail').classList.remove('recipes-mode');
+    byId('recipes-tab').classList.remove('active');
+    byId('recipes-tab').setAttribute('aria-selected', 'false');
+  });
+}
+byId('refresh-recipes').addEventListener('click', loadRecipes);
+byId('import-recipe').addEventListener('click', () => byId('recipe-file').click());
+byId('recipe-file').addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  if (file) void importRecipe(file);
+});
 byId('gallery-tab').addEventListener('click', async () => {
   byId('gallery-tab').classList.add('active');
   byId('gallery-tab').setAttribute('aria-selected', 'true');
-  for (const tabId of ['explorer-tab', 'workflows-tab']) {
+  for (const tabId of ['explorer-tab', 'recipes-tab', 'workflows-tab']) {
     byId(tabId).classList.remove('active');
     byId(tabId).setAttribute('aria-selected', 'false');
   }
@@ -1048,9 +1376,11 @@ byId('gallery-tab').addEventListener('click', async () => {
   byId('tool-view').classList.add('hidden');
   byId('catalog-view').classList.add('hidden');
   byId('workflow-view').classList.add('hidden');
+  byId('recipe-view').classList.add('hidden');
   document.querySelector('.connect-panel').classList.add('hidden');
   byId('discovery-summary').classList.add('hidden');
   byId('artifact-gallery-view').classList.remove('hidden');
+  document.querySelector('.rail').classList.remove('recipes-mode');
   document.querySelector('.rail').classList.add('gallery-mode');
   byId('crumb-tool').textContent = 'Artifact Gallery';
   await refreshGallery();

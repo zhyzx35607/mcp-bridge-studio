@@ -18,7 +18,9 @@
     "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",
     "smoke:artifact-gallery": "node tests/artifact-gallery-browser-smoke.mjs",
     "test:resource-packs-exports": "node --import tsx tests/resource-packs-exports-smoke.mjs",
-    "smoke:resource-packs": "node tests/resource-packs-smoke.mjs"
+    "smoke:resource-packs": "node tests/resource-packs-smoke.mjs",
+    "recipes": "node src/tool_recipes/cli.mjs",
+    "smoke:tool-recipes": "node tests/tool-recipes-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
