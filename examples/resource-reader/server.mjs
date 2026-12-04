@@ -12,31 +12,46 @@ This document comes from a connected MCP server. Use **find in document** to sea
 
 The server also exposes a parameterized JSON resource at \`example://resource-reader/people/{name}\`. Replace \`{name}\` with a person's name to read a personalized profile.
 `;
+const emptyMode = process.argv.includes("--empty");
+const binaryUri = "example://resource-reader/archive.bin";
 
 const server = new Server(
   { name: "resource-reader-example", version: "1.0.0" },
   { capabilities: { resources: {} } },
 );
 
-server.setRequestHandler(ListResourcesRequestSchema, async () => ({
-  resources: [
-    {
-      uri: "example://resource-reader/guide",
-      name: "Resource Reader guide",
-      description: "A Markdown guide for trying the resource reader.",
-      mimeType: "text/markdown",
-    },
-    {
-      uri: "example://resource-reader/pixel.gif",
-      name: "Tiny GIF",
-      description: "A one-pixel image for checking inline image rendering.",
-      mimeType: "image/gif",
-    },
-  ],
-}));
+server.setRequestHandler(ListResourcesRequestSchema, async (request) => {
+  if (emptyMode || request.params?.cursor !== "binary-page") {
+    return {
+      resources: emptyMode ? [] : [
+        {
+          uri: "example://resource-reader/guide",
+          name: "Resource Reader guide",
+          description: "A Markdown guide for trying the resource reader.",
+          mimeType: "text/markdown",
+        },
+        {
+          uri: "example://resource-reader/pixel.gif",
+          name: "Tiny GIF",
+          description: "A one-pixel image for checking inline image rendering.",
+          mimeType: "image/gif",
+        },
+      ],
+      ...(!emptyMode ? { nextCursor: "binary-page" } : {}),
+    };
+  }
+  return {
+    resources: [{
+      uri: binaryUri,
+      name: "Binary archive",
+      description: "A small binary file for checking explicit downloads.",
+      mimeType: "application/octet-stream",
+    }],
+  };
+});
 
 server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
-  resourceTemplates: [
+  resourceTemplates: emptyMode ? [] : [
     {
       uriTemplate: "example://resource-reader/people/{name}",
       name: "Person profile",
@@ -53,6 +68,9 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
   }
   if (uri === "example://resource-reader/pixel.gif") {
     return { contents: [{ uri, mimeType: "image/gif", blob: "R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" }] };
+  }
+  if (uri === binaryUri && !emptyMode) {
+    return { contents: [{ uri, mimeType: "application/octet-stream", blob: "AAECA/8=" }] };
   }
 
   const personMatch = /^example:\/\/resource-reader\/people\/([^/]+)$/.exec(uri);

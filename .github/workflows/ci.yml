@@ -30,6 +30,9 @@ jobs:
       - run: npm run smoke:tool-recipes
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
+      - run: npm run smoke:resource-reader
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run test:playground

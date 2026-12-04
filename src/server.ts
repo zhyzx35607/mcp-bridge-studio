@@ -27,6 +27,7 @@ import { ArtifactStore } from "./artifact_gallery/store.js";
 import { mountToolRecipes } from "./tool_recipes/router.js";
 import { mountPromptComposer } from "./prompt_composer/router.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
+import { mountResourceReader } from "./resource_reader/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -113,6 +114,7 @@ async function main(): Promise<void> {
   const artifacts = new ArtifactStore();
   const playground = mountConnectionPlayground(app, undefined, artifacts);
   const currentClient = () => client ?? playground.getClient();
+  mountResourceReader(app, currentClient);
   mountPromptComposer(app, currentClient);
   mountToolRecipes(
     app,
