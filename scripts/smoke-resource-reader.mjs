@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -73,6 +73,8 @@ try {
   await page.locator(".resource-document mark").first().waitFor({ state: "visible" });
   await page.locator(".resource-reader-controls .copy-button").click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /parameterized JSON resource/, "copy text transfers the document contents to the clipboard");
+  await page.locator(".resource-reader-controls .copy-button").nth(1).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "example://resource-reader/guide", "copy URI transfers the resource URI to the clipboard");
 
   const guideDownload = page.locator("#resource-download");
   const [guideFile] = await Promise.all([page.waitForEvent("download"), guideDownload.click()]);
@@ -103,6 +105,25 @@ try {
     message: "Hello, Ada.",
     source: "resource-reader-example",
   }, "the download preserves the parameterized MCP resource content");
+  await page.locator(".resource-reader-controls .copy-button").nth(1).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "example://resource-reader/people/Ada", "copy URI uses the expanded template URI");
+
+  const cliList = spawnSync(process.execPath, ["--import", "tsx", path.join(projectRoot, "src/cli.ts"), "resources", "list"], {
+    cwd: workDirectory,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  assert.equal(cliList.status, 0, `the resource CLI lists the saved Studio connection: ${cliList.stderr}`);
+  assert.match(cliList.stdout, /Binary archive/, "the CLI follows resource-list pagination");
+  assert.match(cliList.stdout, /Person profile/, "the CLI includes resource templates");
+
+  const cliRead = spawnSync(process.execPath, ["--import", "tsx", path.join(projectRoot, "src/cli.ts"), "resources", "read", "example://resource-reader/people/Ada"], {
+    cwd: workDirectory,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  assert.equal(cliRead.status, 0, `the resource CLI reads with the saved Studio profile: ${cliRead.stderr}`);
+  assert.match(cliRead.stdout, /"message": "Hello, Ada\."/, "the CLI renders parameterized JSON as readable output");
 
   const recentProfile = page.locator(".recent-resource-link").filter({ hasText: "Person profile" }).first();
   await recentProfile.waitFor({ state: "visible" });
@@ -117,7 +138,24 @@ try {
   }, null, { timeout: 10_000 });
   assert.equal(await resourceImage.evaluate((image) => image.naturalWidth), 1, "the returned GIF MIME type renders its image content inline");
 
-  console.log("Resource reader smoke passed: connected the browser to the local MCP server, read Markdown, found text, read a parameterized JSON resource, rendered an image, and verified both downloads.");
+  const archive = page.locator('[data-resource-uri="example://resource-reader/archive.bin"]');
+  await archive.waitFor({ state: "visible" });
+  await archive.click();
+  const binaryDownload = page.locator(".resource-binary-download");
+  await binaryDownload.waitFor({ state: "visible" });
+  assert.equal(await page.locator(".resource-document").count(), 0, "an unknown binary MIME type is offered as a download instead of text");
+  const [archiveFile] = await Promise.all([page.waitForEvent("download"), binaryDownload.click()]);
+  const archivePath = path.join(workDirectory, archiveFile.suggestedFilename());
+  await archiveFile.saveAs(archivePath);
+  assert.deepEqual(await readFile(archivePath), Buffer.from([0, 1, 2, 3, 255]), "the binary download preserves the original bytes");
+
+  await page.locator("#profile-args").fill(`${exampleServer}\n--empty`);
+  await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
+  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "Connected", null, { timeout: 20_000 });
+  await page.locator(".catalog-empty").filter({ hasText: "This server has not advertised any resources yet." }).waitFor();
+  assert.equal(await page.locator("#resource-count").innerText(), "0", "an empty advertised resource catalog renders with a zero count");
+
+  console.log("Resource reader smoke passed: paginated catalogs, resource and template reads, URI copying, readable text and JSON, image preview, binary download, saved-profile CLI read, and empty catalogs.");
 } finally {
   await context?.close().catch(() => {});
   await browser?.close().catch(() => {});

@@ -38,7 +38,17 @@ The included notes library is backed by files in `examples/resource-packs/librar
 
 ## Resource reader
 
-In Explorer, connect an MCP server and open **Resources** to browse its listed resources and resource templates. The catalog shows each entry's name, description, and MIME type; use **Refresh** to reload the server's catalogs. Open a listed resource to read it, or choose a template and fill in its URI parameters. The reader uses the returned MIME type to display text, Markdown, JSON, and supported images. Find text within a document, copy its text, or download the original content. Recently opened resources remain available as links in the workspace.
+In Explorer, connect an MCP server and open **Resources** to browse its listed resources and resource templates. The catalog shows each entry's name, description, and MIME type; use **Refresh** to reload the server's catalogs. Open a listed resource to read it, or choose a template and fill in its URI parameters. The reader uses the returned MIME type to display text, Markdown, JSON, and supported images. Find text within a document, copy the text or resolved resource URI, or download the original content. Other binary content is offered as a download. Recently opened resources remain available as links in the workspace.
+
+The CLI uses the last connection profile saved by Studio in `.tmp/connection-playground-profiles.json`. Start Studio from the repository root, connect to a server, then use the workspace CLI to list or read its resources:
+
+```sh
+npm run build
+PATH="$PWD/bin:$PATH" mcp-bridge resources list
+mcp-bridge resources read 'example://resource-reader/people/Ada'
+```
+
+Add `--json` to either command for JSON output. `resources list` includes resources and templates, following each page advertised by the server.
 
 To try the included resource server, start the app with `npm run dev`, then enter these values in the connection form:
 
@@ -49,7 +59,7 @@ To try the included resource server, start the app with `npm run dev`, then ente
 | Arguments | `examples/resource-reader/server.mjs` |
 | Working directory | The repository root |
 
-After connecting, select the **Resource Reader guide** to open the Markdown document. The **Person profile** template accepts a name such as `Ada` and returns a JSON resource. The smoke script drives the browser through both reads and checks the downloaded content:
+After connecting, select the **Resource Reader guide** to open the Markdown document. The **Person profile** template accepts a name such as `Ada` and returns a JSON resource. The smoke script exercises both reads, URI copying, paginated binary downloads, empty catalogs, and the saved-profile CLI read:
 
 ```sh
 node scripts/smoke-resource-reader.mjs

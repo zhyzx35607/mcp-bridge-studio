@@ -495,11 +495,11 @@ function downloadPromptResult(result) {
 }
 
 function renderResourceReader(item) {
+  const view = byId('catalog-view');
+  revokeResourceDownload(view);
   selectCatalog('resources');
   selectedResource = item;
   byId('empty-state').classList.add('hidden');
-  const view = byId('catalog-view');
-  revokeResourceDownload(view);
   view.replaceChildren();
   const reader = document.createElement('section');
   reader.className = 'panel catalog-detail resource-reader';
@@ -570,7 +570,11 @@ function renderResourceReader(item) {
 async function readResource(uri, metadata, output) {
   const button = output.querySelector('.resource-read-button, #resource-read-template');
   if (button) { button.disabled = true; button.textContent = 'Reading…'; }
-  output.querySelector('.resource-read-output')?.remove();
+  const previousOutput = output.querySelector('.resource-read-output');
+  if (previousOutput) {
+    revokeResourceDownload(previousOutput);
+    previousOutput.remove();
+  }
   const container = document.createElement('div');
   container.className = 'resource-read-output';
   container.setAttribute('aria-live', 'polite');
@@ -595,11 +599,12 @@ async function readResource(uri, metadata, output) {
     const textParts = contents.map((content) => {
       if (typeof content.text === 'string') return content.text;
       const mimeType = (content.mimeType || metadata.mimeType || '').split(';')[0].toLowerCase();
-      return mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType.endsWith('+json')
+      return isTextResourceMime(mimeType)
         ? decodeBase64Text(content.blob || '') : '';
     });
     const plainText = textParts.filter(Boolean).join('\n');
-    for (const content of contents) renderResourceContent(container, { ...content, mimeType: content.mimeType || metadata.mimeType });
+    for (const content of contents) renderResourceContent(container, { ...content, mimeType: content.mimeType || metadata.mimeType }, metadata, uri);
+    const resourceUri = contents.find((content) => typeof content.uri === 'string')?.uri || uri;
     const findRow = document.createElement('div');
     findRow.className = 'resource-reader-controls';
     const find = document.createElement('input');
@@ -621,10 +626,20 @@ async function readResource(uri, metadata, output) {
     copy.type = 'button';
     copy.className = 'copy-button';
     copy.textContent = 'Copy text ⧉';
+    copy.disabled = !plainText;
     copy.addEventListener('click', () => copyText(plainText, copy, 'Copy text '));
-    findRow.append(find, findStatus, copy);
+    const copyUri = document.createElement('button');
+    copyUri.type = 'button';
+    copyUri.className = 'copy-button';
+    copyUri.textContent = 'Copy URI ⧉';
+    copyUri.addEventListener('click', () => copyText(resourceUri, copyUri, 'Copy URI '));
+    findRow.append(find, findStatus, copy, copyUri);
     container.append(findRow);
-    if (contents.length) {
+    const firstContentMime = String(contents[0]?.mimeType || metadata.mimeType || '').toLowerCase().split(';')[0].trim();
+    const firstIsBinaryBlob = typeof contents[0]?.blob === 'string'
+      && !supportedResourceImageTypes.has(firstContentMime)
+      && !isTextResourceMime(firstContentMime);
+    if (contents.length && !firstIsBinaryBlob) {
       const download = document.createElement('a');
       download.id = 'resource-download';
       download.className = 'workflow-button artifact-viewer-download';
@@ -632,6 +647,7 @@ async function readResource(uri, metadata, output) {
       download.href = URL.createObjectURL(resourceBlob(original));
       download.download = resourceFilename(metadata, uri, contents[0]);
       download.textContent = 'Download original';
+      download.dataset.resourceDownload = 'true';
       container.append(download);
     }
     rememberResource(metadata, uri);
@@ -646,14 +662,25 @@ async function readResource(uri, metadata, output) {
   }
 }
 
-function renderResourceContent(container, content) {
+function renderResourceContent(container, content, metadata, uri) {
   const mimeType = String(content.mimeType || 'text/plain').toLowerCase().split(';')[0].trim();
-  if (mimeType.startsWith('image/') && typeof content.blob === 'string') {
+  if (supportedResourceImageTypes.has(mimeType) && typeof content.blob === 'string') {
     const image = document.createElement('img');
     image.className = 'resource-document resource-document-image';
     image.src = `data:${mimeType};base64,${content.blob}`;
     image.alt = 'MCP resource image';
     container.append(image);
+    return;
+  }
+
+  if (typeof content.text !== 'string' && typeof content.blob === 'string' && !isTextResourceMime(mimeType)) {
+    const download = document.createElement('a');
+    download.className = 'workflow-button artifact-viewer-download resource-binary-download';
+    download.href = URL.createObjectURL(resourceBlob(content));
+    download.download = resourceFilename(metadata, uri, content);
+    download.dataset.resourceDownload = 'true';
+    download.textContent = `Download binary content (${mimeType})`;
+    container.append(download);
     return;
   }
 
@@ -678,8 +705,17 @@ function renderResourceContent(container, content) {
 }
 
 function revokeResourceDownload(root) {
-  const download = root.querySelector('#resource-download');
-  if (download?.href.startsWith('blob:')) URL.revokeObjectURL(download.href);
+  root.querySelectorAll('[data-resource-download="true"]').forEach((download) => {
+    if (download.href.startsWith('blob:')) URL.revokeObjectURL(download.href);
+  });
+}
+
+const supportedResourceImageTypes = new Set([
+  'image/avif', 'image/bmp', 'image/gif', 'image/jpeg', 'image/png', 'image/webp', 'image/x-icon',
+]);
+
+function isTextResourceMime(mimeType) {
+  return mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType.endsWith('+json') || mimeType === 'application/xml' || mimeType.endsWith('+xml');
 }
 
 function renderMarkdown(target, markdown) {

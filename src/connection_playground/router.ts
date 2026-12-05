@@ -87,11 +87,35 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   async function discover(client: Client): Promise<Catalog> {
     const [tools, resources, resourceTemplates, prompts] = await Promise.all([
       client.listTools().catch(() => ({ tools: [] })),
-      client.listResources().catch(() => ({ resources: [] })),
-      client.listResourceTemplates().catch(() => ({ resourceTemplates: [] })),
+      listResources(client),
+      listResourceTemplates(client),
       client.listPrompts().catch(() => ({ prompts: [] })),
     ]);
-    return { tools: tools.tools, resources: resources.resources, resourceTemplates: resourceTemplates.resourceTemplates, prompts: prompts.prompts };
+    return { tools: tools.tools, resources, resourceTemplates, prompts: prompts.prompts };
+  }
+
+  async function listResources(client: Client) {
+    const resources: Awaited<ReturnType<Client["listResources"]>>["resources"] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await client.listResources(cursor ? { cursor } : undefined)
+        .catch((): Awaited<ReturnType<Client["listResources"]>> => ({ resources: [] }));
+      resources.push(...page.resources);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return resources;
+  }
+
+  async function listResourceTemplates(client: Client) {
+    const templates: Awaited<ReturnType<Client["listResourceTemplates"]>>["resourceTemplates"] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await client.listResourceTemplates(cursor ? { cursor } : undefined)
+        .catch((): Awaited<ReturnType<Client["listResourceTemplates"]>> => ({ resourceTemplates: [] }));
+      templates.push(...page.resourceTemplates);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return templates;
   }
 
   async function connect(profile: ConnectionProfile, keepExisting = false): Promise<void> {

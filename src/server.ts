@@ -114,6 +114,7 @@ async function main(): Promise<void> {
   const artifacts = new ArtifactStore();
   const playground = mountConnectionPlayground(app, undefined, artifacts);
   const currentClient = () => client ?? playground.getClient();
+  mountResourceReader(app, currentClient);
   mountPromptComposer(app, currentClient);
   mountToolRecipes(
     app,
