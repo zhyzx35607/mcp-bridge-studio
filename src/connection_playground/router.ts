@@ -33,7 +33,7 @@ type Catalog = {
 };
 
 type StoredProfiles = { profiles: ConnectionProfile[]; lastProfileId?: string };
-type ActiveConnection = { client: Client; transport: StdioClientTransport | StreamableHTTPClientTransport };
+type ActiveConnection = { client: Client; transport: StdioClientTransport | StreamableHTTPClientTransport; profile: ConnectionProfile };
 
 const clientInfo = { name: "mcp-connection-playground", version: "1.0.0" };
 
@@ -43,12 +43,14 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   getClient: () => Client | undefined;
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
+  getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
 } {
   const router = express.Router();
   const profilesFile = path.join(storageDirectory, "connection-playground-profiles.json");
   let stored: StoredProfiles | undefined;
   let active: ActiveConnection | undefined;
   let activeProfile: ConnectionProfile | undefined;
+  const sessions = new Map<string, ActiveConnection>();
   let connectionError: string | undefined;
   let catalog: Catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
 
@@ -71,14 +73,15 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     await writeFile(profilesFile, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
   }
 
-  async function closeActive(): Promise<void> {
-    const previous = active;
+  async function closeAll(): Promise<void> {
+    const previous = [...sessions.values()];
+    sessions.clear();
     active = undefined;
     catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
-    if (previous) {
-      await previous.client.close().catch(() => undefined);
-      await previous.transport.close().catch(() => undefined);
-    }
+    await Promise.all(previous.map(async ({ client, transport }) => {
+      await client.close().catch(() => undefined);
+      await transport.close().catch(() => undefined);
+    }));
   }
 
   async function discover(client: Client): Promise<Catalog> {
@@ -91,9 +94,19 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     return { tools: tools.tools, resources: resources.resources, resourceTemplates: resourceTemplates.resourceTemplates, prompts: prompts.prompts };
   }
 
-  async function connect(profile: ConnectionProfile): Promise<void> {
-    await closeActive();
-    activeProfile = profile;
+  async function connect(profile: ConnectionProfile, keepExisting = false): Promise<void> {
+    if (keepExisting) {
+      const previous = sessions.get(profile.id);
+      if (previous) {
+        sessions.delete(profile.id);
+        if (active === previous) active = undefined;
+        await previous.client.close().catch(() => undefined);
+        await previous.transport.close().catch(() => undefined);
+      }
+    } else {
+      await closeAll();
+    }
+    if (!keepExisting || !active) activeProfile = profile;
     connectionError = undefined;
     const client = new Client(clientInfo);
     const transport = profile.transport === "stdio"
@@ -102,8 +115,13 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     try {
       await client.connect(transport);
       const found = await discover(client);
-      active = { client, transport };
-      catalog = found;
+      const connected = { client, transport, profile };
+      sessions.set(profile.id, connected);
+      if (!keepExisting || !active) {
+        active = connected;
+        activeProfile = profile;
+        catalog = found;
+      }
       connectionError = undefined;
     } catch (error) {
       await client.close().catch(() => undefined);
@@ -118,7 +136,8 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     if (active) catalog = await discover(active.client);
     return {
       connected: Boolean(active),
-      profile: activeProfile,
+      profile: active?.profile ?? activeProfile,
+      sessions: [...sessions.values()].map(({ profile }) => ({ id: profile.id, name: profile.name })),
       tools: catalog.tools,
       resources: catalog.resources,
       resourceTemplates: catalog.resourceTemplates,
@@ -161,6 +180,57 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     }
   });
 
+  router.post("/connect/add", async (request, response) => {
+    try {
+      const profile = parseProfile(request.body?.profile);
+      const current = await loadStored();
+      current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+      await persist();
+      await connect(profile, true);
+      response.json({ state: await getState() });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error), state: await getState() });
+    }
+  });
+
+  router.get("/sessions", async (_request, response) => {
+    try {
+      const connected = await Promise.all([...sessions.values()].map(async ({ profile, client }) => ({
+        id: profile.id,
+        name: profile.name,
+        toolsCount: (await client.listTools().catch(() => ({ tools: [] }))).tools.length,
+      })));
+      response.json({ sessions: connected, activeId: active?.profile.id });
+    } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
+  });
+
+  router.post("/select/:id", async (request, response) => {
+    const selected = sessions.get(request.params.id);
+    if (!selected) {
+      response.status(404).json({ error: "That MCP session is not connected." });
+      return;
+    }
+    active = selected;
+    activeProfile = selected.profile;
+    catalog = await discover(selected.client);
+    response.json({ state: await getState() });
+  });
+
+  router.post("/disconnect/:id", async (request, response) => {
+    const selected = sessions.get(request.params.id);
+    if (selected) {
+      sessions.delete(request.params.id);
+      if (active === selected) {
+        active = sessions.values().next().value;
+        activeProfile = active?.profile;
+        catalog = active ? await discover(active.client) : { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+      }
+      await selected.client.close().catch(() => undefined);
+      await selected.transport.close().catch(() => undefined);
+    }
+    response.json({ state: await getState() });
+  });
+
   router.post("/reconnect", async (_request, response) => {
     try {
       const current = await loadStored();
@@ -177,7 +247,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   });
 
   router.post("/disconnect", async (_request, response) => {
-    await closeActive();
+    await closeAll();
     connectionError = undefined;
     response.json({ state: await getState() });
   });
@@ -233,7 +303,8 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     getClient: () => active?.client,
     getProfileName: () => active ? activeProfile?.name : undefined,
     getProfileReference: () => active && activeProfile ? { id: activeProfile.id, name: activeProfile.name } : undefined,
-    close: async () => { await closeActive(); },
+    getConnectedClients: () => [...sessions.values()].map(({ profile, client }) => ({ profile, client })),
+    close: async () => { await closeAll(); },
   };
 }
 
@@ -242,6 +313,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   getClient: () => Client | undefined;
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
+  getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
 } {
   const playground = createConnectionPlayground(storageDirectory, artifacts);
   app.use("/api/playground", playground.router);
@@ -250,6 +322,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     getClient: playground.getClient,
     getProfileName: playground.getProfileName,
     getProfileReference: playground.getProfileReference,
+    getConnectedClients: playground.getConnectedClients,
   };
 }
 

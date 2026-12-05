@@ -50,7 +50,7 @@ try {
   await page.locator("button.tool-item").filter({ hasText: "compose_greeting" }).click();
   await page.locator("#field-name").fill("Mira");
   await page.locator("#field-style").selectOption({ label: "warm" });
-  await page.locator("#save-recipe").click();
+  await page.locator("#save-as-recipe").click();
   await page.locator("#recipe-create-dialog").waitFor({ state: "visible" });
   await page.locator("#recipe-create-name").fill("Fixture greeting");
   const variableNames = page.locator("#recipe-create-variables input[data-variable-name]");

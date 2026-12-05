@@ -42,7 +42,7 @@ async function api(url, body) {
 }
 
 function setNotice(message, isError = false) {
-  const notice = byId('recipe-notice');
+  const notice = byId('tool-recipe-notice');
   clearTimeout(state.noticeTimer);
   notice.textContent = message;
   notice.classList.toggle('error', isError);

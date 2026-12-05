@@ -872,6 +872,15 @@ function addRecentCall(entry) {
   recentCalls.unshift(entry);
   recentCalls = recentCalls.slice(0, 6);
   renderRecentCalls();
+  if (activeProfile?.id && typeof entry.name === 'string') {
+    const key = 'relay.tool-catalog.recents';
+    const id = `${activeProfile.id}:${entry.name}`;
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* Reset an invalid local recent list. */ }
+    const recentTools = Array.isArray(saved) ? saved.filter((value) => typeof value === 'string') : [];
+    localStorage.setItem(key, JSON.stringify([id, ...recentTools.filter((value) => value !== id)].slice(0, 12)));
+    window.dispatchEvent(new Event('tool-catalog:recents-updated'));
+  }
 }
 
 function artifactProvenance(artifact) {
@@ -1049,7 +1058,7 @@ function clearSelection() {
   byId('catalog-view').classList.add('hidden');
   byId('empty-state').classList.remove('hidden');
   byId('crumb-tool').textContent = 'Connection';
-  byId('save-recipe').disabled = true;
+  byId('save-as-recipe').disabled = true;
   renderToolList();
 }
 
@@ -1059,7 +1068,7 @@ function selectTool(tool) {
   runButton.disabled = false;
   runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
   selectedTool = tool;
-  byId('save-recipe').disabled = false;
+  byId('save-as-recipe').disabled = false;
   hidePageError();
   byId('empty-state').classList.add('hidden');
   byId('catalog-view').classList.add('hidden');
@@ -2206,7 +2215,7 @@ byId('clear-recent').addEventListener('click', () => {
   recentCalls = [];
   renderRecentCalls();
 });
-byId('save-recipe').addEventListener('click', openRecipeCreateDialog);
+byId('save-as-recipe').addEventListener('click', openRecipeCreateDialog);
 byId('recipe-create-form').addEventListener('submit', saveRecipe);
 byId('recipe-create-cancel').addEventListener('click', () => byId('recipe-create-dialog').close());
 byId('recipes-tab').addEventListener('click', activateRecipeView);
@@ -2279,4 +2288,18 @@ renderRecentCalls();
 renderRecentResources();
 renderGallery();
 void refreshGallery();
+window.addEventListener('tool-catalog:open-in-explorer', async (event) => {
+  const { serverId, toolName } = event.detail || {};
+  if (!serverId || !toolName) return;
+  try {
+    await api(`/api/playground/select/${encodeURIComponent(serverId)}`, { method: 'POST' });
+    byId('explorer-tab').click();
+    await loadState();
+    const tool = tools.find((entry) => entry.name === toolName);
+    if (!tool) throw new Error(`${toolName} is no longer available on the selected server.`);
+    selectTool(tool);
+  } catch (error) {
+    showPageError(error instanceof Error ? error.message : 'Could not open the tool in Explorer.');
+  }
+});
 loadProfiles().then(loadState);

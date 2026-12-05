@@ -24,6 +24,12 @@ Choose **Connect** to discover the `greet` tool and the welcome resource. Select
 
 The example server runs over stdio and needs no external service. Its `greet` tool demonstrates required strings, optional booleans, and enums; it also exposes a readable text resource.
 
+## Connected tool catalog
+
+Save connection profiles in Explorer, then open **Tool catalog** and connect additional saved profiles without closing the current session. The catalog combines their live tools, searches names, descriptions, input fields, and tags, and keeps favorites and recent calls in this browser. Select a tool to review required and optional inputs, example values, and copyable JSON or TypeScript calls. **Run tool** calls the selected server through the bridge; **Open in Explorer** hands that server and tool to the existing argument form and result view.
+
+Run the focused model test and two-server browser flow with `npm run test:tool-catalog` and `npm run smoke:tool-catalog`.
+
 ## Reading packs
 
 Connect any MCP server in Explorer, then choose **Reading packs** in the workspace navigation. Add readable text or Markdown resources to preview their actual contents, rename and reorder sections, and save the pack locally. Export it as a self-contained HTML reader or a Markdown bundle; both formats include a clickable contents list and the originating server and resource URI for each document.
@@ -119,6 +125,8 @@ The included stdio example reads a text file, adds a prefix, and writes the tran
 
 ```sh
 npm run typecheck
+npm run test:tool-catalog
+npm run smoke:tool-catalog
 npm run test:tool-recipes
 node scripts/smoke-tool-recipes.mjs
 npm run test:workflow

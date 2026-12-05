@@ -27,6 +27,7 @@ import { ArtifactStore } from "./artifact_gallery/store.js";
 import { mountToolRecipes } from "./tool_recipes/router.js";
 import { mountPromptComposer } from "./prompt_composer/router.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
+import { toCatalogTool } from "./tool_catalog/catalog.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -167,6 +168,55 @@ async function main(): Promise<void> {
       response.json(await connectedClient.listTools());
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.get("/api/tool-catalog", async (_request, response) => {
+    try {
+      const entries = await Promise.all(playground.getConnectedClients().map(async ({ profile, client: sessionClient }) => {
+        const { tools } = await sessionClient.listTools();
+        return tools.map((tool) => toCatalogTool(tool, profile.id, profile.name));
+      }));
+      if (client && options.command) {
+        const { tools } = await client.listTools();
+        entries.push(tools.map((tool) => toCatalogTool(tool, `cli-${path.basename(options.command!)}`, path.basename(options.command!))));
+      }
+      if (importedOpenApi) {
+        entries.push(importedOpenApi.tools.map((tool) => toCatalogTool(tool, "openapi", importedOpenApi!.title)));
+      }
+      response.json({ tools: entries.flat() });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.post("/api/tool-catalog/:serverId/:name/call", async (request, response) => {
+    const supplied = request.body?.arguments;
+    if (supplied !== undefined && !isRecord(supplied)) {
+      response.status(400).json({ error: "arguments must be a JSON object" });
+      return;
+    }
+    const { serverId, name } = request.params;
+    const session = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
+    const sessionClient = session?.client ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? client : undefined);
+    const args = supplied ?? {};
+    const jsonRpc = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+    const start = process.hrtime.bigint();
+    try {
+      const result = sessionClient
+        ? await sessionClient.callTool({ name, arguments: args })
+        : serverId === "openapi" && importedOpenApi
+          ? await importedOpenApi.callTool({ name, arguments: args })
+          : undefined;
+      if (!result) {
+        response.status(404).json({ error: "That tool server is no longer connected." });
+        return;
+      }
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result) });
+    } catch (error) {
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
     }
   });
 

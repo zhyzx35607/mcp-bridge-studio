@@ -58,7 +58,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Recipes</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Tool recipes</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">Gallery <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">Reading packs</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-tool">Explorer</strong></div><div class="workspace-tabs" role="tablist" aria-label="Workspace view"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">Explorer</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">Tool catalog</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Recipes</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">Tool recipes</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">Workflows</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">Gallery <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">Reading packs</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">No active server</code><span class="endpoint-label" id="transport-kind">DISCONNECTED</span></div></div>
           <section class="connect-panel panel" aria-label="MCP server connection">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">CONNECTION</div><h2>Connect an MCP server</h2></div>
@@ -78,6 +78,22 @@
             </form>
           </section>
           <div class="discovery-summary" id="discovery-summary"><span class="live-mark"></span><span id="discovery-label">No server connected. Add a stdio command or HTTP endpoint to begin.</span></div>
+          <section class="tool-catalog-view hidden" id="tool-catalog-view" aria-labelledby="tool-catalog-title">
+            <header class="tool-catalog-heading">
+              <div><div class="section-kicker">CONNECTED MCP SERVERS</div><h2 id="tool-catalog-title">Tool catalog <span id="tool-catalog-count" class="count-badge">0</span></h2><p>Search every connected server, inspect its inputs, then run a tool from here.</p></div>
+              <div class="tool-catalog-connect"><label class="visually-hidden" for="tool-catalog-profile">Saved server profile</label><select id="tool-catalog-profile" class="workflow-select"><option value="">Choose a saved profile…</option></select><button type="button" id="tool-catalog-connect-button" class="workflow-button">Connect server</button><button type="button" id="tool-catalog-refresh" class="workflow-button secondary">Refresh</button></div>
+            </header>
+            <div id="tool-catalog-notice" class="tool-catalog-notice hidden" role="status"></div>
+            <div class="tool-catalog-toolbar">
+              <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="Search tools, servers, tags, or capabilities…" autocomplete="off" aria-label="Search connected tools" /></label>
+              <div id="tool-catalog-filters" class="tool-catalog-filters" role="group" aria-label="Filter tools"><button type="button" class="active" data-filter="all">All</button><button type="button" data-filter="favorites">Favorites <span id="tool-catalog-favorite-count">0</span></button><button type="button" data-filter="recent">Recent</button></div>
+            </div>
+            <div id="tool-catalog-tags" class="tool-catalog-tags" aria-label="Tool tags"></div>
+            <div class="tool-catalog-layout">
+              <div id="tool-catalog-list" class="tool-catalog-list" aria-live="polite"><div class="tool-catalog-empty">Connect a saved profile to discover its tools.</div></div>
+              <article id="tool-catalog-detail" class="tool-catalog-detail"><div class="tool-catalog-detail-empty"><span class="tool-catalog-empty-mark">⌘</span><h3>Select a tool</h3><p>Its server, inputs, practical examples, and call snippets will appear here.</p></div></article>
+            </div>
+          </section>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>
             <div class="section-kicker">READY TO EXPLORE</div>
@@ -106,7 +122,7 @@
                   <div class="form-fields" id="form-fields"></div>
                   <div class="form-footer">
                     <span class="form-note"><span class="required-mark">*</span> Required field</span>
-                    <div class="form-actions"><button class="secondary-button" id="save-recipe" type="button" disabled>Save as recipe</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>Run tool</span><span class="run-shortcut">⌘ ↵</span></button></div>
+                    <div class="form-actions"><button class="secondary-button" id="save-as-recipe" type="button" disabled>Save as recipe</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>Run tool</span><span class="run-shortcut">⌘ ↵</span></button></div>
                   </div>
                 </form>
               </section>
@@ -237,7 +253,7 @@
                 <button type="button" class="workflow-button secondary" id="export-recipe">Export JSON</button>
               </div>
             </header>
-            <div class="workflow-notice hidden" id="recipe-notice" role="status"></div>
+            <div class="workflow-notice hidden" id="tool-recipe-notice" role="status"></div>
             <div class="workflow-layout">
               <div class="workflow-builder">
                 <section class="workflow-panel">
@@ -293,6 +309,14 @@
               <div class="recipe-dialog-actions"><span id="recipe-create-error" class="recipe-create-error" role="alert"></span><button type="submit" class="workflow-button" id="recipe-create-save">Save recipe</button></div>
             </form>
           </dialog>
+          <dialog id="recipe-confirm-dialog" class="recipe-confirm-dialog" aria-labelledby="recipe-confirm-title">
+            <header class="artifact-dialog-heading">
+              <div><div class="section-kicker">REVIEW TOOL CALL</div><h2 id="recipe-confirm-title">Confirm tool call</h2><p id="recipe-confirm-step" class="artifact-provenance"></p></div>
+            </header>
+            <p class="workflow-help">Review the resolved arguments before sending them to the connected MCP server.</p>
+            <pre id="recipe-confirm-arguments" class="output-json"></pre>
+            <div class="recipe-confirm-actions"><button type="button" class="workflow-button secondary" id="cancel-recipe-call">Cancel</button><button type="button" class="workflow-button" id="recipe-confirm-call">Call tool</button></div>
+          </dialog>
           <div class="error-banner hidden" id="page-error" role="alert"></div>
           <footer class="page-footer"><span>RELAY <span class="footer-version">· LOCAL MCP BRIDGE</span></span><span>YOUR SERVER · YOUR MACHINE</span></footer>
         </section>
@@ -301,5 +325,6 @@
     <script type="module" src="/app.js"></script>
     <script type="module" src="/workflow-composer.js"></script>
     <script type="module" src="/tool-recipes.js"></script>
+    <script type="module" src="/tool-catalog.js"></script>
   </body>
 </html>

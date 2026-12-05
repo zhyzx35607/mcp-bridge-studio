@@ -69,7 +69,7 @@ try {
   await page.locator("#profile-args").fill(promptServerArgs.join("\n"));
   await page.locator("#profile-cwd").fill(promptServerCwd);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.getByText("Connected", { exact: true }).waitFor({ timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#discovery-label")?.textContent?.includes("discovered from Prompt composer example"), undefined, { timeout: 15_000 });
 
   await page.locator("#tab-prompts").click();
   const draftPrompt = page.locator(".tool-item").filter({ hasText: "draft_email" });
@@ -115,9 +115,10 @@ try {
   await page.locator("#profile-args").fill(noPromptServer);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.getByText("Connected", { exact: true }).waitFor({ timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#discovery-label")?.textContent?.includes("discovered from Server without prompts"), undefined, { timeout: 15_000 });
   await page.locator("#tab-prompts").click();
-  assert.ok((await page.locator(".catalog-empty").innerText()).includes("does not publish prompts"), "connected servers without prompts get a useful explanation");
+  const promptEmptyState = await page.locator(".catalog-empty").innerText();
+  assert.ok(promptEmptyState.includes("does not publish prompts"), `connected servers without prompts get a useful explanation: ${promptEmptyState}`);
 
   await context.close();
   console.log("Prompt composer smoke passed: listed prompt metadata, filled arguments, rendered messages and content blocks, copied text, downloaded the returned JSON, and explained an empty prompt catalog.");

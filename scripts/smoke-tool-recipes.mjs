@@ -153,7 +153,12 @@ try {
   };
   await page.locator("#run-recipe").click();
   for (const [index, step] of savedRecipe.steps.entries()) {
-    await page.locator("#recipe-confirm-dialog").waitFor({ state: "visible" });
+    try {
+      await page.locator("#recipe-confirm-dialog").waitFor({ state: "visible", timeout: 10_000 });
+    } catch (error) {
+      const notice = await page.locator("#tool-recipe-notice").textContent();
+      throw new Error(`The recipe did not open a call confirmation (${await page.locator("#recipe-run-state").textContent()}): ${notice}\n${error instanceof Error ? error.message : error}`);
+    }
     const shownArguments = JSON.parse(await page.locator("#recipe-confirm-arguments").textContent());
     assert.deepEqual(shownArguments, expected[step.id], `${step.tool} shows the resolved arguments before confirmation`);
     await page.locator("#recipe-confirm-call").click();
