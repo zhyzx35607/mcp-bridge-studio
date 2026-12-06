@@ -174,8 +174,11 @@ function renderInputs() {
     name.type = 'text'; name.value = input.name; name.placeholder = 'input_name'; name.maxLength = 50;
     name.setAttribute('aria-label', '配方输入名称');
     name.addEventListener('change', () => {
+      invalidateResultsFrom(0, false);
+      const previousName = input.name;
       input.name = name.value.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
       name.value = input.name;
+      renameInputReferences(previousName, input.name);
       renderInputs(); renderSteps();
     });
     const label = document.createElement('input');
@@ -186,14 +189,27 @@ function renderInputs() {
     type.className = 'workflow-select'; type.setAttribute('aria-label', '配方输入类型');
     for (const [value, label] of [['string', '文本'], ['number', '数字'], ['boolean', '布尔值'], ['json', 'JSON']]) type.append(new Option(label, value));
     type.value = input.type;
-    type.addEventListener('change', () => { input.type = type.value; renderRunInputs(); });
+    type.addEventListener('change', () => {
+      invalidateResultsFrom(0, false);
+      input.type = type.value;
+      renderRunInputs();
+    });
     const required = document.createElement('input');
     required.type = 'checkbox'; required.checked = input.required; required.setAttribute('aria-label', '必填输入');
-    required.addEventListener('change', () => { input.required = required.checked; renderRunInputs(); });
+    required.addEventListener('change', () => {
+      invalidateResultsFrom(0, false);
+      input.required = required.checked;
+      renderRunInputs();
+    });
     const requiredLabel = element('label', 'workflow-required'); requiredLabel.append(required, element('span', '', '必填'));
     const remove = element('button', 'workflow-icon-button', '×');
     remove.type = 'button'; remove.title = '删除配方输入';
-    remove.addEventListener('click', () => { state.recipe.inputs.splice(index, 1); renderInputs(); renderSteps(); });
+    remove.addEventListener('click', () => {
+      invalidateResultsFrom(0, false);
+      removeInputReferences(input.name);
+      state.recipe.inputs.splice(index, 1);
+      renderInputs(); renderSteps();
+    });
     row.append(name, label, type, requiredLabel, remove);
     editor.append(row);
   });
@@ -225,6 +241,8 @@ function renderRunInputs() {
   }
   for (const input of state.recipe.inputs) {
     const control = inputControl(input, `recipe-input-${input.name}`);
+    control.addEventListener('input', () => invalidateResultsFrom(0, false));
+    control.addEventListener('change', () => invalidateResultsFrom(0, false));
     runner.append(createField(`${input.label || input.name}${input.required ? ' *' : ''}`, control));
   }
 }
@@ -236,6 +254,23 @@ function getSchemaProperties(tool) {
 
 function isReference(value) {
   return isObject(value) && (Object.hasOwn(value, '$input') || Object.hasOwn(value, '$step'));
+}
+
+function renameInputReferences(previousName, nextName) {
+  if (!previousName || !nextName || previousName === nextName) return;
+  for (const step of state.recipe.steps) {
+    for (const value of Object.values(step.arguments)) {
+      if (isObject(value) && value.$input === previousName) value.$input = nextName;
+    }
+  }
+}
+
+function removeInputReferences(inputName) {
+  for (const step of state.recipe.steps) {
+    for (const [name, value] of Object.entries(step.arguments)) {
+      if (isObject(value) && value.$input === inputName) delete step.arguments[name];
+    }
+  }
 }
 
 function setLiteralControl(control, schema, value) {
@@ -302,6 +337,28 @@ function outputPaths(priorStep) {
   return [...new Set(paths)];
 }
 
+function invalidateResultsFrom(index, redrawSteps = true) {
+  let invalidated = false;
+  for (const step of state.recipe.steps.slice(index)) {
+    if (state.results[step.id]) invalidated = true;
+    delete state.results[step.id];
+  }
+  if (!invalidated) return;
+
+  if (redrawSteps) {
+    renderSteps();
+  } else {
+    byId('recipe-steps').querySelectorAll('.recipe-step-card').forEach((card, cardIndex) => {
+      if (cardIndex < index) return;
+      card.querySelector('.recipe-call-result')?.remove();
+      const runButton = card.querySelector('.recipe-run-step');
+      if (runButton) runButton.textContent = '运行此步骤';
+    });
+  }
+  byId('recipe-run-state').textContent = '参数已更改，请重新运行';
+  renderResults();
+}
+
 function createArgumentControl(schema, value) {
   let control;
   if (schema.type === 'boolean') {
@@ -313,7 +370,7 @@ function createArgumentControl(schema, value) {
     control.type = schema.type === 'number' || schema.type === 'integer' ? 'number' : 'text';
   }
   control.className = 'recipe-argument-value';
-  control.setAttribute('aria-label', 'Argument value');
+  control.setAttribute('aria-label', '参数值');
   setLiteralControl(control, schema, value);
   return control;
 }
@@ -381,6 +438,7 @@ function renderSteps() {
       control.disabled = isReference(storedValue) || state.running;
       source.disabled = state.running;
       source.addEventListener('change', () => {
+        invalidateResultsFrom(index, false);
         if (source.value === 'literal') {
           step.arguments[name] = readLiteralControl(control, schema, step.tool, name);
           control.disabled = state.running;
@@ -392,11 +450,13 @@ function renderSteps() {
       });
       control.addEventListener('input', () => {
         if (source.value !== 'literal') return;
+        invalidateResultsFrom(index, false);
         try { step.arguments[name] = readLiteralControl(control, schema, step.tool, name); }
         catch { /* The run reports invalid values without losing what the user typed. */ }
       });
       control.addEventListener('change', () => {
         if (source.value === 'literal') {
+          invalidateResultsFrom(index, false);
           try { step.arguments[name] = readLiteralControl(control, schema, step.tool, name); }
           catch (error) { setNotice(error.message, true); }
         }
@@ -579,6 +639,7 @@ function renderResults() {
 
 function addInput() {
   state.recipe.inputs.push({ name: `input_${state.recipe.inputs.length + 1}`, label: '', type: 'string', required: false });
+  invalidateResultsFrom(0, false);
   renderInputs(); renderSteps();
 }
 

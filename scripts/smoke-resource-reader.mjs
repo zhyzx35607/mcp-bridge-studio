@@ -71,9 +71,9 @@ try {
   const find = page.getByRole("searchbox", { name: "Find in document" });
   await find.fill("parameterized");
   await page.locator(".resource-document mark").first().waitFor({ state: "visible" });
-  await page.locator(".resource-reader-controls .copy-button").click();
+  await page.getByRole("button", { name: /Copy text/ }).click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /parameterized JSON resource/, "copy text transfers the document contents to the clipboard");
-  await page.locator(".resource-reader-controls .copy-button").nth(1).click();
+  await page.getByRole("button", { name: /Copy URI/ }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "example://resource-reader/guide", "copy URI transfers the resource URI to the clipboard");
 
   const guideDownload = page.locator("#resource-download");

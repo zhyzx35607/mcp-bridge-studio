@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const firstServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
 const secondServer = resolve(projectRoot, "examples/tool-recipes/server.mjs");
-const fixtureFile = resolve(projectRoot, "examples/tool-recipes/input.txt");
+const fixtureDirectory = resolve(projectRoot, "examples/tool-recipes/notes");
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
@@ -68,13 +68,13 @@ try {
 
   const catalogResponse = await fetch(`${baseUrl}/api/tool-catalog`);
   const catalog = await catalogResponse.json();
-  assert.ok(catalog.tools.some((tool) => tool.serverId === secondProfile.id && tool.name === "read_text_file"), "the catalog combines tools from both live sessions");
+  assert.ok(catalog.tools.some((tool) => tool.serverId === secondProfile.id && tool.name === "read_notes_directory"), "the catalog combines tools from both live sessions");
   assert.ok(catalog.tools.some((tool) => tool.name === "greet"), "the first live session remains connected");
 
-  await page.locator("#tool-catalog-search").fill("read file");
-  const readTool = page.locator(".tool-catalog-item").filter({ hasText: "read_text_file" });
+  await page.locator("#tool-catalog-search").fill("read notes");
+  const readTool = page.locator(".tool-catalog-item").filter({ hasText: "read_notes_directory" });
   await readTool.locator(".tool-catalog-item-main").click();
-  await page.locator("#tool-catalog-detail h3").getByText("read_text_file", { exact: true }).waitFor();
+  await page.locator("#tool-catalog-detail h3").getByText("read_notes_directory", { exact: true }).waitFor();
   assert.match(await page.locator("#tool-catalog-detail").textContent(), /required/);
   assert.ok(await page.locator(".tool-catalog-example").count(), "the detail view provides practical argument examples");
   assert.match(await page.locator("#tool-catalog-ts-snippet").textContent(), /fetch\(/, "the detail view provides a TypeScript call snippet");
@@ -85,14 +85,15 @@ try {
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "favorites filter shows the favorited tool");
   await page.locator('#tool-catalog-filters [data-filter="all"]').click();
 
-  await page.locator('#tool-catalog-detail [data-field="path"]').fill(fixtureFile);
-  const callResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${encodeURIComponent(secondProfile.id)}/read_text_file/call`));
+  await page.locator('#tool-catalog-detail [data-field="directory"]').fill(fixtureDirectory);
+  const callResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${encodeURIComponent(secondProfile.id)}/read_notes_directory/call`));
   await page.locator(".tool-catalog-run-actions button[type=submit]").click();
   const callResponse = await callResponsePromise;
   assert.ok(callResponse.ok(), `catalog tool call returned HTTP ${callResponse.status()}`);
   const call = await callResponse.json();
-  assert.match(call.result.structuredContent.text, /real stdio server/, "the second server returned its real tool result through the bridge");
-  await page.locator(".tool-catalog-run-result pre").getByText("real stdio server").waitFor();
+  assert.equal(call.result.structuredContent.notes.length, 2, "the second server returned real Markdown notes through the bridge");
+  assert.match(call.result.structuredContent.notes[0].content, /本地笔记工作流/);
+  await page.locator(".tool-catalog-run-result pre").getByText("本地笔记工作流").waitFor();
 
   await page.locator('#tool-catalog-filters [data-filter="recent"]').click();
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "the just-run tool appears in Recent");
