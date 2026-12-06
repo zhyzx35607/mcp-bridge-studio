@@ -173,7 +173,7 @@ function renderToolList(errorMessage = '') {
     description.className = 'tool-item-desc';
     const resourceMime = activeCatalog === 'resources' && tool.mimeType ? ` · ${tool.mimeType}` : '';
     const argumentSummary = activeCatalog === 'prompts' && Array.isArray(tool.arguments)
-      ? ` · ${tool.arguments.length} ${tool.arguments.length === 1 ? 'argument' : 'arguments'}`
+      ? ` · ${tool.arguments.length} 个参数`
       : '';
     description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : 'No description')}${resourceMime}${argumentSummary}`;
     copy.append(name, description);
@@ -879,7 +879,7 @@ function renderCatalog(type) {
     ? 'Select a prompt from the left to fill its arguments and preview the messages returned by prompts/get.'
     : 'Select a resource from the left to inspect its contents.';
   view.append(panel);
-  byId('crumb-tool').textContent = type === 'resources' ? 'Resources' : 'Prompts';
+  byId('crumb-tool').textContent = type === 'resources' ? 'Resources' : '提示词';
 }
 
 function renderRecentCalls() {
