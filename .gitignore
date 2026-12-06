@@ -4,3 +4,4 @@ dist/
 .cache/npm/
 .cache/playwright/
 .DS_Store
+.cache/tmp/
