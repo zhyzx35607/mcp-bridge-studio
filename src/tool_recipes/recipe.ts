@@ -37,32 +37,35 @@ function nonEmptyString(value: unknown): value is string {
 
 export function validateRecipe(value: unknown): RecipeDefinition {
   if (!isRecord(value) || !nonEmptyString(value.id) || !nonEmptyString(value.name)) {
-    throw new RecipeValidationError("A recipe needs an id and name.");
+    throw new RecipeValidationError("配方需要包含 ID 和名称。");
   }
   if (value.description !== undefined && typeof value.description !== "string") {
-    throw new RecipeValidationError("Recipe description must be a string.");
+    throw new RecipeValidationError("配方说明必须是文本。");
   }
   if (!Array.isArray(value.inputs) || !Array.isArray(value.steps)) {
-    throw new RecipeValidationError("Recipe inputs and steps must be arrays.");
+    throw new RecipeValidationError("配方输入和步骤必须是列表。");
+  }
+  if (value.steps.length > 2) {
+    throw new RecipeValidationError("工具配方最多包含两个步骤。");
   }
 
   const inputNames = new Set<string>();
   const inputs = value.inputs.map((input, index) => {
     if (!isRecord(input) || !nonEmptyString(input.name)) {
-      throw new RecipeValidationError(`Input ${index + 1} needs a name.`);
+      throw new RecipeValidationError(`第 ${index + 1} 个输入需要填写名称。`);
     }
     if (inputNames.has(input.name)) {
-      throw new RecipeValidationError(`Input name "${input.name}" is used more than once.`);
+      throw new RecipeValidationError(`输入名称“${input.name}”重复使用。`);
     }
     inputNames.add(input.name);
     if (input.label !== undefined && typeof input.label !== "string") {
-      throw new RecipeValidationError(`Input "${input.name}" has an invalid label.`);
+      throw new RecipeValidationError(`输入“${input.name}”的显示名称无效。`);
     }
     if (input.type !== undefined && !["string", "number", "boolean", "json"].includes(String(input.type))) {
-      throw new RecipeValidationError(`Input "${input.name}" has an unsupported type.`);
+      throw new RecipeValidationError(`输入“${input.name}”的类型不受支持。`);
     }
     if (input.required !== undefined && typeof input.required !== "boolean") {
-      throw new RecipeValidationError(`Input "${input.name}" has an invalid required setting.`);
+      throw new RecipeValidationError(`输入“${input.name}”的必填设置无效。`);
     }
     return input as RecipeInput;
   });
@@ -70,10 +73,10 @@ export function validateRecipe(value: unknown): RecipeDefinition {
   const stepIds = new Set<string>();
   const steps = value.steps.map((step, index) => {
     if (!isRecord(step) || !nonEmptyString(step.id) || !nonEmptyString(step.tool) || !isRecord(step.arguments)) {
-      throw new RecipeValidationError(`Step ${index + 1} needs an id, tool, and argument object.`);
+      throw new RecipeValidationError(`第 ${index + 1} 步需要包含 ID、工具名称和参数对象。`);
     }
     if (stepIds.has(step.id)) {
-      throw new RecipeValidationError(`Step id "${step.id}" is used more than once.`);
+      throw new RecipeValidationError(`步骤 ID“${step.id}”重复使用。`);
     }
     stepIds.add(step.id);
     return step as RecipeStep;
@@ -88,6 +91,14 @@ export function validateRecipe(value: unknown): RecipeDefinition {
   };
 }
 
+export function validateRunnableRecipe(value: unknown): RecipeDefinition {
+  const recipe = validateRecipe(value);
+  if (recipe.steps.length !== 2) {
+    throw new RecipeValidationError("可运行的工具配方必须包含两个步骤。");
+  }
+  return recipe;
+}
+
 export function resolveRecipeStepArguments(
   recipeValue: unknown,
   stepId: string,
@@ -96,7 +107,7 @@ export function resolveRecipeStepArguments(
 ): Record<string, unknown> {
   const recipe = validateRecipe(recipeValue);
   const stepIndex = recipe.steps.findIndex((step) => step.id === stepId);
-  if (stepIndex < 0) throw new RecipeValidationError("stepId must identify a step in the recipe.");
+  if (stepIndex < 0) throw new RecipeValidationError("stepId 必须对应配方中的一个步骤。");
 
   const step = recipe.steps[stepIndex]!;
   const knownInputs = new Set(recipe.inputs.map((input) => input.name));
@@ -107,10 +118,10 @@ export function resolveRecipeStepArguments(
     if (!isRecord(value)) return value;
     if (Object.hasOwn(value, "$input")) {
       if (Object.keys(value).length !== 1 || !nonEmptyString(value.$input) || !knownInputs.has(value.$input)) {
-        throw new RecipeValidationError('An input reference must identify a named recipe input.');
+        throw new RecipeValidationError("输入引用必须指向已命名的配方输入。");
       }
       if (!Object.hasOwn(inputs, value.$input)) {
-        throw new RecipeValidationError(`Enter a value for recipe input "${value.$input}".`);
+        throw new RecipeValidationError(`请填写配方输入“${value.$input}”。`);
       }
       return inputs[value.$input];
     }
@@ -121,10 +132,10 @@ export function resolveRecipeStepArguments(
         Object.keys(value).some((key) => key !== "$step" && key !== "path") ||
         (value.path !== undefined && typeof value.path !== "string")
       ) {
-        throw new RecipeValidationError('A step reference must select a field from an earlier recipe step.');
+        throw new RecipeValidationError("步骤引用必须选择前一步的结果字段。");
       }
       if (!Object.hasOwn(priorResults, value.$step)) {
-        throw new RecipeValidationError(`Run the earlier step "${value.$step}" before using its result.`);
+        throw new RecipeValidationError(`请先运行步骤“${value.$step}”，再使用它的结果。`);
       }
       return readPath(priorResults[value.$step], value.path);
     }
@@ -136,14 +147,14 @@ export function resolveRecipeStepArguments(
 
 function readPath(value: unknown, path: unknown): unknown {
   if (path === undefined || path === "") return value;
-  if (typeof path !== "string") throw new RecipeValidationError("Output field path must be a string.");
+  if (typeof path !== "string") throw new RecipeValidationError("结果字段路径必须是文本。");
   let current = value;
   for (const part of path.split(".")) {
     if (!part || !isRecord(current) && !Array.isArray(current) || !Object.hasOwn(current, part)) {
-      throw new RecipeValidationError(`Earlier step result has no field "${path}".`);
+      throw new RecipeValidationError(`前一步结果中没有字段“${path}”。`);
     }
     current = (current as Record<string, unknown>)[part];
   }
-  if (current === undefined) throw new RecipeValidationError(`Earlier step result has no field "${path}".`);
+  if (current === undefined) throw new RecipeValidationError(`前一步结果中没有字段“${path}”。`);
   return current;
 }

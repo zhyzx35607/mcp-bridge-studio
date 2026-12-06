@@ -1095,6 +1095,7 @@ function clearSelection() {
   byId('empty-state').classList.remove('hidden');
   byId('crumb-tool').textContent = 'Connection';
   byId('save-as-recipe').disabled = true;
+  byId('add-tool-to-recipe').disabled = true;
   renderToolList();
 }
 
@@ -1105,6 +1106,7 @@ function selectTool(tool) {
   runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
   selectedTool = tool;
   byId('save-as-recipe').disabled = false;
+  byId('add-tool-to-recipe').disabled = false;
   hidePageError();
   byId('empty-state').classList.add('hidden');
   byId('catalog-view').classList.add('hidden');
@@ -2252,6 +2254,9 @@ byId('clear-recent').addEventListener('click', () => {
   renderRecentCalls();
 });
 byId('save-as-recipe').addEventListener('click', openRecipeCreateDialog);
+byId('add-tool-to-recipe').addEventListener('click', () => {
+  if (selectedTool) document.dispatchEvent(new CustomEvent('tool-recipe:add-tool', { detail: { toolName: selectedTool.name } }));
+});
 byId('recipe-create-form').addEventListener('submit', saveRecipe);
 byId('recipe-create-cancel').addEventListener('click', () => byId('recipe-create-dialog').close());
 byId('recipes-tab').addEventListener('click', activateRecipeView);

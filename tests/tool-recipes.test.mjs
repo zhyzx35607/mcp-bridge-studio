@@ -37,7 +37,7 @@ const forwardReference = {
 };
 assert.throws(
   () => resolveRecipeStepArguments(forwardReference, 'first', {}, {}),
-  /earlier recipe step/,
+  /前一步/,
   'a recipe cannot bind a call to a result that has not run yet',
 );
 

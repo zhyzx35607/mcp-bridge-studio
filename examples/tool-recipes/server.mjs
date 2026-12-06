@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -12,57 +12,64 @@ const server = new Server(
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
-      name: "read_text_file",
-      description: "Read a UTF-8 text file for a recipe.",
+      name: "read_notes_directory",
+      description: "读取目录中的 Markdown 笔记，并返回文件名、标题和正文。",
       inputSchema: {
         type: "object",
-        properties: { path: { type: "string", description: "Path to the source text file." } },
-        required: ["path"],
+        properties: { directory: { type: "string", description: "示例笔记目录路径。" } },
+        required: ["directory"],
       },
       outputSchema: {
         type: "object",
         properties: {
-          sourcePath: { type: "string", description: "Resolved source file path." },
-          text: { type: "string", description: "UTF-8 file contents." },
+          directory: { type: "string" },
+          notes: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                fileName: { type: "string" },
+                title: { type: "string" },
+                content: { type: "string" },
+              },
+              required: ["fileName", "title", "content"],
+            },
+          },
         },
-        required: ["sourcePath", "text"],
+        required: ["directory", "notes"],
       },
     },
     {
-      name: "transform_text",
-      description: "Add a prefix to text from an earlier recipe step.",
+      name: "write_markdown_index",
+      description: "根据上一步读取的笔记写入 Markdown 索引。",
       inputSchema: {
         type: "object",
         properties: {
-          text: { type: "string", description: "Text returned by read_text_file." },
-          prefix: { type: "string", description: "Text to place before the source text." },
+          outputPath: { type: "string", description: "索引文件的输出路径。" },
+          notes: {
+            type: "array",
+            description: "读取笔记工具返回的 notes 字段。",
+            items: {
+              type: "object",
+              properties: {
+                fileName: { type: "string" },
+                title: { type: "string" },
+                content: { type: "string" },
+              },
+              required: ["fileName", "title", "content"],
+            },
+          },
         },
-        required: ["text", "prefix"],
-      },
-      outputSchema: {
-        type: "object",
-        properties: { transformedText: { type: "string", description: "Text with the prefix applied." } },
-        required: ["transformedText"],
-      },
-    },
-    {
-      name: "write_text_file",
-      description: "Write transformed text to a UTF-8 output file.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          path: { type: "string", description: "Path for the output text file." },
-          text: { type: "string", description: "Transformed text from an earlier recipe step." },
-        },
-        required: ["path", "text"],
+        required: ["outputPath", "notes"],
       },
       outputSchema: {
         type: "object",
         properties: {
-          outputPath: { type: "string", description: "Resolved output file path." },
-          bytesWritten: { type: "number", description: "UTF-8 byte count." },
+          outputPath: { type: "string" },
+          noteCount: { type: "number" },
+          markdown: { type: "string" },
         },
-        required: ["outputPath", "bytesWritten"],
+        required: ["outputPath", "noteCount", "markdown"],
       },
     },
   ],
@@ -70,37 +77,49 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
-    const args = request.params.arguments ?? {};
-    if (request.params.name === "read_text_file") {
-      const sourcePath = requiredString(args.path, "path");
-      const text = await readFile(sourcePath, "utf8");
+    const arguments_ = request.params.arguments ?? {};
+    if (request.params.name === "read_notes_directory") {
+      const directory = requiredString(arguments_.directory, "directory");
+      const entries = await readdir(directory, { withFileTypes: true });
+      const notes = await Promise.all(entries
+        .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"))
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map(async (entry) => {
+          const content = await readFile(path.join(directory, entry.name), "utf8");
+          const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim() || path.parse(entry.name).name;
+          return { fileName: entry.name, title, content };
+        }));
+      const result = { directory: path.resolve(directory), notes };
       return {
-        content: [{ type: "text", text }],
-        structuredContent: { sourcePath: path.resolve(sourcePath), text },
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        structuredContent: result,
       };
     }
 
-    if (request.params.name === "transform_text") {
-      const text = requiredString(args.text, "text");
-      const prefix = requiredString(args.prefix, "prefix");
-      const transformedText = `${prefix}${text}`;
+    if (request.params.name === "write_markdown_index") {
+      const outputPath = requiredString(arguments_.outputPath, "outputPath");
+      const notes = arguments_.notes;
+      if (!Array.isArray(notes)) throw new Error("notes must be an array");
+      const markdown = [
+        "# 笔记索引",
+        "",
+        ...notes.flatMap((note) => {
+          if (!note || typeof note !== "object" || Array.isArray(note)) throw new Error("Each note must be an object");
+          const fileName = requiredString(note.fileName, "notes[].fileName");
+          const title = requiredString(note.title, "notes[].title");
+          const content = requiredString(note.content, "notes[].content");
+          return [`## ${title}`, "", `来源：\`${fileName}\``, "", content.trim(), ""];
+        }),
+      ].join("\n");
+      await writeFile(outputPath, markdown, "utf8");
+      const result = { outputPath: path.resolve(outputPath), noteCount: notes.length, markdown };
       return {
-        content: [{ type: "text", text: transformedText }],
-        structuredContent: { transformedText },
+        content: [{ type: "text", text: `已写入 ${notes.length} 篇笔记的索引：${result.outputPath}` }],
+        structuredContent: result,
       };
     }
 
-    if (request.params.name === "write_text_file") {
-      const outputPath = requiredString(args.path, "path");
-      const text = requiredString(args.text, "text");
-      await writeFile(outputPath, text, "utf8");
-      return {
-        content: [{ type: "text", text: `Wrote ${Buffer.byteLength(text, "utf8")} bytes to ${outputPath}` }],
-        structuredContent: { outputPath: path.resolve(outputPath), bytesWritten: Buffer.byteLength(text, "utf8") },
-      };
-    }
-
-    return { content: [{ type: "text", text: `Unknown tool: ${request.params.name}` }], isError: true };
+    return { content: [{ type: "text", text: `未知工具：${request.params.name}` }], isError: true };
   } catch (error) {
     return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true };
   }
@@ -109,6 +128,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 await server.connect(new StdioServerTransport());
 
 function requiredString(value, name) {
-  if (typeof value !== "string") throw new Error(`${name} must be a string`);
+  if (typeof value !== "string" || value.length === 0) throw new Error(`${name} 必须是非空字符串`);
   return value;
 }

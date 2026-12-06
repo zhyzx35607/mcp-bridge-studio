@@ -18,13 +18,15 @@ import {
 import {
   resolveRecipeStepArguments,
   RecipeValidationError,
-  validateRecipe,
+  validateRunnableRecipe,
   type RecipeDefinition,
 } from "./tool_recipes/recipe.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
 import { mountToolRecipes } from "./tool_recipes/router.js";
+import { mountRecipeDefinitions } from "./tool_recipes/router.js";
+import { mountResourceReader } from "./resource_reader/router.js";
 import { mountPromptComposer } from "./prompt_composer/router.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
 import { toCatalogTool } from "./tool_catalog/catalog.js";
@@ -123,6 +125,7 @@ async function main(): Promise<void> {
     () => playground.getProfileReference() ?? (client && options.command ? { name: path.basename(options.command) } : undefined),
     artifacts,
   );
+  mountRecipeDefinitions(app, path.resolve(process.cwd(), ".tmp"));
 
   app.get("/api/artifacts", (_request, response) => {
     response.json({ artifacts: artifacts.list() });
@@ -333,13 +336,13 @@ async function main(): Promise<void> {
     let argumentsObject: Record<string, unknown>;
 
     try {
-      recipe = validateRecipe(request.body?.recipe);
+      recipe = validateRunnableRecipe(request.body?.recipe);
       stepId = request.body?.stepId;
       inputs = request.body?.inputs ?? {};
       priorResults = request.body?.priorResults ?? {};
-      if (typeof stepId !== "string") throw new RecipeValidationError("stepId must identify a step in the recipe.");
+      if (typeof stepId !== "string") throw new RecipeValidationError("stepId 必须对应配方中的一个步骤。");
       if (!isRecord(inputs) || !isRecord(priorResults)) {
-        throw new RecipeValidationError("inputs and priorResults must be JSON objects.");
+        throw new RecipeValidationError("配方输入和前序结果必须是 JSON 对象。");
       }
       argumentsObject = resolveRecipeStepArguments(recipe, stepId, inputs, priorResults);
     } catch (error) {
@@ -355,7 +358,7 @@ async function main(): Promise<void> {
 
     const connectedClient = currentClient();
     if (!connectedClient) {
-      response.status(409).json({ error: "Connect to an MCP server before running a recipe." });
+      response.status(409).json({ error: "请先连接 MCP 服务器，再运行配方。" });
       return;
     }
     const requestExample = {

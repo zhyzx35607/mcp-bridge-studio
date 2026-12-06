@@ -1,6 +1,7 @@
 import express, { type Express, type Router } from "express";
 import { ArtifactStore } from "../artifact_gallery/store.js";
 import { RecipeStore, resolveRecipeArguments, type NewToolRecipe, type ToolRecipe } from "./store.js";
+import { RecipeDefinitionStore } from "./definition_store.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
 type ConnectionReference = { id?: string; name?: string } | undefined;
@@ -139,6 +140,59 @@ export function mountToolRecipes(
   artifacts = new ArtifactStore(),
 ): void {
   app.use("/api/recipes", createToolRecipesRouter(storageDirectory, getClient, getConnection, artifacts));
+}
+
+export function createRecipeDefinitionsRouter(storageDirectory: string): Router {
+  const router = express.Router();
+  const recipes = new RecipeDefinitionStore(storageDirectory);
+
+  router.get("/", async (_request, response) => {
+    try {
+      response.json({ recipes: await recipes.list() });
+    } catch (error) {
+      response.status(500).json({ error: errorMessage(error) });
+    }
+  });
+
+  router.get("/:id", async (request, response) => {
+    try {
+      const recipe = await recipes.get(request.params.id);
+      if (!recipe) {
+        response.status(404).json({ error: "Tool recipe not found." });
+        return;
+      }
+      response.json({ recipe });
+    } catch (error) {
+      response.status(500).json({ error: errorMessage(error) });
+    }
+  });
+
+  router.post("/", async (request, response) => {
+    try {
+      response.status(201).json({ recipe: await recipes.create(request.body?.recipe) });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
+
+  router.put("/:id", async (request, response) => {
+    try {
+      const recipe = await recipes.update(request.params.id, request.body?.recipe);
+      if (!recipe) {
+        response.status(404).json({ error: "Tool recipe not found." });
+        return;
+      }
+      response.json({ recipe });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
+
+  return router;
+}
+
+export function mountRecipeDefinitions(app: Express, storageDirectory: string): void {
+  app.use("/api/tool-recipes", createRecipeDefinitionsRouter(storageDirectory));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
