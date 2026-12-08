@@ -10,6 +10,10 @@ export function createPromptTemplatesRouter(getClient: () => Client | undefined)
       response.status(409).json({ error: "请先连接 MCP 服务器，再浏览提示词模板。" });
       return;
     }
+    if (!client.getServerCapabilities()?.prompts) {
+      response.status(501).json({ error: "当前 MCP 服务器未声明提示词能力（prompts），无法列举提示词模板。" });
+      return;
+    }
 
     try {
       const prompts: Awaited<ReturnType<Client["listPrompts"]>>["prompts"] = [];
@@ -29,6 +33,10 @@ export function createPromptTemplatesRouter(getClient: () => Client | undefined)
     const client = getClient();
     if (!client) {
       response.status(409).json({ error: "请先连接 MCP 服务器，再获取提示词内容。" });
+      return;
+    }
+    if (!client.getServerCapabilities()?.prompts) {
+      response.status(501).json({ error: "当前 MCP 服务器未声明提示词能力（prompts），无法读取提示词模板。" });
       return;
     }
 

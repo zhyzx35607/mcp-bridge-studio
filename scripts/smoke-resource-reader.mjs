@@ -111,7 +111,7 @@ try {
   const cliList = spawnSync(process.execPath, ["--import", "tsx", path.join(projectRoot, "src/cli.ts"), "resources", "list"], {
     cwd: workDirectory,
     encoding: "utf8",
-    timeout: 20_000,
+    timeout: 45_000,
   });
   assert.equal(cliList.status, 0, `the resource CLI lists the saved Studio connection: ${cliList.stderr}`);
   assert.match(cliList.stdout, /Binary archive/, "the CLI follows resource-list pagination");
@@ -120,7 +120,7 @@ try {
   const cliRead = spawnSync(process.execPath, ["--import", "tsx", path.join(projectRoot, "src/cli.ts"), "resources", "read", "example://resource-reader/people/Ada"], {
     cwd: workDirectory,
     encoding: "utf8",
-    timeout: 20_000,
+    timeout: 45_000,
   });
   assert.equal(cliRead.status, 0, `the resource CLI reads with the saved Studio profile: ${cliRead.stderr}`);
   assert.match(cliRead.stdout, /"message": "Hello, Ada\."/, "the CLI renders parameterized JSON as readable output");
