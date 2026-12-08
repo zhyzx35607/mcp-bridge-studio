@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { execFileSync, spawn } from "node:child_process";
-import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureServer = resolve(projectRoot, "examples/tool-recipes/greeting-server.mjs");
-const port = await availablePort();
-const baseUrl = `http://127.0.0.1:${port}`;
+let baseUrl;
 const scratchRoot = resolve(projectRoot, ".tmp");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-recipes-smoke-"));
@@ -17,7 +15,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright")
 const { chromium } = await import("playwright");
 const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
-  env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+  env: { ...process.env, HOST: "127.0.0.1", PORT: "0" },
   detached: process.platform !== "win32",
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -40,17 +38,27 @@ try {
   const context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
   await page.goto(baseUrl);
+  await page.waitForFunction(() => {
+    const label = document.querySelector("#connection-label")?.textContent?.trim();
+    return Boolean(label && label !== "Connecting");
+  });
   await page.locator("#profile-name").fill("Recipe fixture");
   await page.locator("#profile-command").fill(process.execPath);
   await page.locator("#profile-args").fill(fixtureServer);
   await page.locator("#profile-cwd").fill(projectRoot);
+  const connectionResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/playground/connect") && response.request().method() === "POST");
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
+  const connectionResponse = await connectionResponsePromise;
+  const connectionPayload = await connectionResponse.json();
+  assert.ok(connectionResponse.ok(), `MCP connection returned HTTP ${connectionResponse.status()}: ${connectionPayload.error || connectionPayload.state?.error || "no server error detail"}`);
+  assert.equal(connectionPayload.state?.connected, true, "the MCP server accepted the connection and exposed its catalog");
   try {
-    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 45_000 });
+    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 15_000 });
   } catch (error) {
     const label = await page.locator("#connection-label").textContent().catch(() => "");
     const hint = await page.locator("#connection-hint").textContent().catch(() => "");
-    throw new Error(`MCP connection did not complete (status: ${label}; hint: ${hint})\n${appOutput}`, { cause: error });
+    const pageError = await page.locator("#page-error").textContent().catch(() => "");
+    throw new Error(`MCP connection response succeeded but the UI did not settle (status: ${label}; hint: ${hint}; error: ${pageError})\n${appOutput}`, { cause: error });
   }
 
   await page.locator("button.tool-item").filter({ hasText: "compose_greeting" }).click();
@@ -153,10 +161,14 @@ async function waitForApp() {
     if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error(`Node app exited early (${processState(child)}):\n${appOutput}`);
     }
-    try {
-      const response = await fetch(`${baseUrl}/api/playground/state`);
-      if (response.ok) return;
-    } catch { /* The app is still starting. */ }
+    const port = appOutput.match(/MCP Connection Playground: http:\/\/127\.0\.0\.1:(\d+)/)?.[1];
+    if (port) {
+      baseUrl = `http://127.0.0.1:${port}`;
+      try {
+        const response = await fetch(`${baseUrl}/api/playground/state`);
+        if (response.ok) return;
+      } catch { /* The app is still starting. */ }
+    }
     await delay(200);
   }
   throw new Error(`Node app did not become ready after 60 seconds (${processState(child)}):\n${appOutput}`);
@@ -166,16 +178,4 @@ function processState(target) {
   if (target.signalCode !== null) return `signal ${target.signalCode}`;
   if (target.exitCode !== null) return `exit ${target.exitCode}`;
   return "still running";
-}
-
-async function availablePort() {
-  const probe = createServer();
-  await new Promise((resolveListen, reject) => {
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", resolveListen);
-  });
-  const address = probe.address();
-  if (!address || typeof address === "string") throw new Error("Could not choose a local smoke-test port");
-  await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
-  return address.port;
 }
