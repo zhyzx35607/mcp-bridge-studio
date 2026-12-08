@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101412" />
+    <title>资源浏览 · Relay</title>
+    <link rel="stylesheet" href="/resource-browser/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="返回工作区">relay<span>.</span></a>
+      <nav aria-label="工作区导航">
+        <a href="/">工具调试</a>
+        <a href="/resource-browser/" aria-current="page">资源浏览</a>
+        <a href="/reading-packs/">阅读包</a>
+      </nav>
+      <a class="connection-link" href="/">管理连接</a>
+    </header>
+
+    <main class="browser-layout">
+      <aside class="resource-library" aria-labelledby="library-title">
+        <div class="library-heading">
+          <h1 id="library-title">资源浏览</h1>
+          <button id="resource-refresh" class="button secondary" type="button">刷新列表</button>
+        </div>
+        <label class="search-label" for="resource-search">搜索资源</label>
+        <input id="resource-search" type="search" placeholder="搜索名称、说明或地址" autocomplete="off" />
+        <p id="catalog-status" class="status" role="status">正在发现已连接服务器的资源…</p>
+        <div id="resource-list" class="resource-list"></div>
+      </aside>
+
+      <section class="resource-reader" aria-labelledby="resource-title">
+        <div id="resource-empty" class="empty-state">
+          <h2>选择一篇资源</h2>
+          <p>从左侧打开服务器提供的文档，或选择资源模板填写参数。</p>
+        </div>
+        <div id="resource-detail" hidden>
+          <header class="reader-heading">
+            <p id="resource-server" class="server-label"></p>
+            <h2 id="resource-title"></h2>
+            <p id="resource-description" class="description"></p>
+            <code id="resource-uri" class="resource-uri"></code>
+          </header>
+          <form id="resource-template-form" class="template-form" hidden>
+            <div id="resource-parameters" class="parameter-fields"></div>
+            <button id="resource-read-template" class="button primary" type="submit">打开资源</button>
+          </form>
+          <div class="reader-toolbar">
+            <button id="resource-reload" class="button secondary" type="button">重新读取</button>
+            <button id="resource-copy" class="button secondary" type="button" disabled>复制内容</button>
+          </div>
+          <p id="resource-status" class="status" role="status"></p>
+          <div id="resource-content" class="resource-content" aria-busy="false"></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/resource-browser/app.js"></script>
+  </body>
+</html>

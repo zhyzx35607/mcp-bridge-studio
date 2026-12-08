@@ -45,6 +45,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
+  connectProfile: (value: unknown) => Promise<void>;
 } {
   const router = express.Router();
   const profilesFile = path.join(storageDirectory, "connection-playground-profiles.json");
@@ -171,6 +172,15 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     };
   }
 
+  async function connectProfile(value: unknown): Promise<void> {
+    const profile = parseProfile(value);
+    const current = await loadStored();
+    current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+    current.lastProfileId = profile.id;
+    await persist();
+    await connect(profile);
+  }
+
   router.get("/state", async (_request, response) => {
     try { response.json(await getState()); }
     catch (error) { response.status(500).json({ error: errorMessage(error) }); }
@@ -193,12 +203,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
 
   router.post("/connect", async (request, response) => {
     try {
-      const profile = parseProfile(request.body?.profile);
-      const current = await loadStored();
-      current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
-      current.lastProfileId = profile.id;
-      await persist();
-      await connect(profile);
+      await connectProfile(request.body?.profile);
       response.json({ state: await getState() });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error), state: await getState() });
@@ -329,6 +334,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     getProfileName: () => active ? activeProfile?.name : undefined,
     getProfileReference: () => active && activeProfile ? { id: activeProfile.id, name: activeProfile.name } : undefined,
     getConnectedClients: () => [...sessions.values()].map(({ profile, client }) => ({ profile, client })),
+    connectProfile,
     close: async () => { await closeAll(); },
   };
 }
@@ -339,6 +345,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
+  connectProfile: (value: unknown) => Promise<void>;
 } {
   const playground = createConnectionPlayground(storageDirectory, artifacts, media);
   app.use("/api/playground", playground.router);
@@ -348,6 +355,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     getProfileName: playground.getProfileName,
     getProfileReference: playground.getProfileReference,
     getConnectedClients: playground.getConnectedClients,
+    connectProfile: playground.connectProfile,
   };
 }
 

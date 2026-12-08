@@ -33,6 +33,7 @@ import { toCatalogTool } from "./tool_catalog/catalog.js";
 import { mountToolBatches } from "./tool_batch/router.js";
 import { ToolMediaResultStore } from "./tool_media_results/store.js";
 import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
+import { mountResourceBrowser } from "./resource_browser/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -42,6 +43,7 @@ type Options = {
   args: string[];
   cwd?: string;
   openApiSource?: string;
+  resourceBrowserDemo: boolean;
   host: string;
   port: number;
 };
@@ -51,6 +53,7 @@ function parseOptions(argv: string[]): Options {
   let args: string[] = [];
   let cwd: string | undefined;
   let openApiSource: string | undefined;
+  let resourceBrowserDemo = false;
   let port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
 
@@ -64,6 +67,8 @@ function parseOptions(argv: string[]): Options {
       command = process.execPath;
       args = [require.resolve("@modelcontextprotocol/server-filesystem/dist/index.js"), directory];
       cwd = directory;
+    } else if (option === "--resource-browser-demo") {
+      resourceBrowserDemo = true;
     } else if (option === "--command") {
       command = argv[++i];
       if (!command) throw new Error("--command needs an executable path");
@@ -77,17 +82,17 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--port") {
       port = Number(argv[++i]);
     } else if (option === "--help" || option === "-h") {
-      console.log(`MCP Bridge Studio 本地工作台与 HTTP 桥接服务\n\n用法：\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [目录] [--port 3000]\n  npm run dev -- --command <可执行程序> [--arg <参数> ...] [--port 3000]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]\n\n工作台启动后可在浏览器中连接 MCP 服务器。文件系统示例仅开放指定目录。HOST 默认为 127.0.0.1。`);
+      console.log(`MCP Bridge Studio 本地工作台与 HTTP 桥接服务\n\n用法：\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [目录] [--port 3000]\n  npm run dev -- --resource-browser-demo [--port 3000]\n  npm run dev -- --command <可执行程序> [--arg <参数> ...] [--port 3000]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]\n\n工作台启动后可在浏览器中连接 MCP 服务器。资源浏览示例会自动连接本地文档服务器。HOST 默认为 127.0.0.1。`);
       process.exit(0);
     } else {
-      throw new Error(`Unknown option: ${option}`);
+      throw new Error(`未知选项：${option}`);
     }
   }
 
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error("PORT/--port must be an integer from 0 to 65535");
+    throw new Error("PORT/--port 必须是 0 到 65535 之间的整数");
   }
-  return { command, args, cwd, openApiSource, host, port };
+  return { command, args, cwd, openApiSource, resourceBrowserDemo, host, port };
 }
 
 async function main(): Promise<void> {
@@ -120,7 +125,30 @@ async function main(): Promise<void> {
   const toolMedia = new ToolMediaResultStore();
   mountToolMediaResults(app, toolMedia);
   const playground = mountConnectionPlayground(app, undefined, artifacts, toolMedia);
+  const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const resourceDemoProfile = {
+    id: "resource-browser-demo",
+    name: "资源浏览示例",
+    transport: "stdio" as const,
+    command: process.execPath,
+    args: [path.join(repositoryRoot, "examples/resource-browser/server.mjs")],
+    cwd: repositoryRoot,
+  };
+  if (options.resourceBrowserDemo) {
+    await playground.connectProfile(resourceDemoProfile);
+  }
   const currentClient = () => client ?? playground.getClient();
+  mountResourceBrowser(app, () => [
+    ...playground.getConnectedClients().map(({ profile, client: connectedClient }) => ({
+      profile: { id: profile.id, name: profile.name },
+      client: connectedClient,
+    })),
+    ...(client && options.command ? [{
+      profile: { id: `cli-${path.basename(options.command)}`, name: path.basename(options.command) },
+      client,
+    }] : []),
+  ]);
+  app.get("/api/resource-browser/demo-profile", (_request, response) => response.json(resourceDemoProfile));
   mountToolBatches(
     app,
     path.resolve(process.cwd(), ".tmp"),
@@ -455,6 +483,7 @@ async function main(): Promise<void> {
 
   app.use("/reading-packs", express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/resource_packs/ui")));
   app.use("/prompt-templates-ui", express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/prompt_templates_ui")));
+  app.use("/resource-browser", express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/resource_browser/ui")));
   app.use(express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public")));
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     console.error("HTTP request failed:", errorMessage(error));

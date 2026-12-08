@@ -10,7 +10,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 const [subcommand, ...args] = process.argv.slice(2);
 
 function usage(): never {
-  console.error("Usage:\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <uri> [--json]\n  mcp-bridge import-openapi <file-or-url> --serve [--port 7331]");
+  console.error("用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]");
   process.exit(2);
 }
 
@@ -42,13 +42,13 @@ async function runResources(resourceArgs: string[]): Promise<void> {
     stored = JSON.parse(await readFile(profilePath, "utf8")) as typeof stored;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new Error(`No saved Studio connection profile was found at ${profilePath}. Connect to a server in Studio first.`);
+      throw new Error(`未找到已保存的工作台连接配置：${profilePath}。请先在工作台连接服务器。`);
     }
     throw error;
   }
   const profiles = Array.isArray(stored.profiles) ? stored.profiles.filter(isRecord) : [];
   const profile = profiles.find((item) => item.id === stored.lastProfileId) ?? profiles[0];
-  if (!profile) throw new Error(`No saved Studio connection profile was found at ${profilePath}. Connect to a server in Studio first.`);
+  if (!profile) throw new Error(`未找到已保存的工作台连接配置：${profilePath}。请先在工作台连接服务器。`);
 
   const transport = createTransport(profile);
   const client = new Client({ name: "mcp-bridge-cli", version: "1.0.0" });
@@ -63,18 +63,18 @@ async function runResources(resourceArgs: string[]): Promise<void> {
         console.log(JSON.stringify({ resources, resourceTemplates: templates }, null, 2));
       } else {
         if (resources.length === 0 && templates.length === 0) {
-          console.log("This MCP server publishes no resources or resource templates.");
+          console.log("此 MCP 服务器没有公开资源或资源模板。");
           return;
         }
         if (resources.length > 0) {
-          console.log("Resources");
+          console.log("资源");
           for (const resource of resources) {
             console.log(`  ${resource.name}  ${resource.uri}${resource.mimeType ? `  (${resource.mimeType})` : ""}`);
             if (resource.description) console.log(`    ${resource.description}`);
           }
         }
         if (templates.length > 0) {
-          console.log("Resource templates");
+          console.log("资源模板");
           for (const template of templates) {
             console.log(`  ${template.name}  ${template.uriTemplate}${template.mimeType ? `  (${template.mimeType})` : ""}`);
             if (template.description) console.log(`    ${template.description}`);
@@ -125,9 +125,9 @@ async function collectPages<T extends "resources" | "resourceTemplates">(
 
 function createTransport(profile: Record<string, unknown>): StdioClientTransport | StreamableHTTPClientTransport {
   if (profile.transport === "stdio") {
-    if (typeof profile.command !== "string" || !profile.command) throw new Error("The saved stdio profile has no command.");
+    if (typeof profile.command !== "string" || !profile.command) throw new Error("已保存的 stdio 配置缺少启动命令。");
     const args = profile.args === undefined ? [] : profile.args;
-    if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) throw new Error("The saved stdio profile has invalid arguments.");
+    if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) throw new Error("已保存的 stdio 配置参数无效。");
     return new StdioClientTransport({
       command: profile.command,
       args,
@@ -138,7 +138,7 @@ function createTransport(profile: Record<string, unknown>): StdioClientTransport
   if (profile.transport === "http" && typeof profile.url === "string") {
     return new StreamableHTTPClientTransport(new URL(profile.url));
   }
-  throw new Error("The saved Studio connection profile has an unsupported transport.");
+  throw new Error("已保存的工作台连接配置使用了不支持的传输方式。");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,12 +156,12 @@ async function runOpenApi(importArgs: string[]): Promise<void> {
     } else if (argument === "--port") {
       port = importArgs[++index] ?? usage();
     } else if (argument.startsWith("--")) {
-      console.error(`Unknown option: ${argument}`);
+      console.error(`未知选项：${argument}`);
       usage();
     } else if (!source) {
       source = argument;
     } else {
-      console.error(`Unexpected argument: ${argument}`);
+      console.error(`意外参数：${argument}`);
       usage();
     }
   }

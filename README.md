@@ -8,7 +8,8 @@ MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的工作台。它
 - **工具媒体结果**：单次工具调用返回图片或音频时，按原顺序预览图片、播放音频，并查看 MIME 类型、文件大小和下载原始文件。混合结果也保留原始内容查看入口。
 - **提示词模板**：通过 MCP `prompts/list` 浏览服务器模板，填写必填和选填参数后调用 `prompts/get`，按角色查看、复制消息或下载完整对话 Markdown。
 - **两步工具配方**：从已连接服务器选择两个工具，为步骤填写固定参数，或将第一步的返回字段映射到第二步输入。配方可保存、重新打开和重复运行。执行过程中可以查看每步实际使用的参数与结果，第二步发送前还会显示参数并等待确认。
-- **资源与阅读包**：浏览资源和资源模板，将文本资源整理成可预览、可导出的阅读包。
+- **资源浏览**支持按已连接服务器搜索资源名称、说明和地址，直接阅读文本与 JSON，填写参数打开资源模板，并复制或下载原始内容。
+- **阅读包**可将文本资源整理成可预览、可导出的阅读包。
 - **其他开发工具**：组合多步工具工作流、导入 OpenAPI 描述生成 MCP 工具，并通过命令行读取 MCP 资源。
 
 ## 安装与启动
@@ -17,10 +18,12 @@ MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的工作台。它
 
 ```sh
 npm ci
-npm run dev
+npm run resource-browser:demo
 ```
 
-在浏览器打开 <http://127.0.0.1:3000>。默认端口为 3000，也可以通过 `PORT` 环境变量修改。
+这条启动命令会同时启动工作台和独立的本地资源示例服务器，并通过 stdio 建立真实 MCP 连接。在浏览器打开 <http://127.0.0.1:3000/resource-browser/>，即可搜索和阅读文档。默认端口为 3000，也可以通过 `PORT` 环境变量修改。
+
+自行连接其他 MCP 服务器时，可运行 `npm run dev`，打开 <http://127.0.0.1:3000> 后在工具调试页填写连接信息。
 
 ### 连接示例服务器
 
@@ -34,6 +37,35 @@ npm run dev
 | 工作目录 | 仓库根目录 |
 
 连接后选择 `greet` 工具，填写姓名和语气即可查看真实调用结果、JSON-RPC 请求和执行耗时。该服务器也提供可读取的欢迎资源。
+
+## 浏览服务器文档与资源
+
+在工具调试页连接 MCP 服务器后，打开左侧“资源浏览”。页面按已连接服务器展示资源名称、说明和 URI，也会列出服务器公开的参数化资源模板。输入关键词可搜索名称、说明或地址，选择普通资源即可通过当前 MCP 连接读取内容。选择资源模板后，填写参数并点击“打开资源”，工作台会展开实际 URI 并调用 `resources/read`。点击“刷新列表”可重新发现服务器提供的资源。
+
+文本、Markdown 和 JSON 可直接阅读，点击“复制内容”可复制文本，点击“下载原始文件”可保存内容。其他格式会显示无法预览的提示，并提供原始文件下载。再次打开同一资源或点击“重新读取”会重新向服务器读取内容。
+
+安装依赖后，一条命令即可运行完整示例。
+
+```sh
+npm run resource-browser:demo
+```
+
+打开 <http://127.0.0.1:3000/resource-browser/>，可尝试以下资源。
+
+| 资源地址 | 内容与操作 |
+| --- | --- |
+| `docs://resource-browser/guide` | 阅读保存在 `examples/resource-browser/docs/入门指南.md` 中的文档 |
+| `docs://resource-browser/status` | 阅读、复制或下载 JSON |
+| `docs://resource-browser/people/{name}` | 在参数表单填写 `name`，打开对应人物的 JSON 资料 |
+| `docs://resource-browser/archive.bin` | 查看不支持预览的说明并下载原始文件 |
+
+保持示例运行，修改并保存 `examples/resource-browser/docs/入门指南.md`，再选择指南资源或点击“重新读取”，即可看到服务器重新读取的最新内容。示例服务器还提供 `read_guide` 工具，可在“工具目录”中运行并查看同一份文档。资源示例单独放在 `examples/resource-browser/`。
+
+```sh
+npm run smoke:resource-browser
+```
+
+该浏览器冒烟检查会启动工作台与真实示例服务器，验证连接、搜索、资源读取、参数表单、复制下载和文档修改后重新读取，并回归工具目录调用。
 
 ## 浏览 MCP 提示词模板
 
@@ -208,6 +240,7 @@ npm run smoke:prompt-templates
 npm run test:resource-packs-exports
 npm run smoke:resource-packs
 npm run smoke:resource-reader
+npm run smoke:resource-browser
 npm run test:openapi
 npm run build
 ```

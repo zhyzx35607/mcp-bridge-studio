@@ -2124,6 +2124,16 @@ byId('example-profile').addEventListener('click', () => {
   byId('saved-profile').value = '';
   fillProfile({ name: '提示词工作台示例', transport: 'stdio', command: 'node', args: ['examples/prompt-workbench/server.mjs'], cwd: '.' });
 });
+byId('resource-example-profile').addEventListener('click', async () => {
+  hidePageError();
+  try {
+    const profile = await api('/api/resource-browser/demo-profile');
+    fillProfile(profile);
+    byId('connection-hint').textContent = '已填入资源浏览示例，提交后连接本地示例服务器。';
+  } catch (error) {
+    showPageError(error instanceof Error ? error.message : '无法加载资源浏览示例。');
+  }
+});
 byId('connection-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = byId('connect-button');

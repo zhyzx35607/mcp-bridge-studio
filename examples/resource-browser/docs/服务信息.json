@@ -1,0 +1,5 @@
+{
+  "name": "资源浏览示例",
+  "transport": "stdio",
+  "description": "通过真实 MCP 通信发现和读取资源。"
+}
