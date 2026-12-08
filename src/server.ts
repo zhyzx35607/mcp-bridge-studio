@@ -439,6 +439,7 @@ async function main(): Promise<void> {
   });
 
   app.use("/reading-packs", express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/resource_packs/ui")));
+  app.use("/prompt-templates-ui", express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/prompt_templates_ui")));
   app.use(express.static(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public")));
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     console.error("HTTP request failed:", errorMessage(error));
