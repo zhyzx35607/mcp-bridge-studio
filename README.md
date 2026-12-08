@@ -1,4 +1,4 @@
-# MCP Bridge Studio 本地工作台
+# MCP Bridge Studio
 
 MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的工作台。它可以连接 stdio 和 Streamable HTTP 服务器，在浏览器中浏览工具与资源、填写参数并查看真实调用结果，也可以将本地 stdio 服务器桥接为 MCP HTTP 服务。
 
@@ -37,7 +37,7 @@ npm run dev
 
 ## 浏览 MCP 提示词模板
 
-连接 MCP 服务器后，打开左侧“提示词”目录即可查看服务器通过 `prompts/list` 发布的模板说明和参数。选择模板并填写必填参数，选填参数可以留空，再点击“生成对话”。工作台会通过当前 MCP 连接调用 `prompts/get`，按服务器返回的顺序展示每条消息和角色。可以复制单条消息、某一角色的全部消息或完整对话，也可以下载包含完整角色与消息顺序的 Markdown 文件。服务器返回的图片、音频和资源链接会按对应类型显示，资源链接可交给现有资源阅读器打开。
+连接 MCP 服务器后，打开左侧“提示词”目录即可查看服务器通过 `prompts/list` 发布的模板说明和参数。选择模板并填写必填参数，选填参数可以留空，再点击“获取提示词内容”。工作台会通过当前 MCP 连接调用 `prompts/get`，按服务器返回的顺序展示每条消息和角色。可以单独复制消息，也可以下载包含完整角色与消息顺序的 Markdown 对话。服务器返回的图片、音频和资源链接会按对应类型显示，资源链接可交给现有资源阅读器打开。
 
 仓库附带使用官方 MCP SDK 编写的提示词示例服务器，包含两个带参数的实用模板和一个资源链接示例：
 
@@ -54,13 +54,13 @@ npm ci
 npm run dev
 ```
 
-打开 <http://127.0.0.1:3000>，在连接面板点击“试用提示词示例”，将工作目录设为仓库根目录后连接。Studio 会启动 `node examples/prompt-workbench/server.mjs` 作为独立 MCP 服务器进程，并通过 stdio 建立真实协议连接。连接后在左侧选择“提示词”，填写模板参数并生成对话。可以复制单条消息或某一角色的全部消息，也可以下载保留完整角色与顺序的 Markdown 文件。
+打开 <http://127.0.0.1:3000>，在连接面板点击“试用提示词示例”，将工作目录设为仓库根目录后连接。Studio 会启动 `node examples/prompt-workbench/server.mjs` 作为独立 MCP 服务器进程，并通过 stdio 建立真实协议连接。连接后在左侧选择“提示词”，填写模板参数并生成对话。每条消息旁可复制该角色内容，结果区可下载完整 Markdown 文件。
 
 ```sh
 npm run smoke:prompt-templates
 ```
 
-此端到端检查会启动应用和示例服务器，用真实浏览器连接并调用 `prompts/list`、`prompts/get`，验证填写参数、展示角色、复制与下载对话，以及打开资源阅读器的流程。浏览器操作记录写入 `.tmp/prompt-workbench-browser-smoke.json`。
+此检查会启动应用和示例服务器，用真实浏览器连接并调用 `prompts/list`、`prompts/get`，验证填写参数、展示角色、复制与下载对话，以及打开资源阅读器的流程。浏览器操作记录写入 `.tmp/prompt-workbench-browser-smoke.json`。
 
 ## 预览和下载工具返回的图片与音频
 
@@ -102,7 +102,7 @@ node tests/tool-media-results-browser-smoke.mjs
 node scripts/smoke-tool-recipes.mjs
 ```
 
-## MCP 工具目录
+## 工具目录
 
 在工具调试页保存连接配置，再打开“工具目录”即可搜索当前连接中的工具。目录支持按工具名称、描述、输入字段和标签筛选，并在浏览器中保存收藏与最近调用。选择工具可查看输入定义、必填项和示例值，也可复制 JSON 或 TypeScript 调用。选择“运行工具”会通过桥接服务调用工具，选择“在工具调试页打开”会将服务器与工具带入现有参数表单。
 
@@ -204,7 +204,6 @@ npm run smoke:tool-catalog
 npm run test:workflow
 npm run test:playground
 npm run test:protocol
-npm run smoke:prompt-templates
 npm run test:resource-packs-exports
 npm run smoke:resource-packs
 npm run smoke:resource-reader

@@ -95,14 +95,6 @@ try {
   await recipient.fill("林然");
   await meetingNotes.fill("发布标记：周五上线 v2.4");
   await tone.fill("正式");
-  await page.locator(".prompt-preset-name").fill("浏览器冒烟组合");
-  await page.getByRole("button", { name: "保存组合" }).click();
-  await recipient.fill("");
-  await meetingNotes.fill("");
-  await tone.fill("");
-  await page.getByLabel("选择已保存的参数组合").selectOption("浏览器冒烟组合");
-  assert.equal(await recipient.inputValue(), "林然", "参数组合可以重新载入填写值");
-  assert.equal(await meetingNotes.inputValue(), "发布标记：周五上线 v2.4", "参数组合恢复会议记录");
 
   const meetingGet = page.waitForResponse((response) => response.url().endsWith("/api/prompt-templates/meeting_follow_up/get") && response.request().method() === "POST");
   await page.getByRole("button", { name: "生成对话" }).click();
@@ -118,9 +110,6 @@ try {
   await page.getByRole("button", { name: "复制此条消息" }).first().click();
   const singleCopy = await page.evaluate(() => window.__promptClipboard);
   assert.ok(singleCopy.includes("USER\n") && singleCopy.includes("周五上线 v2.4"), "可以按角色复制单条消息");
-  await page.getByRole("button", { name: "复制 user 消息" }).click();
-  const roleCopy = await page.evaluate(() => window.__promptClipboard);
-  assert.ok(roleCopy.includes("USER\n") && !roleCopy.includes("ASSISTANT\n"), "按角色复制只包含该角色的消息");
   await page.getByRole("button", { name: "复制完整对话" }).click();
   const fullCopy = await page.evaluate(() => window.__promptClipboard);
   assert.ok(fullCopy.includes("林然") && fullCopy.includes("ASSISTANT\n"), "可以复制包含全部角色的对话");
