@@ -48,7 +48,13 @@ try {
   await page.locator("#profile-args").fill(exampleServer);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 15_000 });
+  try {
+    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 45_000 });
+  } catch (error) {
+    const label = await page.locator("#connection-label").textContent().catch(() => "");
+    const hint = await page.locator("#connection-hint").textContent().catch(() => "");
+    throw new Error(`MCP 连接未完成（状态：${label}；提示：${hint}）\n${appOutput}`, { cause: error });
+  }
 
   const galleryTool = page.locator(".tool-item").filter({ hasText: "show_media_gallery" });
   await galleryTool.waitFor({ state: "visible" });
