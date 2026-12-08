@@ -34,15 +34,23 @@ function startApp() {
 }
 
 async function waitForApp(child) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (child.exitCode !== null) throw new Error(`Studio 提前退出：\n${child.output}`);
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Studio 提前退出（${processState(child)}）：\n${child.output}`);
+    }
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
       if (response.ok) return;
     } catch { /* Studio 正在启动。 */ }
     await delay(200);
   }
-  throw new Error(`Studio 未能启动：\n${child.output}`);
+  throw new Error(`Studio 在 60 秒内未能启动（${processState(child)}）：\n${child.output}`);
+}
+
+function processState(child) {
+  if (child.signalCode !== null) return `信号 ${child.signalCode}`;
+  if (child.exitCode !== null) return `退出码 ${child.exitCode}`;
+  return "仍在运行";
 }
 
 function signalProcessTree(child, signal) {
@@ -53,11 +61,11 @@ function signalProcessTree(child, signal) {
 }
 
 async function stopApp(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   await fetch(`${baseUrl}/api/playground/disconnect`, { method: "POST" }).catch(() => {});
   signalProcessTree(child, "SIGTERM");
   await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2500)]);
-  if (child.exitCode === null) {
+  if (child.exitCode === null && child.signalCode === null) {
     signalProcessTree(child, "SIGKILL");
     await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(1500)]);
   }

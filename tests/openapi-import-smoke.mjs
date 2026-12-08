@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, resolve } from 'node:path';
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { parse as parseYaml } from 'yaml';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const petstorePort = 7332;
+const petstorePort = await availablePort();
 const bridgePort = Number(process.env.OPENAPI_SMOKE_PORT ?? await availablePort());
 const bridgeUrl = `http://127.0.0.1:${bridgePort}`;
+const scratchRoot = resolve(projectRoot, '.tmp');
+await mkdir(scratchRoot, { recursive: true });
+const workDirectory = await mkdtemp(resolve(scratchRoot, 'openapi-import-smoke-'));
+const spec = resolve(workDirectory, 'petstore.yaml');
+const sourceSpec = await readFile(resolve(projectRoot, 'examples/petstore.yaml'), 'utf8');
+await writeFile(spec, sourceSpec.replace('http://127.0.0.1:7332', `http://127.0.0.1:${petstorePort}`));
 const petstoreChild = spawn(process.execPath, [resolve(projectRoot, 'examples/petstore-server.mjs')], {
   cwd: projectRoot,
   env: { ...process.env, PORT: String(petstorePort) },
@@ -22,7 +28,7 @@ const petstoreChild = spawn(process.execPath, [resolve(projectRoot, 'examples/pe
 const cliChild = spawn(process.execPath, [
   resolve(projectRoot, 'dist/cli.js'),
   'import-openapi',
-  resolve(projectRoot, 'examples/petstore.yaml'),
+  spec,
   '--serve',
   '--port',
   String(bridgePort),
@@ -78,8 +84,8 @@ async function availablePort() {
 }
 
 async function waitForServer(url, child, getOutput, label) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (!isRunning(child)) throw new Error(`${label} exited early:\n${getOutput()}`);
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    if (!isRunning(child)) throw new Error(`${label} exited early (${processState(child)}):\n${getOutput()}`);
     try {
       const response = await fetch(url);
       if (response.ok) return;
@@ -88,7 +94,13 @@ async function waitForServer(url, child, getOutput, label) {
     }
     await delay(200);
   }
-  throw new Error(`${label} did not become ready:\n${getOutput()}`);
+  throw new Error(`${label} did not become ready after 60 seconds (${processState(child)}):\n${getOutput()}`);
+}
+
+function processState(child) {
+  if (child.signalCode !== null) return `signal ${child.signalCode}`;
+  if (child.exitCode !== null) return `exit ${child.exitCode}`;
+  return 'still running';
 }
 
 async function postJson(url, body) {
@@ -107,7 +119,6 @@ try {
   await waitForServer(`http://127.0.0.1:${petstorePort}/pets`, petstoreChild, () => petstoreOutput, 'Pet Store fixture');
   await waitForServer(`${bridgeUrl}/`, cliChild, () => cliOutput, 'OpenAPI CLI bridge');
 
-  const spec = resolve(projectRoot, 'examples/petstore.yaml');
   const preview = await postJson(`${bridgeUrl}/api/openapi/preview`, { source: spec });
   const operations = preview.operations;
   assert.ok(Array.isArray(operations), 'the OpenAPI preview returns generated operations');
@@ -171,4 +182,5 @@ try {
   await client.close().catch(() => {});
   await stop(cliChild);
   await stop(petstoreChild);
+  await rm(workDirectory, { recursive: true, force: true });
 }

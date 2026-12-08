@@ -22,7 +22,7 @@ const server = createServer(async (request, response) => {
 
   if (request.method === 'GET' && url.pathname === '/openapi.yaml') {
     response.writeHead(200, { 'content-type': 'application/yaml; charset=utf-8' });
-    response.end(openApiDocument);
+    response.end(openApiDocument.replace('http://127.0.0.1:7332', `http://127.0.0.1:${port}`));
     return;
   }
 

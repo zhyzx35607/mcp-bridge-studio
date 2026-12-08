@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureDirectory = resolve(projectRoot, "tests/fixtures");
-const port = Number(process.env.SMOKE_PORT ?? 4317);
+const port = process.env.SMOKE_PORT ? Number(process.env.SMOKE_PORT) : await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const child = spawn("npm", ["run", "dev", "--", "--demo", fixtureDirectory], {
   cwd: projectRoot,
@@ -35,8 +36,10 @@ function signalProcessTree(signal) {
 
 try {
   let ready = false;
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    if (child.exitCode !== null) throw new Error(`Bridge exited early:\n${output}`);
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Bridge exited early (${processState(child)}):\n${output}`);
+    }
     try {
       const response = await fetch(`${baseUrl}/api/tools`);
       if (response.ok) {
@@ -48,7 +51,7 @@ try {
     }
     await delay(250);
   }
-  assert.ok(ready, `Bridge did not become ready:\n${output}`);
+  assert.ok(ready, `Bridge did not become ready after 75 seconds (${processState(child)}):\n${output}`);
 
   await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`)));
   const { tools } = await client.listTools();
@@ -71,4 +74,22 @@ try {
     delay(2000),
   ]);
   signalProcessTree("SIGKILL");
+}
+
+function processState(target) {
+  if (target.signalCode !== null) return `signal ${target.signalCode}`;
+  if (target.exitCode !== null) return `exit ${target.exitCode}`;
+  return "still running";
+}
+
+async function availablePort() {
+  const probe = createServer();
+  await new Promise((resolveListen, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", resolveListen);
+  });
+  const address = probe.address();
+  if (!address || typeof address === "string") throw new Error("Could not choose a local smoke-test port");
+  await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
+  return address.port;
 }

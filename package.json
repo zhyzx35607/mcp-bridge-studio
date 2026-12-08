@@ -19,7 +19,7 @@
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
     "test:tool-recipes": "node --import tsx tests/tool-recipes.test.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
-    "test:openapi": "node tests/openapi-import-smoke.mjs && node tests/openapi-import-browser-smoke.mjs",
+    "test:openapi": "npm run build && node tests/openapi-import-smoke.mjs && node tests/openapi-import-browser-smoke.mjs",
     "test:playground": "node tests/connection-playground-smoke.mjs",
     "test:tool-catalog": "node --import tsx tests/tool-catalog.test.mjs",
     "smoke:tool-catalog": "node tests/tool-catalog-browser-smoke.mjs",

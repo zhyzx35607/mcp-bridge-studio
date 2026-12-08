@@ -55,8 +55,12 @@ try {
   await page.locator("#recipe-create-name").fill("Fixture greeting");
   const variableNames = page.locator("#recipe-create-variables input[data-variable-name]");
   assert.equal(await variableNames.count(), 2, "the recipe form exposes each tool argument as a named variable");
-  await variableNames.nth(0).fill("recipient");
-  await variableNames.nth(1).fill("greetingStyle");
+  const recipientVariable = page.locator('#recipe-create-variables .recipe-variable-row[data-argument="name"] [data-variable-name]');
+  const styleVariable = page.locator('#recipe-create-variables .recipe-variable-row[data-argument="style"] [data-variable-name]');
+  assert.equal(await recipientVariable.count(), 1);
+  assert.equal(await styleVariable.count(), 1);
+  await recipientVariable.fill("recipient");
+  await styleVariable.fill("greetingStyle");
   const saveResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/recipes") && response.request().method() === "POST");
   await page.locator("#recipe-create-save").click();
   const saveResponse = await saveResponsePromise;
@@ -64,15 +68,26 @@ try {
   const savedPayload = await saveResponse.json();
   const recipe = savedPayload.recipe;
   assert.equal(recipe.name, "Fixture greeting");
-  assert.deepEqual(recipe.variables.map((variable) => variable.name), ["recipient", "greetingStyle"]);
+  assert.deepEqual(recipe.variables.map((variable) => variable.name).sort(), ["greetingStyle", "recipient"]);
+  assert.deepEqual(recipe.argumentTemplate, {
+    name: { $variable: "recipient" },
+    style: { $variable: "greetingStyle" },
+  }, "recipe variables remain bound to their matching tool arguments");
 
   await page.locator("#recipes-tab").click();
   const card = page.locator(".recipe-card").filter({ hasText: "Fixture greeting" });
   await card.waitFor({ state: "visible" });
-  await card.locator('textarea[data-recipe-input="recipient"]').fill('"Ada"');
-  await card.locator('textarea[data-recipe-input="greetingStyle"]').fill('"formal"');
+  const recipientInput = card.locator('textarea[data-recipe-input="recipient"]');
+  const styleInput = card.locator('textarea[data-recipe-input="greetingStyle"]');
+  await recipientInput.fill('"Ada"');
+  await styleInput.fill('"formal"');
+  assert.equal(await recipientInput.inputValue(), '"Ada"');
+  assert.equal(await styleInput.inputValue(), '"formal"');
+  const replayRequestPromise = page.waitForRequest((request) => request.url().endsWith(`/api/recipes/${recipe.id}/replay`) && request.method() === "POST");
   const replayResponsePromise = page.waitForResponse((response) => response.url().endsWith(`/api/recipes/${recipe.id}/replay`));
   await card.locator(".recipe-run").click();
+  const replayRequest = await replayRequestPromise;
+  assert.deepEqual(replayRequest.postDataJSON().inputs, { recipient: "Ada", greetingStyle: "formal" }, "replay submits the current values from the recipe inputs");
   const replayResponse = await replayResponsePromise;
   assert.ok(replayResponse.ok(), `recipe replay returned HTTP ${replayResponse.status()}`);
   const replayed = await replayResponse.json();
@@ -118,25 +133,33 @@ try {
   console.log("Tool recipes smoke passed: saved a fixture tool call in the UI, replayed edited variables through the UI and CLI, verified the real MCP result and timestamp, exported JSON, and retained the selected connection on import.");
 } finally {
   await browser?.close().catch(() => {});
-  if (child.exitCode === null) {
+  if (child.exitCode === null && child.signalCode === null) {
     signalProcessTree(child, "SIGTERM");
     await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2000)]);
-    signalProcessTree(child, "SIGKILL");
+    if (child.exitCode === null && child.signalCode === null) signalProcessTree(child, "SIGKILL");
   }
   await rm(workDirectory, { recursive: true, force: true });
   await rmdir(scratchRoot).catch(() => {});
 }
 
 async function waitForApp() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (child.exitCode !== null) throw new Error(`Node app exited early:\n${appOutput}`);
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Node app exited early (${processState(child)}):\n${appOutput}`);
+    }
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
       if (response.ok) return;
     } catch { /* The app is still starting. */ }
     await delay(200);
   }
-  throw new Error(`Node app did not become ready:\n${appOutput}`);
+  throw new Error(`Node app did not become ready after 60 seconds (${processState(child)}):\n${appOutput}`);
+}
+
+function processState(target) {
+  if (target.signalCode !== null) return `signal ${target.signalCode}`;
+  if (target.exitCode !== null) return `exit ${target.exitCode}`;
+  return "still running";
 }
 
 async function availablePort() {

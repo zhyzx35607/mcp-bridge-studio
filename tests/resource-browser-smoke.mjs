@@ -140,7 +140,7 @@ try {
 } finally {
   await writeFile(guideFile, originalGuide, "utf8");
   await browser?.close().catch(() => {});
-  if (child && child.exitCode === null) {
+  if (child && child.exitCode === null && child.signalCode === null) {
     signalProcessTree(child, "SIGTERM");
     await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_000)]);
     signalProcessTree(child, "SIGKILL");
@@ -166,14 +166,22 @@ function signalProcessTree(target, signal) {
 
 async function waitForApp() {
   for (let attempt = 0; attempt < 300; attempt += 1) {
-    if (child && child.exitCode !== null) throw new Error(`应用提前退出：\n${appOutput}`);
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      throw new Error(`应用提前退出（${processState(child)}）：\n${appOutput}`);
+    }
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
       if (response.ok) return;
     } catch { /* 应用仍在启动。 */ }
     await delay(200);
   }
-  throw new Error(`应用未能启动：\n${appOutput}`);
+  throw new Error(`应用在 60 秒内未能启动（${child ? processState(child) : "外部服务仍在运行"}）：\n${appOutput}`);
+}
+
+function processState(target) {
+  if (target.signalCode !== null) return `信号 ${target.signalCode}`;
+  if (target.exitCode !== null) return `退出码 ${target.exitCode}`;
+  return "仍在运行";
 }
 
 async function availablePort() {

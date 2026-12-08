@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const port = await availablePort();
+const fixturePort = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
-const fixture = resolve(projectRoot, 'examples/petstore.yaml');
+const scratchRoot = resolve(projectRoot, '.tmp');
+await mkdir(scratchRoot, { recursive: true });
+const workDirectory = await mkdtemp(resolve(scratchRoot, 'openapi-browser-smoke-'));
+const fixture = resolve(workDirectory, 'petstore.yaml');
+const fixtureText = await readFile(resolve(projectRoot, 'examples/petstore.yaml'), 'utf8');
+await writeFile(fixture, fixtureText.replace('http://127.0.0.1:7332', `http://127.0.0.1:${fixturePort}`));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, '.cache/playwright');
 const { chromium } = await import('playwright');
 const fixtureChild = spawn(process.execPath, [resolve(projectRoot, 'examples/petstore-server.mjs')], {
   cwd: projectRoot,
-  env: { ...process.env, PORT: '7332' },
+  env: { ...process.env, PORT: String(fixturePort) },
   detached: process.platform !== 'win32',
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -37,6 +44,12 @@ function signalProcessTree(child, signal) {
   }
 }
 
+function processState(child) {
+  if (child.signalCode !== null) return `signal ${child.signalCode}`;
+  if (child.exitCode !== null) return `exit ${child.exitCode}`;
+  return 'still running';
+}
+
 async function stop(child) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   signalProcessTree(child, 'SIGTERM');
@@ -58,17 +71,19 @@ async function availablePort() {
 
 try {
   let ready = false;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (fixtureChild.exitCode !== null || appChild.exitCode !== null) throw new Error(`A local server exited early:\n${output}`);
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    if (fixtureChild.exitCode !== null || fixtureChild.signalCode !== null || appChild.exitCode !== null || appChild.signalCode !== null) {
+      throw new Error(`A local server exited early (fixture ${processState(fixtureChild)}, app ${processState(appChild)}):\n${output}`);
+    }
     try {
-      if ((await fetch(`${baseUrl}/api/playground/state`)).ok && (await fetch('http://127.0.0.1:7332/pets')).ok) {
+      if ((await fetch(`${baseUrl}/api/playground/state`)).ok && (await fetch(`http://127.0.0.1:${fixturePort}/pets`)).ok) {
         ready = true;
         break;
       }
     } catch { /* The local servers are still starting. */ }
     await delay(200);
   }
-  assert.ok(ready, `Local servers did not become ready:\n${output}`);
+  assert.ok(ready, `Local servers did not become ready after 60 seconds (fixture ${processState(fixtureChild)}, app ${processState(appChild)}):\n${output}`);
 
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
@@ -97,4 +112,5 @@ try {
   await browser?.close().catch(() => {});
   await stop(appChild);
   await stop(fixtureChild);
+  await rm(workDirectory, { recursive: true, force: true });
 }
