@@ -94,13 +94,24 @@ try {
   await record("连接 SDK 示例服务器并通过 prompts/list 浏览模板", { transport: "stdio", promptCount: 2 });
 
   await page.locator("#tab-prompts").click();
-  const draftPrompt = page.locator(".tool-item").filter({ hasText: "draft_email" });
-  await draftPrompt.waitFor({ state: "visible" });
-  assert.match(await draftPrompt.innerText(), /3 (?:arguments|个参数)/, "the prompt catalog shows its argument count and description");
-  await draftPrompt.click();
-  await page.locator('input[name="recipient"]').fill("Ada");
-  await page.locator('input[name="topic"]').fill("release notes");
-  await page.locator('input[name="tone"]').fill("professional");
+  const followUpPrompt = page.locator(".tool-item").filter({ hasText: "meeting_follow_up" });
+  await followUpPrompt.waitFor({ state: "visible" });
+  assert.match(await followUpPrompt.innerText(), /2 个参数/);
+  await followUpPrompt.click();
+  assert.match(await page.locator(".catalog-detail-heading p").textContent(), /会后跟进邮件/);
+  assert.deepEqual(await page.locator(".prompt-field .field-hint").allTextContents(), ["邮件收件人的姓名或称呼。", "需要总结并跟进的会议记录。"], "显示 prompts/list 返回的参数说明");
+  const recipient = "项目组";
+  const meetingNotes = "检索索引上线改到周五，指标复核由项目组负责。";
+  await page.locator('input[name="recipient"]').fill(recipient);
+  await page.locator('input[name="meeting_notes"]').fill(meetingNotes);
+  await page.locator(".prompt-preset-name").fill("发布周会");
+  await page.getByRole("button", { name: "保存组合" }).click();
+  await page.locator(".prompt-preset-status").getByText("已保存“发布周会”。").waitFor();
+  const promptKey = await page.evaluate(() => Object.keys(localStorage).find((key) => key.startsWith("relay.prompt-workbench.arguments.")));
+  assert.ok(promptKey, "参数组合保存在当前浏览器本地存储");
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), promptKey);
+  assert.deepEqual(stored[0].arguments, { recipient, meeting_notes: meetingNotes });
+  await record("填写两个真实参数并保存常用参数组合", { prompt: "meeting_follow_up", name: "发布周会", arguments: { recipient, meeting_notes: meetingNotes } });
 
   const firstGet = page.waitForResponse((response) => response.url().endsWith("/api/prompt-workbench/meeting_follow_up/get") && response.request().method() === "POST");
   await page.getByRole("button", { name: "获取提示词内容" }).click();
