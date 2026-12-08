@@ -61,6 +61,21 @@ npm run test:tool-catalog
 npm run smoke:tool-catalog
 ```
 
+## MCP 工具批量运行
+
+在“工具目录”中选择同一个 MCP 工具，点击“批量运行”即可粘贴多行参数或导入 CSV。界面会展示列映射、默认值和逐行预览；执行前会再次列出工具、目标服务器和行数。导入数据只会保存成待执行批次，确认后才会调用真实 MCP 工具。结果按行保存在 `.tmp/tool-batches.json`，可勾选失败行、修正参数后重跑，也可下载包含原始参数、状态、文本结果和错误信息的 CSV。
+
+仓库附带真实 MCP SDK 编写的只读文件检索服务器。先启动 Studio，在工具调试页保存并连接以下服务器：
+
+| 字段 | 值 |
+| --- | --- |
+| 名称 | 本地文件检索示例 |
+| 命令 | `node` |
+| 参数 | `examples/tool-batch/server.mjs examples/tool-batch/library` |
+| 工作目录 | 仓库根目录 |
+
+打开“工具目录”，选择 `read_file`，在批量运行表格中导入 `path` 列。示例文件位于 `examples/tool-batch/library/`。运行 `npm run smoke:tool-batch` 可通过浏览器连接真实本地 MCP 服务器，验证五行参数、失败行修正与单行重跑、结果 CSV 下载。
+
 ## 阅读包
 
 连接 MCP 服务器后，在工作区中打开“阅读包”，添加文本或 Markdown 资源，即可预览内容、调整章节标题和顺序并将阅读包保存在本地。导出为独立 HTML 阅读器或 Markdown 文档包时，会包含目录，以及每篇文档对应的服务器和资源 URI。

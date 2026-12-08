@@ -40,6 +40,7 @@ export type ToolCatalogTool = {
   inputSchema: JsonSchema;
   inputFields: CatalogInputField[];
   examples: ToolCallExample[];
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; openWorldHint?: boolean };
 };
 
 type ToolDefinition = {
@@ -162,5 +163,12 @@ export function toCatalogTool(toolValue: unknown, serverId: string, serverName: 
     inputSchema,
     inputFields: getCatalogInputFields(inputSchema),
     examples: toolExamples(tool.examples, exampleArguments(inputSchema)),
+    ...(tool.annotations ? {
+      annotations: {
+        ...(typeof tool.annotations.readOnlyHint === "boolean" ? { readOnlyHint: tool.annotations.readOnlyHint } : {}),
+        ...(typeof tool.annotations.destructiveHint === "boolean" ? { destructiveHint: tool.annotations.destructiveHint } : {}),
+        ...(typeof tool.annotations.openWorldHint === "boolean" ? { openWorldHint: tool.annotations.openWorldHint } : {}),
+      },
+    } : {}),
   };
 }

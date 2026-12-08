@@ -1,0 +1,59 @@
+.tool-batch { margin-top: 14px; padding-top: 12px; border-top: 1px solid #2b352d; }
+.tool-batch-toggle { width: 100%; justify-content: center; }
+.tool-batch-panel { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
+.tool-batch-intro { display: flex; justify-content: space-between; align-items: start; padding: 11px 12px; border: 1px solid #303b32; border-radius: 6px; background: #141a16; }
+.tool-batch-intro h4 { margin: 5px 0 4px; color: #dce5dc; font: 600 12px 'Manrope', sans-serif; }
+.tool-batch-intro p, .tool-batch-muted { margin: 0; color: #849087; font: 9px/1.55 'DM Mono', monospace; }
+.tool-batch-import-row, .tool-batch-actions, .tool-batch-result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.tool-batch-file-label { position: relative; overflow: hidden; }
+.tool-batch-file-label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.tool-batch-paste-label { display: flex; flex-direction: column; gap: 6px; color: #aeb9af; font: 9px 'DM Mono', monospace; }
+.tool-batch-paste { width: 100%; min-height: 90px; padding: 9px; resize: vertical; color: #d6e0d5; border: 1px solid #354137; border-radius: 5px; outline: 0; background: #101512; font: 9px/1.5 'DM Mono', monospace; tab-size: 2; }
+.tool-batch-paste:focus { border-color: #77906c; box-shadow: 0 0 0 2px #77906c20; }
+.tool-batch-paste::placeholder { color: #667269; }
+.tool-batch-message { padding: 8px 9px; color: #9ec58f; border: 1px solid #354638; border-radius: 5px; background: #1a251c; font: 9px/1.5 'DM Mono', monospace; }
+.tool-batch-message.error { color: #ffa09a; border-color: #573632; background: #281917; }
+.tool-batch-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 3px 0 7px; color: #cbd5ca; font: 10px 'DM Mono', monospace; }
+.tool-batch-section-heading small { color: #77847a; font: 8px 'DM Mono', monospace; }
+.tool-batch-mapping { padding: 10px; border: 1px solid #2d382f; border-radius: 6px; background: #121814; }
+.tool-batch-mapping-rows { display: flex; flex-direction: column; gap: 6px; }
+.tool-batch-mapping-row { display: grid; grid-template-columns: minmax(85px, .7fr) minmax(0, 1.3fr); gap: 8px; align-items: center; color: #aeb9ae; font: 8px 'DM Mono', monospace; }
+.tool-batch-mapping-row > label { overflow-wrap: anywhere; color: #d4ddd3; }
+.tool-batch-mapping-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.tool-batch-mapping-controls .workflow-select { min-width: 0; width: 100%; height: 29px; padding: 0 6px; font: 8px 'DM Mono', monospace; }
+.tool-batch-preview { padding: 10px; border: 1px solid #2d382f; border-radius: 6px; background: #121814; }
+.tool-batch-preview-table { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; max-height: 360px; overflow: auto; }
+.tool-batch-preview-row { min-width: 0; padding: 8px; border: 1px solid #28332b; border-radius: 5px; background: #101512; }
+.tool-batch-preview-row strong { color: #95b589; font: 8px 'DM Mono', monospace; }
+.tool-batch-preview-row pre { max-height: 110px; margin: 6px 0 0; overflow: auto; color: #bac8b8; font: 8px/1.5 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-batch-actions { justify-content: flex-end; }
+.tool-batch-confirm { padding: 11px; border: 1px solid #546346; border-radius: 6px; background: #1b251b; }
+.tool-batch-confirm > p { margin: 0 0 9px; color: #d9e4d5; font: 10px/1.6 'DM Mono', monospace; }
+.tool-batch-side-effect { display: flex; align-items: flex-start; gap: 7px; margin: 9px 0; color: #ffd08b; font: 9px/1.55 'DM Mono', monospace; }
+.tool-batch-side-effect input { flex: 0 0 auto; margin: 1px 0 0; accent-color: #a7ed72; }
+.tool-batch-rerun-confirm { margin: 0 2px 0 0; }
+.tool-batch-results { padding-top: 11px; border-top: 1px solid #2b352d; }
+.tool-batch-result-actions { justify-content: flex-end; margin-bottom: 8px; }
+.tool-batch-download { display: inline-flex; align-items: center; text-decoration: none; }
+.tool-batch-result-rows { display: flex; flex-direction: column; gap: 7px; max-height: 590px; overflow: auto; }
+.tool-batch-result-row { padding: 9px; border: 1px solid #2e3931; border-radius: 6px; background: #111713; }
+.tool-batch-result-row.failed { border-color: #543934; }
+.tool-batch-result-row-top { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.tool-batch-result-row-top > strong { color: #d5dfd4; font: 9px 'DM Mono', monospace; }
+.tool-batch-status { color: #94a096; font: 8px 'DM Mono', monospace; }
+.tool-batch-status.success { color: #a7ed72; }
+.tool-batch-status.failed { color: #ff968f; }
+.tool-batch-rerun-select { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: #afc5a5; font: 8px 'DM Mono', monospace; }
+.tool-batch-rerun-select input { accent-color: #a7ed72; }
+.tool-batch-edit-label { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; color: #9baa9b; font: 8px 'DM Mono', monospace; }
+.tool-batch-row-editor { width: 100%; min-height: 72px; padding: 7px; resize: vertical; color: #d6e0d5; border: 1px solid #354137; border-radius: 4px; outline: 0; background: #0d120f; font: 8px/1.5 'DM Mono', monospace; }
+.tool-batch-row-editor:focus { border-color: #77906c; box-shadow: 0 0 0 2px #77906c20; }
+.tool-batch-result-arguments, .tool-batch-result-output { max-height: 140px; margin: 7px 0 0; padding: 7px; overflow: auto; color: #b8c5b6; border: 1px solid #27332a; border-radius: 4px; background: #0d120f; font: 8px/1.5 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-batch-result-output { color: #d2dfce; }
+.tool-batch-row-error { margin: 7px 0 0; color: #ff9e97; font: 9px/1.5 'DM Mono', monospace; overflow-wrap: anywhere; }
+@media (max-width: 650px) {
+  .tool-batch-mapping-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tool-batch-mapping-controls { grid-template-columns: minmax(0, 1fr); }
+  .tool-batch-preview-table { grid-template-columns: minmax(0, 1fr); }
+  .tool-batch-result-actions > * { flex: 1; justify-content: center; text-align: center; }
+}

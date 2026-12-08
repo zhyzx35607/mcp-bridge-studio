@@ -74,7 +74,7 @@ try {
   await page.locator("#tab-prompts").click();
   const draftPrompt = page.locator(".tool-item").filter({ hasText: "draft_email" });
   await draftPrompt.waitFor({ state: "visible" });
-  assert.ok((await draftPrompt.innerText()).includes("3 arguments"), "the prompt catalog shows its argument count and description");
+  assert.match(await draftPrompt.innerText(), /3 (?:arguments|个参数)/, "the prompt catalog shows its argument count and description");
   await draftPrompt.click();
   await page.locator('input[name="recipient"]').fill("Ada");
   await page.locator('input[name="topic"]').fill("release notes");

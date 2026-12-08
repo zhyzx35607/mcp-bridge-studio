@@ -1,3 +1,5 @@
+import { renderToolBatch } from './tool-batch.js';
+
 const byId = (id) => document.getElementById(id);
 const catalogApi = async (path, options = {}) => {
   const response = await fetch(path, {
@@ -490,6 +492,7 @@ function renderDetail() {
   fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run); });
   result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('pre').textContent, event.currentTarget));
   detail.append(intro, renderExamples(tool, fields), fields, snippets);
+  renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
 }
 
