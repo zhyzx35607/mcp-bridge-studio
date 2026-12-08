@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const scratchRoot = resolve(projectRoot, ".tmp");
+await mkdir(scratchRoot, { recursive: true });
+const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-media-results-browser-smoke-"));
+const port = await availablePort();
+const baseUrl = `http://127.0.0.1:${port}`;
+const exampleServer = resolve(projectRoot, "examples/tool_media_results/server.mjs");
+const imagePath = resolve(projectRoot, "examples/tool_media_results/assets/暮色山谷.png");
+const audioPath = resolve(projectRoot, "examples/tool_media_results/assets/提示音.wav");
+const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+  cwd: workDirectory,
+  env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+  detached: process.platform !== "win32",
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let appOutput = "";
+app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".cache/playwright");
+const { chromium } = await import("playwright");
+let browser;
+
+function signalProcessTree(target, signal) {
+  if (process.platform === "win32") target.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
+  else if (target.pid !== undefined) {
+    try { process.kill(-target.pid, signal); } catch { /* 进程组可能已退出。 */ }
+  }
+}
+
+try {
+  await waitForApp();
+  browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+
+  await page.locator("#profile-name").fill("媒体结果示例");
+  await page.locator("#profile-command").fill(process.execPath);
+  await page.locator("#profile-args").fill(exampleServer);
+  await page.locator("#profile-cwd").fill(projectRoot);
+  await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
+  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 15_000 });
+
+  const galleryTool = page.locator(".tool-item").filter({ hasText: "show_media_gallery" });
+  await galleryTool.waitFor({ state: "visible" });
+  await galleryTool.click();
+  await page.locator("#selected-name").getByText("show_media_gallery", { exact: true }).waitFor();
+  const caption = page.locator("#field-caption");
+  await caption.fill("由浏览器冒烟验证的说明文字。");
+  const callResponsePromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/playground/tools/show_media_gallery/call` && response.request().method() === "POST");
+  await page.locator("#run-button").click();
+  const callResponse = await callResponsePromise;
+  assert.ok(callResponse.ok(), `媒体工具调用返回 HTTP ${callResponse.status()}`);
+  const payload = await callResponse.json();
+  assert.equal(payload.result.content.length, 4, "真实 MCP 结果包含四个按顺序排列的内容块");
+  assert.deepEqual(payload.result.content.map((item) => item.type), ["text", "image", "text", "audio"]);
+  assert.equal(payload.media.length, 2, "服务端识别图片和音频媒体块");
+  assert.deepEqual(payload.media.map((item) => item.contentIndex), [1, 3]);
+
+  const blocks = page.locator("#result-content .output-block");
+  await page.locator("#result-content .tool-media-image").waitFor({ state: "visible" });
+  await page.locator("#result-content .tool-media-audio").waitFor({ state: "visible" });
+  assert.equal(await blocks.count(), 4, "界面保持文字、图片、文字、音频顺序");
+  assert.match(await blocks.nth(0).textContent(), /原创媒体示例/);
+  assert.match(await blocks.nth(2).textContent(), /由浏览器冒烟验证/);
+  assert.match(await blocks.nth(1).textContent(), /image\/png/);
+  assert.match(await blocks.nth(3).textContent(), /audio\/wav/);
+  assert.equal(await page.locator("#raw-result-details").isVisible(), true, "保留原始 JSON 结果入口");
+  await page.locator("#raw-result-details").locator("summary").click();
+  assert.match(await page.locator("#raw-result-json").textContent(), /dataOmitted|暮色山谷/);
+
+  const imageUrl = new URL(await page.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
+  const audioUrl = new URL(await page.locator(".tool-media-audio source").getAttribute("src"), baseUrl).href;
+  await assertMediaResponse(imageUrl, imagePath, "image/png", "inline");
+  await assertMediaResponse(audioUrl, audioPath, "audio/wav", "inline");
+  const imageDownloadUrl = new URL(await blocks.nth(1).locator(".tool-media-download").getAttribute("href"), baseUrl).href;
+  const audioDownloadUrl = new URL(await blocks.nth(3).locator(".tool-media-download").getAttribute("href"), baseUrl).href;
+  await assertMediaResponse(imageDownloadUrl, imagePath, "image/png", "attachment");
+  await assertMediaResponse(audioDownloadUrl, audioPath, "audio/wav", "attachment");
+
+  const audio = page.locator(".tool-media-audio");
+  await audio.evaluate(async (element) => {
+    element.muted = true;
+    await element.play();
+  });
+  await page.waitForFunction(() => {
+    const element = document.querySelector(".tool-media-audio");
+    return Boolean(element && (element.currentTime > 0.05 || element.ended));
+  }, undefined, { timeout: 5_000 });
+  assert.ok(await audio.evaluate((element) => element.currentTime > 0.05 || element.ended), "浏览器实际开始播放短音频");
+
+  await galleryTool.click();
+  const textTool = page.locator(".tool-item").filter({ hasText: "get_text_note" });
+  await textTool.click();
+  await page.locator("#selected-name").getByText("get_text_note", { exact: true }).waitFor();
+  const textCallPromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/playground/tools/get_text_note/call` && response.request().method() === "POST");
+  await page.locator("#run-button").click();
+  const textCall = await textCallPromise;
+  assert.ok(textCall.ok(), `纯文字工具调用返回 HTTP ${textCall.status()}`);
+  await page.locator("#result-content .output-text").getByText("纯文字工具结果仍可按普通 MCP 文本内容查看。", { exact: true }).waitFor();
+  assert.equal(await page.locator("#result-content .tool-media-image, #result-content .tool-media-audio").count(), 0, "纯文字结果不生成媒体控件");
+
+  await browser.close();
+  console.log("工具媒体结果浏览器冒烟通过：真实 MCP 调用展示图片和音频，验证播放、预览下载 MIME、原始结果入口和纯文字回归。");
+} finally {
+  await browser?.close().catch(() => {});
+  if (app.exitCode === null) {
+    signalProcessTree(app, "SIGTERM");
+    await Promise.race([new Promise((resolveExit) => app.once("exit", resolveExit)), delay(2_000)]);
+    signalProcessTree(app, "SIGKILL");
+  }
+  await rm(workDirectory, { recursive: true, force: true });
+  await rmdir(scratchRoot).catch(() => {});
+}
+
+async function assertMediaResponse(url, expectedPath, mimeType, disposition) {
+  const response = await fetch(url);
+  assert.equal(response.status, 200, `${url} 返回媒体内容`);
+  assert.equal(response.headers.get("content-type"), mimeType, `${url} 保留真实 MIME 类型`);
+  assert.match(response.headers.get("content-disposition") || "", new RegExp(`^${disposition}`), `${url} 的处置方式正确`);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(expectedPath), `${url} 字节与示例服务器原始文件一致`);
+}
+
+async function waitForApp() {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (app.exitCode !== null) throw new Error(`Node 应用提前退出：\n${appOutput}`);
+    try {
+      const response = await fetch(`${baseUrl}/api/playground/state`);
+      if (response.ok) return;
+    } catch { /* 应用仍在启动。 */ }
+    await delay(200);
+  }
+  throw new Error(`Node 应用未就绪：\n${appOutput}`);
+}
+
+async function availablePort() {
+  const probe = createServer();
+  await new Promise((resolveListen, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", resolveListen);
+  });
+  const address = probe.address();
+  if (!address || typeof address === "string") throw new Error("无法选择本地冒烟测试端口");
+  await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
+  return address.port;
+}

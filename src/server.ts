@@ -31,6 +31,8 @@ import { mountPromptTemplates } from "./prompt_templates/router.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
 import { toCatalogTool } from "./tool_catalog/catalog.js";
 import { mountToolBatches } from "./tool_batch/router.js";
+import { ToolMediaResultStore } from "./tool_media_results/store.js";
+import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -115,7 +117,9 @@ async function main(): Promise<void> {
   const app = express();
   app.use(express.json({ limit: "20mb" }));
   const artifacts = new ArtifactStore();
-  const playground = mountConnectionPlayground(app, undefined, artifacts);
+  const toolMedia = new ToolMediaResultStore();
+  mountToolMediaResults(app, toolMedia);
+  const playground = mountConnectionPlayground(app, undefined, artifacts, toolMedia);
   const currentClient = () => client ?? playground.getClient();
   mountToolBatches(
     app,
@@ -226,7 +230,13 @@ async function main(): Promise<void> {
         return;
       }
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
-      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result) });
+      response.json({
+        result,
+        durationMs: Math.round(durationMs * 100) / 100,
+        request: jsonRpc,
+        artifacts: artifacts.capture(name, result),
+        media: toolMedia.capture(name, result),
+      });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
@@ -243,7 +253,8 @@ async function main(): Promise<void> {
     if (!connectedClient) {
       if (importedOpenApi) {
         try {
-          response.json(await importedOpenApi.callTool({ name: request.params.name, arguments: supplied ?? {} }));
+          const result = await importedOpenApi.callTool({ name: request.params.name, arguments: supplied ?? {} });
+          response.json({ ...result, media: toolMedia.capture(request.params.name, result) });
         } catch (error) {
           response.status(502).json({ error: errorMessage(error) });
         }
@@ -254,7 +265,11 @@ async function main(): Promise<void> {
     }
     try {
       const result = await connectedClient.callTool({ name: request.params.name, arguments: supplied ?? {} });
-      response.json({ ...result, artifacts: artifacts.capture(request.params.name, result) });
+      response.json({
+        ...result,
+        artifacts: artifacts.capture(request.params.name, result),
+        media: toolMedia.capture(request.params.name, result),
+      });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
     }

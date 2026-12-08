@@ -5,6 +5,7 @@ MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的工作台。它
 ## 功能亮点
 
 - **工具调试与目录**：查看工具输入定义、搜索和收藏工具，并通过当前 MCP 连接直接调用。
+- **工具媒体结果**：单次工具调用返回图片或音频时，按原顺序预览图片、播放音频，并查看 MIME 类型、文件大小和下载原始文件。混合结果也保留原始内容查看入口。
 - **提示词模板**：通过 MCP `prompts/list` 浏览服务器模板，填写必填和选填参数后调用 `prompts/get`，按角色查看、复制消息或下载完整对话 Markdown。
 - **两步工具配方**：从已连接服务器选择两个工具，为步骤填写固定参数，或将第一步的返回字段映射到第二步输入。配方可保存、重新打开和重复运行。执行过程中可以查看每步实际使用的参数与结果，第二步发送前还会显示参数并等待确认。
 - **资源与阅读包**：浏览资源和资源模板，将文本资源整理成可预览、可导出的阅读包。
@@ -60,6 +61,27 @@ npm run smoke:prompt-templates
 ```
 
 此端到端检查会启动应用和示例服务器，用真实浏览器连接并调用 `prompts/list`、`prompts/get`，验证填写参数、展示角色、复制与下载对话，以及打开资源阅读器的流程。浏览器操作记录写入 `.tmp/prompt-workbench-browser-smoke.json`。
+
+## 预览和下载工具返回的图片与音频
+
+单次工具调用结果会依照 MCP 返回顺序展示文字、图片和音频。图片可直接预览，音频可在浏览器支持时播放。每个媒体块都会显示 MIME 类型和文件大小，并提供原始文件下载。浏览器不支持播放的音频格式仍可下载。需要检查完整协议内容时，可在结果区域打开“原始结果”。
+
+先按上方的安装说明启动 Studio，在工具调试页连接随附的本地媒体示例服务器。连接表单使用以下信息：
+
+| 字段 | 值 |
+| --- | --- |
+| 名称 | 工具媒体结果示例 |
+| 命令 | `node` |
+| 参数 | `examples/tool_media_results/server.mjs` |
+| 工作目录 | 仓库根目录 |
+
+在工具列表中选择 `show_media_gallery` 并运行，可通过真实 stdio MCP 通信查看按原始顺序返回的文字、原创 PNG 图片和合成 WAV 音频。点击图片可查看预览，使用媒体块旁的下载入口可保存原始文件。选择 `get_text_note` 可确认纯文字工具结果仍按文本显示。结果区域的“原始结果”入口会保留完整 MCP 返回内容，便于检查原始编码数据。
+
+也可以在 `examples/tool_media_results/README.md` 查看示例工具和文件说明。运行浏览器端到端冒烟检查可启动实际 Node 应用与示例服务器，通过浏览器发起工具调用，并检查媒体预览、播放、下载和纯文本结果：
+
+```sh
+node tests/tool-media-results-browser-smoke.mjs
+```
 
 ## 创建并运行两步工具配方
 
@@ -190,7 +212,7 @@ npm run test:openapi
 npm run build
 ```
 
-浏览器 Smoke 检查需要 Playwright Chromium。可将浏览器安装在仓库内的 `.cache/playwright` 目录：
+浏览器冒烟检查需要 Playwright Chromium。可将浏览器安装在仓库内的 `.cache/playwright` 目录：
 
 ```sh
 PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install chromium

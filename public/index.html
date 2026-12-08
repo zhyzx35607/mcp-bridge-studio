@@ -123,18 +123,19 @@
                   <div class="form-fields" id="form-fields"></div>
                   <div class="form-footer">
                     <span class="form-note"><span class="required-mark">*</span> Required field</span>
-                    <div class="form-actions"><button class="secondary-button" id="save-as-recipe" type="button" disabled>Save as recipe</button><button class="secondary-button" id="add-tool-to-recipe" type="button" disabled>加入两步配方</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>Run tool</span><span class="run-shortcut">⌘ ↵</span></button></div>
+                    <div class="form-actions"><button class="secondary-button" id="save-as-recipe" type="button" disabled>保存为配方</button><button class="secondary-button" id="add-tool-to-recipe" type="button" disabled>加入两步配方</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>运行工具</span><span class="run-shortcut">⌘ ↵</span></button></div>
                   </div>
                 </form>
               </section>
 
-              <section class="panel result-panel" aria-label="Tool result">
-                <div class="panel-header result-header"><div><div class="section-kicker">OUTPUT</div><h3>Result</h3></div><span class="result-state" id="result-state"><span class="result-state-dot"></span><span>Waiting</span></span></div>
+              <section class="panel result-panel" aria-label="工具调用结果">
+                <div class="panel-header result-header"><div><div class="section-kicker">输出结果</div><h3>工具结果</h3></div><span class="result-state" id="result-state"><span class="result-state-dot"></span><span>等待中</span></span></div>
                 <div class="result-content" id="result-content">
-                  <div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>Run this tool to see its output here.</p><span>Results appear in real time</span></div>
+                  <div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>
                 </div>
-                <div class="result-footer"><span id="result-kind">No output yet</span><span id="result-duration"></span><button type="button" class="copy-button hidden" id="copy-result">Copy result <span>⧉</span></button></div>
-                <details class="request-details hidden" id="request-details"><summary>JSON-RPC request</summary><pre id="request-json" class="output-json"></pre><button type="button" class="copy-button" id="copy-request">Copy example <span>⧉</span></button></details>
+                <div class="result-footer"><span id="result-kind">暂无结果</span><span id="result-duration"></span><button type="button" class="copy-button hidden" id="copy-result">复制结果 <span>⧉</span></button></div>
+                <details class="raw-result-details hidden" id="raw-result-details"><summary>查看原始 JSON 结果</summary><pre id="raw-result-json" class="output-json"></pre></details>
+                <details class="request-details hidden" id="request-details"><summary>JSON-RPC 请求</summary><pre id="request-json" class="output-json"></pre><button type="button" class="copy-button" id="copy-request">复制请求示例 <span>⧉</span></button></details>
               </section>
             </div>
           </article>

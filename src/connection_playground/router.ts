@@ -6,6 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ArtifactStore } from "../artifact_gallery/store.js";
+import { ToolMediaResultStore } from "../tool_media_results/store.js";
 
 export type StdioProfile = {
   id: string;
@@ -37,7 +38,7 @@ type ActiveConnection = { client: Client; transport: StdioClientTransport | Stre
 
 const clientInfo = { name: "mcp-connection-playground", version: "1.0.0" };
 
-export function createConnectionPlayground(storageDirectory = path.resolve(process.cwd(), ".tmp"), artifacts = new ArtifactStore()): {
+export function createConnectionPlayground(storageDirectory = path.resolve(process.cwd(), ".tmp"), artifacts = new ArtifactStore(), media = new ToolMediaResultStore()): {
   router: Router;
   close: () => Promise<void>;
   getClient: () => Client | undefined;
@@ -315,7 +316,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     try {
       const result = await active.client.callTool({ name, arguments: args });
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
-      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result) });
+      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result), media: media.capture(name, result) });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
@@ -332,14 +333,14 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   };
 }
 
-export function mountConnectionPlayground(app: Express, storageDirectory?: string, artifacts = new ArtifactStore()): {
+export function mountConnectionPlayground(app: Express, storageDirectory?: string, artifacts = new ArtifactStore(), media = new ToolMediaResultStore()): {
   close: () => Promise<void>;
   getClient: () => Client | undefined;
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
 } {
-  const playground = createConnectionPlayground(storageDirectory, artifacts);
+  const playground = createConnectionPlayground(storageDirectory, artifacts, media);
   app.use("/api/playground", playground.router);
   return {
     close: playground.close,

@@ -240,6 +240,14 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .output-text, .output-json { overflow: auto; margin: 0; padding: 11px 12px; color: #d7e0d7; border: 1px solid #2c362e; border-radius: 6px; background: #101512; font: 10px/1.65 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .output-error { border-color: #583a36; background: #211817; }
 .output-json { color: #c5dcba; }
+.tool-media-image { display: block; max-width: min(100%, 520px); max-height: 320px; object-fit: contain; border: 1px solid #303a33; border-radius: 6px; background: #101512; }
+.tool-media-audio { display: block; width: min(100%, 520px); height: 38px; }
+.tool-media-info { margin-top: 8px; color: #9aa59b; font: 9px/1.5 'DM Mono', monospace; overflow-wrap: anywhere; }
+.tool-media-download { display: inline-block; margin-top: 5px; color: #a7d792; font: 9px 'DM Mono', monospace; text-decoration: none; }
+.tool-media-download:hover { color: #d2f5c2; text-decoration: underline; }
+.raw-result-details, .request-details { padding: 10px 14px 12px; border-top: 1px solid #29312b; background: #171d19; }
+.raw-result-details summary, .request-details summary { color: #99a69b; font: 9px 'DM Mono', monospace; cursor: pointer; }
+.raw-result-details[open] .output-json, .request-details[open] .output-json { max-height: 300px; margin-top: 9px; }
 .result-footer { display: flex; align-items: center; justify-content: space-between; min-height: 37px; padding: 0 14px; color: #707b72; border-top: 1px solid #29312b; background: #171d19; font: 9px 'DM Mono', monospace; }
 .copy-button { padding: 4px 5px; color: #99a69b; border: 0; border-radius: 4px; background: transparent; font: 9px 'DM Mono', monospace; cursor: pointer; }
 .copy-button:hover { color: var(--green); background: #222a24; }.copy-button span { margin-left: 4px; }

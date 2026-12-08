@@ -19,6 +19,7 @@ let selectedTool = null;
 let selectedResource = null;
 let lastOutput = '';
 let lastRequest = '';
+let rawResult = '';
 let activeCall = 0;
 let recentCalls = [];
 let recentResources = loadRecentResources();
@@ -939,7 +940,7 @@ function selectTool(tool) {
   if (byId('gallery-tab').classList.contains('active') || byId('recipes-tab').classList.contains('active')) byId('explorer-tab').click();
   activeCall += 1;
   runButton.disabled = false;
-  runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
+  runButton.querySelector('span:nth-child(2)').textContent = '运行工具';
   selectedTool = tool;
   byId('save-as-recipe').disabled = false;
   byId('add-tool-to-recipe').disabled = false;
@@ -959,7 +960,7 @@ function selectTool(tool) {
   if (properties.length === 0) {
     const note = document.createElement('p');
     note.className = 'no-arguments';
-    note.textContent = 'This tool takes no arguments. Run it to see the result.';
+    note.textContent = '此工具无需参数，可直接运行并查看结果。';
     fields.append(note);
   } else {
     const required = new Set(tool.inputSchema?.required ?? []);
@@ -1459,33 +1460,111 @@ function setResultState(state, label) {
 }
 
 function resetResult() {
-  setResultState('', 'Waiting');
-  byId('result-kind').textContent = 'No output yet';
+  setResultState('', '等待中');
+  byId('result-kind').textContent = '暂无结果';
   byId('copy-result').classList.add('hidden');
   byId('request-details').classList.add('hidden');
   byId('result-duration').textContent = '';
   lastOutput = '';
   lastRequest = '';
-  byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>Run this tool to see its output here.</p><span>Results appear in real time</span></div>';
+  rawResult = '';
+  byId('raw-result-json').textContent = '';
+  byId('raw-result-details').open = false;
+  byId('raw-result-details').classList.add('hidden');
+  byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>';
 }
 
-function renderResult(result, request, durationMs, artifacts = []) {
+function formatMediaSize(sizeBytes) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return '';
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let size = sizeBytes / 1024;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unitIndex]}`;
+}
+
+function appendMediaInfo(block, media, mimeType) {
+  const info = document.createElement('div');
+  info.className = 'tool-media-info';
+  const size = formatMediaSize(media.sizeBytes);
+  info.textContent = [media.name || '媒体文件', mimeType, size].filter(Boolean).join(' · ');
+  block.append(info);
+
+  const download = document.createElement('a');
+  download.className = 'tool-media-download';
+  download.href = media.downloadUrl;
+  download.download = media.name || '';
+  download.textContent = '下载原始文件';
+  block.append(download);
+}
+
+function renderResult(result, request, durationMs, artifacts = [], mediaResults = []) {
   const content = byId('result-content');
   content.replaceChildren();
   const outputStrings = [];
   const reportedError = result?.isError === true;
   const items = Array.isArray(result?.content) ? result.content : [];
   const imageArtifacts = Array.isArray(artifacts) ? artifacts : [];
+  const media = Array.isArray(mediaResults) ? mediaResults : [];
   const usedArtifactIds = new Set();
   for (let contentIndex = 0; contentIndex < items.length; contentIndex += 1) {
     const item = items[contentIndex];
     const block = document.createElement('div');
     block.className = 'output-block';
+    block.dataset.contentIndex = String(contentIndex);
     const label = document.createElement('div');
     label.className = 'output-label';
-    const kind = item?.type === 'text' ? (reportedError ? 'Tool reported an error' : 'Text') : (item?.type ? `${item.type} content` : 'Content');
+    const kind = item?.type === 'text' ? (reportedError ? '工具返回错误' : '文本') : item?.type === 'image' ? '图片' : item?.type === 'audio' ? '音频' : (item?.type ? `${item.type} 内容` : '内容');
     label.textContent = kind;
     block.append(label);
+    if (item?.type === 'image' || item?.type === 'audio') {
+      const mediaItem = media.find((candidate) => candidate.contentIndex === contentIndex) || null;
+      const mimeType = mediaItem?.mimeType || item.mimeType || (item.type === 'image' ? 'image/*' : 'audio/*');
+      if (mediaItem?.previewUrl && mediaItem?.downloadUrl) {
+        if (item.type === 'image') {
+          const image = document.createElement('img');
+          image.className = 'tool-media-image';
+          image.src = mediaItem.previewUrl;
+          image.alt = mediaItem.name || '工具返回的图片';
+          const artifact = imageArtifacts.find((candidate) => candidate.contentIndex === contentIndex);
+          if (artifact) {
+            const imageButton = document.createElement('button');
+            imageButton.type = 'button';
+            imageButton.className = 'result-image-button';
+            imageButton.setAttribute('aria-label', `放大查看${mediaItem.name || '工具返回的图片'}`);
+            imageButton.append(image);
+            imageButton.addEventListener('click', () => openArtifactDialog(artifact));
+            block.append(imageButton);
+          } else block.append(image);
+        } else {
+          const audio = document.createElement('audio');
+          audio.className = 'tool-media-audio';
+          audio.controls = true;
+          audio.preload = 'metadata';
+          const note = document.createElement('p');
+          note.className = 'tool-media-note hidden';
+          note.setAttribute('role', 'status');
+          note.textContent = '当前浏览器无法播放此音频，请下载原始文件。';
+          const showPlaybackNote = () => note.classList.remove('hidden');
+          const source = document.createElement('source');
+          source.src = mediaItem.previewUrl;
+          source.type = mimeType;
+          audio.addEventListener('error', showPlaybackNote);
+          source.addEventListener('error', showPlaybackNote);
+          if (!audio.canPlayType(mimeType)) showPlaybackNote();
+          audio.append(source);
+          block.append(audio, note);
+        }
+        appendMediaInfo(block, mediaItem, mimeType);
+        outputStrings.push(`[${item.type === 'image' ? '图片' : '音频'}：${mediaItem.name || '媒体文件'}]`);
+        content.append(block);
+        continue;
+      }
+    }
     if (item?.type === 'image') {
       const contentIndexed = imageArtifacts.some((artifact) => Number.isInteger(artifact.contentIndex));
       const artifact = (contentIndexed
@@ -1496,31 +1575,40 @@ function renderResult(result, request, durationMs, artifacts = []) {
         const imageButton = document.createElement('button');
         imageButton.type = 'button';
         imageButton.className = 'result-image-button';
-        imageButton.setAttribute('aria-label', `Open ${artifact.name || 'returned image'}`);
+        imageButton.setAttribute('aria-label', `放大查看${artifact.name || '工具返回的图片'}`);
         const image = document.createElement('img');
         image.className = 'result-image-thumb';
         image.src = artifact.previewUrl;
-        image.alt = artifact.name || 'Image returned by tool';
+        image.alt = artifact.name || '工具返回的图片';
         imageButton.append(image);
         imageButton.addEventListener('click', () => openArtifactDialog(artifact));
         const imageDetails = document.createElement('div');
         imageDetails.className = 'result-image-details';
         const imageName = document.createElement('span');
-        imageName.textContent = `${artifact.name || 'Returned image'} · ${artifact.mimeType || 'image'} · ${artifactProvenance(artifact)}`;
+        imageName.textContent = `${artifact.name || '工具返回的图片'} · ${artifact.mimeType || 'image'}`;
         const download = document.createElement('a');
         download.href = artifact.downloadUrl;
         download.download = artifact.name || 'tool-image';
-        download.textContent = 'Download original';
+        download.textContent = '下载原始文件';
         imageDetails.append(imageName, download);
         block.append(imageButton, imageDetails);
-        outputStrings.push(`[Image: ${artifact.name || 'Returned image'}]`);
+        outputStrings.push(`[图片：${artifact.name || '工具返回的图片'}]`);
       } else {
         const note = document.createElement('p');
         note.className = 'unsupported-image-note';
-        note.textContent = `Image preview unavailable${item.mimeType ? ` (${item.mimeType})` : ''}.`;
+        note.textContent = `无法预览此图片${item.mimeType ? `（${item.mimeType}）` : ''}。`;
         block.append(note);
         outputStrings.push(note.textContent);
       }
+      content.append(block);
+      continue;
+    }
+    if (item?.type === 'audio') {
+      const note = document.createElement('p');
+      note.className = 'unsupported-image-note';
+      note.textContent = `无法播放此音频${item.mimeType ? `（${item.mimeType}）` : ''}。`;
+      block.append(note);
+      outputStrings.push(note.textContent);
       content.append(block);
       continue;
     }
@@ -1537,7 +1625,7 @@ function renderResult(result, request, durationMs, artifacts = []) {
     block.className = 'output-block';
     const label = document.createElement('div');
     label.className = 'output-label';
-    label.textContent = 'Structured result';
+    label.textContent = '结构化结果';
     const pre = document.createElement('pre');
     pre.className = `output-json${reportedError ? ' output-error' : ''}`;
     const value = JSON.stringify(result.structuredContent, null, 2);
@@ -1551,10 +1639,10 @@ function renderResult(result, request, durationMs, artifacts = []) {
     block.className = 'output-block';
     const label = document.createElement('div');
     label.className = 'output-label';
-    label.textContent = reportedError ? 'Tool reported an error' : 'Result';
+    label.textContent = reportedError ? '工具返回错误' : '结果';
     const pre = document.createElement('pre');
     pre.className = `output-text${reportedError ? ' output-error' : ''}`;
-    const value = JSON.stringify(result, null, 2) || 'The tool returned no content.';
+    const value = JSON.stringify(result, null, 2) || '工具没有返回内容。';
     pre.textContent = value;
     outputStrings.push(value);
     block.append(label, pre);
@@ -1563,20 +1651,30 @@ function renderResult(result, request, durationMs, artifacts = []) {
   const copyable = result && typeof result === 'object' ? { ...result } : result;
   if (copyable && Array.isArray(result?.content)) {
     copyable.content = result.content.map((item, contentIndex) => {
-      if (item?.type !== 'image') return item;
-      const { data: _encodedImage, ...summary } = item;
-      return { ...summary, previewUnavailable: !imageArtifacts.some((artifact) => artifact.contentIndex === contentIndex) };
+      if (item?.type !== 'image' && item?.type !== 'audio') return item;
+      const { data: _encodedMedia, ...summary } = item;
+      const hasPreview = media.some((candidate) => candidate.contentIndex === contentIndex && candidate.previewUrl)
+        || (item.type === 'image' && imageArtifacts.some((artifact) => artifact.contentIndex === contentIndex));
+      return { ...summary, dataOmitted: true, previewUnavailable: !hasPreview };
     });
   }
+  rawResult = JSON.stringify(result, null, 2) ?? outputStrings.join('\n\n');
   lastOutput = JSON.stringify(copyable, null, 2) ?? outputStrings.join('\n\n');
+  byId('raw-result-details').classList.toggle('hidden', !rawResult);
+  byId('raw-result-json').textContent = byId('raw-result-details').open ? rawResult : '';
   lastRequest = JSON.stringify(request, null, 2);
-  byId('result-kind').textContent = `${items.length + (result?.structuredContent !== undefined ? 1 : 0)} output ${items.length === 1 ? 'block' : 'blocks'}`;
-  byId('result-duration').textContent = `${durationMs} ms`;
+  byId('result-kind').textContent = `${items.length + (result?.structuredContent !== undefined ? 1 : 0)} 个结果块`;
+  byId('result-duration').textContent = `${durationMs} 毫秒`;
   byId('request-json').textContent = lastRequest;
   byId('request-details').classList.toggle('hidden', !request);
   byId('copy-result').classList.toggle('hidden', !lastOutput);
-  setResultState(reportedError ? 'error' : 'success', reportedError ? 'Tool error' : 'Complete');
+  setResultState(reportedError ? 'error' : 'success', reportedError ? '工具错误' : '已完成');
 }
+
+byId('raw-result-details').addEventListener('toggle', (event) => {
+  const details = event.currentTarget;
+  if (details.open) byId('raw-result-json').textContent = rawResult;
+});
 
 async function runTool(event) {
   event.preventDefault();
@@ -1585,11 +1683,12 @@ async function runTool(event) {
   if (parsed.error) return;
   const requestId = ++activeCall;
   const toolName = selectedTool.name;
+  resetResult();
   runButton.disabled = true;
-  runButton.querySelector('span:nth-child(2)').textContent = 'Running…';
-  setResultState('running', 'Running');
-  byId('result-kind').textContent = 'Waiting for tool response';
-  byId('result-content').innerHTML = '<div class="result-placeholder"><span class="spinner"></span><p>Calling tool…</p><span>The server is processing your request</span></div>';
+  runButton.querySelector('span:nth-child(2)').textContent = '运行中…';
+  setResultState('running', '运行中');
+  byId('result-kind').textContent = '等待工具响应';
+  byId('result-content').innerHTML = '<div class="result-placeholder"><span class="spinner"></span><p>正在调用工具…</p><span>服务器正在处理请求</span></div>';
   try {
     const payload = await api(`/api/playground/tools/${encodeURIComponent(toolName)}/call`, {
       method: 'POST',
@@ -1597,11 +1696,12 @@ async function runTool(event) {
     });
     if (requestId === activeCall && selectedTool?.name === toolName) {
       const callArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
+      const callMedia = Array.isArray(payload.media) ? payload.media : [];
       const byId = new Map(galleryArtifacts.map((artifact) => [artifact.id, artifact]));
       for (const artifact of callArtifacts) byId.set(artifact.id, artifact);
       galleryArtifacts = [...byId.values()].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
       renderGallery();
-      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts);
+      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia);
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
       await refreshGallery();
     }
@@ -1613,21 +1713,21 @@ async function runTool(event) {
     block.className = 'output-block';
     const label = document.createElement('div');
     label.className = 'output-label';
-    label.textContent = 'Request failed';
+    label.textContent = '请求失败';
     const pre = document.createElement('pre');
     pre.className = 'output-text output-error';
-    pre.textContent = error instanceof Error ? error.message : 'The tool request failed.';
+    pre.textContent = error instanceof Error ? error.message : '工具请求失败。';
     block.append(label, pre);
     content.append(block);
-    byId('result-kind').textContent = 'Call failed';
+    byId('result-kind').textContent = '调用失败';
     lastOutput = pre.textContent;
     byId('result-duration').textContent = '';
     byId('copy-result').classList.remove('hidden');
-    setResultState('error', 'Failed');
+    setResultState('error', '失败');
   } finally {
     if (requestId === activeCall) {
       runButton.disabled = false;
-      runButton.querySelector('span:nth-child(2)').textContent = 'Run tool';
+      runButton.querySelector('span:nth-child(2)').textContent = '运行工具';
     }
   }
 }
@@ -2135,10 +2235,10 @@ byId('compare-artifacts').addEventListener('click', () => {
   if (compareArtifactIds.size === 2) openArtifactDialog(null, true);
 });
 byId('close-artifact-dialog').addEventListener('click', () => byId('artifact-viewer').close());
-byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), 'Copy example '));
+byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), '复制请求示例 '));
 byId('copy-result').addEventListener('click', async () => {
   if (!lastOutput) return;
-  await copyText(lastOutput, byId('copy-result'), 'Copy result ');
+  await copyText(lastOutput, byId('copy-result'), '复制结果 ');
 });
 
 async function copyText(text, button, label, feedback = ['Copied ', 'Copy unavailable ']) {
