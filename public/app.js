@@ -8,6 +8,7 @@ let tools = [];
 let resources = [];
 let resourceTemplates = [];
 let prompts = [];
+let promptCatalogError = '';
 let profiles = [];
 let activeProfile = null;
 let connectionActive = false;
@@ -94,6 +95,14 @@ async function loadState() {
     resources = Array.isArray(payload.resources) ? payload.resources : [];
     resourceTemplates = Array.isArray(payload.resourceTemplates) ? payload.resourceTemplates : [];
     prompts = Array.isArray(payload.prompts) ? payload.prompts : [];
+    promptCatalogError = '';
+    try {
+      const promptCatalog = await api('/api/prompt-workbench');
+      prompts = Array.isArray(promptCatalog.prompts) ? promptCatalog.prompts : prompts;
+    } catch (error) {
+      prompts = [];
+      if (connectionActive) promptCatalogError = error instanceof Error ? error.message : '无法列举服务器提示词。';
+    }
     setConnection(payload.connected ? 'connected' : (payload.error ? 'failed' : 'idle'), payload.connected ? 'Connected' : (payload.error ? 'Disconnected' : 'Connect a server'));
     if (activeProfile) fillProfile(activeProfile);
     byId('tool-tab-count').textContent = String(tools.length);
@@ -125,6 +134,7 @@ async function loadState() {
     resources = [];
     resourceTemplates = [];
     prompts = [];
+    promptCatalogError = '';
     byId('tool-count').textContent = '0';
     renderToolList(error instanceof Error ? error.message : 'Could not load tools.');
     clearSelection();
@@ -175,7 +185,7 @@ function renderToolList(errorMessage = '') {
     const argumentSummary = activeCatalog === 'prompts' && Array.isArray(tool.arguments)
       ? ` · ${tool.arguments.length} 个参数`
       : '';
-    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : 'No description')}${resourceMime}${argumentSummary}`;
+    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : activeCatalog === 'prompts' ? '服务器未提供用途说明' : 'No description')}${resourceMime}${argumentSummary}`;
     copy.append(name, description);
     const arrow = document.createElement('span');
     arrow.className = 'tool-item-arrow';
@@ -232,10 +242,10 @@ function selectCatalog(type) {
   if (byId('openapi-tab')?.classList.contains('active')) byId('explorer-tab').click();
   activeCatalog = type;
   if (type !== 'resources') selectedResource = null;
-  const labels = { tools: 'Tools', resources: 'Resources', prompts: 'Prompts' };
+  const labels = { tools: 'Tools', resources: 'Resources', prompts: '提示词' };
   byId('catalog-title').textContent = labels[type];
-  byId('tool-search').placeholder = type === 'resources' ? 'Find a resource…' : type === 'prompts' ? 'Find a prompt…' : 'Find a tool…';
-  byId('tool-search').setAttribute('aria-label', `Find a ${type === 'resources' ? 'resource' : type === 'prompts' ? 'prompt' : 'tool'}`);
+  byId('tool-search').placeholder = type === 'resources' ? 'Find a resource…' : type === 'prompts' ? '搜索提示词…' : 'Find a tool…';
+  byId('tool-search').setAttribute('aria-label', type === 'prompts' ? '搜索提示词' : `Find a ${type === 'resources' ? 'resource' : 'tool'}`);
   byId('tool-count').textContent = String(type === 'tools' ? tools.length : type === 'resources' ? resources.length + resourceTemplates.length : prompts.length);
   for (const tab of document.querySelectorAll('.rail-tab')) {
     const active = tab.dataset.catalog === type;
@@ -275,11 +285,11 @@ function openCatalogItem(type, item) {
   heading.className = 'catalog-detail-heading';
   const kicker = document.createElement('div');
   kicker.className = 'section-kicker';
-  kicker.textContent = type === 'prompts' ? 'MCP PROMPT' : 'MCP ENTRY';
+  kicker.textContent = type === 'prompts' ? 'MCP 提示词' : 'MCP ENTRY';
   const title = document.createElement('h2');
   title.textContent = item.name || item.title || item.uri || 'Unnamed entry';
   const description = document.createElement('p');
-  description.textContent = item.description || item.title || item.uri || 'No description provided.';
+  description.textContent = item.description || item.title || item.uri || (type === 'prompts' ? '服务器未提供用途说明。' : 'No description provided.');
   heading.append(kicker, title, description);
   panel.append(heading);
   if (type === 'prompts') {
@@ -302,7 +312,7 @@ function openCatalogItem(type, item) {
 function renderPromptComposer(prompt, panel) {
   const form = document.createElement('form');
   form.className = 'prompt-form';
-  form.setAttribute('aria-label', `Arguments for ${prompt.name}`);
+  form.setAttribute('aria-label', `${prompt.name} 的参数`);
   const argumentsList = Array.isArray(prompt.arguments) ? prompt.arguments : [];
   if (argumentsList.length) {
     const fields = document.createElement('div');
@@ -312,11 +322,12 @@ function renderPromptComposer(prompt, panel) {
       label.className = 'field prompt-field';
       const caption = document.createElement('span');
       caption.className = 'field-label';
-      caption.textContent = argument.required ? `${argument.name} *` : argument.name;
+      caption.textContent = argument.required ? `${argument.name}（必填）` : `${argument.name}（可选）`;
       const input = document.createElement('input');
       input.className = 'field-control';
       input.name = argument.name;
       input.autocomplete = 'off';
+      input.placeholder = argument.required ? '请填写参数' : '可留空';
       input.required = Boolean(argument.required);
       if (argument.description) input.setAttribute('aria-describedby', `prompt-hint-${argument.name}`);
       label.append(caption, input);
@@ -333,16 +344,102 @@ function renderPromptComposer(prompt, panel) {
   } else {
     const note = document.createElement('p');
     note.className = 'no-arguments';
-    note.textContent = 'This prompt takes no arguments.';
+    note.textContent = '此提示词无需填写参数。';
     form.append(note);
   }
+
+  const presets = document.createElement('section');
+  presets.className = 'prompt-presets';
+  const presetHeading = document.createElement('div');
+  presetHeading.className = 'prompt-presets-heading';
+  const presetTitle = document.createElement('strong');
+  presetTitle.textContent = '常用参数组合';
+  const presetHint = document.createElement('span');
+  presetHint.textContent = '保存在当前浏览器中';
+  presetHeading.append(presetTitle, presetHint);
+  const presetControls = document.createElement('div');
+  presetControls.className = 'prompt-preset-controls';
+  const presetSelect = document.createElement('select');
+  presetSelect.className = 'workflow-select';
+  presetSelect.setAttribute('aria-label', '选择已保存的参数组合');
+  const presetName = document.createElement('input');
+  presetName.className = 'field-control prompt-preset-name';
+  presetName.type = 'text';
+  presetName.maxLength = 80;
+  presetName.placeholder = '组合名称';
+  presetName.setAttribute('aria-label', '参数组合名称');
+  const savePreset = document.createElement('button');
+  savePreset.type = 'button';
+  savePreset.className = 'workflow-button secondary';
+  savePreset.textContent = '保存组合';
+  const deletePreset = document.createElement('button');
+  deletePreset.type = 'button';
+  deletePreset.className = 'workflow-button secondary';
+  deletePreset.textContent = '删除';
+  presetControls.append(presetSelect, presetName, savePreset, deletePreset);
+  const presetStatus = document.createElement('span');
+  presetStatus.className = 'prompt-preset-status';
+  presetStatus.setAttribute('role', 'status');
+  presets.append(presetHeading, presetControls, presetStatus);
+
+  const presetStorageKey = promptPresetStorageKey(prompt);
+  const readPresets = () => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(presetStorageKey) || '[]');
+      return Array.isArray(stored) ? stored.filter((item) => typeof item?.name === 'string' && isPlainObject(item.arguments)) : [];
+    } catch {
+      return [];
+    }
+  };
+  let savedPresets = readPresets();
+  const renderPresets = (selectedName = '') => {
+    presetSelect.replaceChildren(new Option('选择已保存的组合', ''));
+    for (const preset of savedPresets) presetSelect.append(new Option(preset.name, preset.name));
+    presetSelect.value = savedPresets.some((preset) => preset.name === selectedName) ? selectedName : '';
+    deletePreset.disabled = !presetSelect.value;
+  };
+  const applyPreset = (preset) => {
+    if (!preset) return;
+    for (const argument of argumentsList) {
+      const field = form.elements.namedItem(argument.name);
+      if (field instanceof HTMLInputElement) field.value = preset.arguments[argument.name] ?? '';
+    }
+    presetStatus.textContent = `已载入“${preset.name}”。`;
+  };
+  renderPresets();
+  presetSelect.addEventListener('change', () => applyPreset(savedPresets.find((preset) => preset.name === presetSelect.value)));
+  savePreset.addEventListener('click', () => {
+    const name = presetName.value.trim();
+    if (!name) {
+      presetStatus.textContent = '请先填写组合名称。';
+      presetName.focus();
+      return;
+    }
+    const values = Object.fromEntries(argumentsList.map((argument) => [
+      argument.name,
+      form.elements.namedItem(argument.name)?.value ?? '',
+    ]));
+    const preset = { name, arguments: values };
+    savedPresets = [preset, ...savedPresets.filter((entry) => entry.name !== name)];
+    localStorage.setItem(presetStorageKey, JSON.stringify(savedPresets));
+    renderPresets(name);
+    presetStatus.textContent = `已保存“${name}”。`;
+  });
+  deletePreset.addEventListener('click', () => {
+    const name = presetSelect.value;
+    if (!name) return;
+    savedPresets = savedPresets.filter((preset) => preset.name !== name);
+    localStorage.setItem(presetStorageKey, JSON.stringify(savedPresets));
+    renderPresets();
+    presetStatus.textContent = `已删除“${name}”。`;
+  });
 
   const actions = document.createElement('div');
   actions.className = 'prompt-actions';
   const submit = document.createElement('button');
   submit.className = 'run-button';
   submit.type = 'submit';
-  submit.textContent = 'Get prompt';
+  submit.textContent = '获取提示词内容';
   actions.append(submit);
   form.append(actions);
 
@@ -355,27 +452,32 @@ function renderPromptComposer(prompt, panel) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     submit.disabled = true;
-    submit.textContent = 'Getting prompt…';
+    submit.textContent = '正在请求服务器…';
     notice.classList.add('hidden');
     notice.classList.remove('error');
     output.classList.add('hidden');
     try {
       const suppliedArguments = Object.fromEntries([...new FormData(form).entries()].filter(([, value]) => value !== ''));
-      const payload = await api(`/api/prompts/${encodeURIComponent(prompt.name)}/get`, {
+      const payload = await api(`/api/prompt-workbench/${encodeURIComponent(prompt.name)}/get`, {
         method: 'POST',
         body: JSON.stringify({ arguments: suppliedArguments }),
       });
       renderPromptResult(payload.result, output, notice);
     } catch (error) {
-      notice.textContent = error instanceof Error ? error.message : 'Could not get this prompt.';
+      notice.textContent = error instanceof Error ? error.message : '无法获取提示词内容。';
       notice.classList.remove('hidden');
       notice.classList.add('error');
     } finally {
       submit.disabled = false;
-      submit.textContent = 'Get prompt';
+      submit.textContent = '获取提示词内容';
     }
   });
-  panel.append(form, notice, output);
+  panel.append(presets, form, notice, output);
+}
+
+function promptPresetStorageKey(prompt) {
+  const serverId = activeProfile?.id || activeProfile?.name || 'current-server';
+  return `relay.prompt-workbench.arguments.${encodeURIComponent(serverId)}.${encodeURIComponent(prompt.name)}`;
 }
 
 function renderPromptResult(result, output, notice) {
@@ -385,18 +487,21 @@ function renderPromptResult(result, output, notice) {
   const messages = Array.isArray(result?.messages) ? result.messages : [];
   const actions = document.createElement('div');
   actions.className = 'prompt-result-actions';
+  const sourceNote = document.createElement('p');
+  sourceNote.className = 'prompt-result-source';
+  sourceNote.textContent = '以下内容由 MCP 服务器通过 prompts/get 返回。此处展示的是提示词消息，不是模型生成的答案。';
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'workflow-button secondary';
-  copy.textContent = 'Copy as text';
-  copy.addEventListener('click', () => copyText(promptMessagesAsText(messages), copy, 'Copy as text'));
+  copy.textContent = '复制对话文本';
+  copy.addEventListener('click', () => copyText(promptMessagesAsText(messages), copy, '复制对话文本'));
   const download = document.createElement('button');
   download.type = 'button';
   download.className = 'workflow-button secondary';
-  download.textContent = 'Download JSON';
+  download.textContent = '下载 JSON';
   download.addEventListener('click', () => downloadPromptResult(result));
   actions.append(copy, download);
-  output.append(actions);
+  output.append(sourceNote, actions);
 
   if (result?.description) {
     const description = document.createElement('p');
@@ -407,7 +512,7 @@ function renderPromptResult(result, output, notice) {
   if (!messages.length) {
     const empty = document.createElement('p');
     empty.className = 'no-arguments';
-    empty.textContent = 'The server returned no prompt messages.';
+    empty.textContent = '服务器没有返回提示词消息。';
     output.append(empty);
     return;
   }
@@ -432,7 +537,7 @@ function renderPromptContent(content, target) {
     const image = document.createElement('img');
     image.className = 'prompt-content-image';
     image.src = `data:${content.mimeType};base64,${content.data}`;
-    image.alt = 'Image returned by prompt';
+    image.alt = 'MCP 服务器返回的提示词图片内容';
     target.append(image);
   } else if (content?.type === 'audio') {
     const audio = document.createElement('audio');
@@ -444,7 +549,7 @@ function renderPromptContent(content, target) {
     const resource = content.resource || {};
     const label = document.createElement('div');
     label.className = 'prompt-content-label';
-    label.textContent = [resource.uri, resource.mimeType].filter(Boolean).join(' · ') || 'Embedded resource';
+    label.textContent = [resource.uri, resource.mimeType].filter(Boolean).join(' · ') || '内嵌资源';
     target.append(label);
     if (typeof resource.text === 'string') {
       const text = document.createElement('pre');
@@ -456,13 +561,24 @@ function renderPromptContent(content, target) {
       download.className = 'prompt-resource-download';
       download.href = `data:${resource.mimeType || 'application/octet-stream'};base64,${resource.blob}`;
       download.download = resource.uri?.split('/').pop() || 'prompt-resource';
-      download.textContent = 'Download embedded resource';
+      download.textContent = '下载内嵌资源';
       target.append(download);
     }
   } else if (content?.type === 'resource_link') {
-    const link = document.createElement('div');
-    link.className = 'prompt-content-label';
-    link.textContent = `Resource link · ${content.title || content.name} · ${content.uri}`;
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'prompt-resource-open workflow-button secondary';
+    link.textContent = `在资源阅读器中打开：${content.title || content.name || content.uri}`;
+    link.addEventListener('click', () => {
+      if (!byId('explorer-tab').classList.contains('active')) byId('explorer-tab').click();
+      openCatalogItem('resources', {
+        name: content.title || content.name || content.uri,
+        title: content.title || content.name || content.uri,
+        uri: content.uri,
+        mimeType: content.mimeType,
+        description: content.description || '',
+      });
+    });
     target.append(link);
   } else {
     const block = document.createElement('pre');
@@ -478,7 +594,7 @@ function promptMessagesAsText(messages) {
     let text;
     if (content?.type === 'text') text = content.text;
     else if (content?.type === 'resource' && typeof content.resource?.text === 'string') text = content.resource.text;
-    else if (content?.type === 'resource_link') text = `[Resource link: ${content.title || content.name} · ${content.uri}]`;
+    else if (content?.type === 'resource_link') text = `[资源链接：${content.title || content.name} · ${content.uri}]`;
     else text = `[${content?.type || 'content'}${content?.mimeType ? `: ${content.mimeType}` : ''}]`;
     return `${String(message.role || 'message').toUpperCase()}\n${text || ''}`;
   }).join('\n\n');
@@ -862,13 +978,22 @@ function renderCatalog(type) {
   const view = byId('catalog-view');
   view.replaceChildren();
   const entries = type === 'resources' ? [...resources, ...resourceTemplates] : prompts;
+  if (type === 'prompts' && promptCatalogError) {
+    const panel = document.createElement('section');
+    panel.className = 'panel catalog-empty';
+    panel.setAttribute('role', 'alert');
+    panel.textContent = `无法列举此服务器的提示词模板。${promptCatalogError}`;
+    view.append(panel);
+    byId('crumb-tool').textContent = '提示词';
+    return;
+  }
   if (!entries.length) {
     const panel = document.createElement('section');
     panel.className = 'panel catalog-empty';
     panel.textContent = type === 'prompts'
       ? connectionActive
-        ? 'This connected server does not publish prompts. Prompts appear here when a server advertises the MCP prompts capability.'
-        : 'Connect an MCP server that publishes prompts to fill and preview its prompt messages here.'
+        ? '当前已连接的服务器没有发布提示词。服务器启用 MCP prompts 能力并提供模板后，模板会显示在这里。'
+        : '连接提供 prompts 能力的 MCP 服务器后，可在这里查看模板并填写参数。'
       : `This server has not advertised any ${type} yet.`;
     view.append(panel);
     return;
@@ -876,7 +1001,7 @@ function renderCatalog(type) {
   const panel = document.createElement('section');
   panel.className = 'panel catalog-empty';
   panel.textContent = type === 'prompts'
-    ? 'Select a prompt from the left to fill its arguments and preview the messages returned by prompts/get.'
+    ? '从左侧选择服务器提供的模板，查看用途与参数说明，填写参数后获取 prompts/get 返回的完整消息。这里展示的是提示词模板内容，不会调用模型生成答案。'
     : 'Select a resource from the left to inspect its contents.';
   view.append(panel);
   byId('crumb-tool').textContent = type === 'resources' ? 'Resources' : '提示词';
@@ -2186,7 +2311,7 @@ byId('saved-profile').addEventListener('change', () => {
 });
 byId('example-profile').addEventListener('click', () => {
   byId('saved-profile').value = '';
-  fillProfile({ name: 'Prompt composer example', transport: 'stdio', command: 'node', args: ['examples/prompt-composer/server.mjs'], cwd: '.' });
+  fillProfile({ name: '提示词工作台示例', transport: 'stdio', command: 'node', args: ['examples/prompt-workbench/server.mjs'], cwd: '.' });
 });
 byId('connection-form').addEventListener('submit', async (event) => {
   event.preventDefault();
