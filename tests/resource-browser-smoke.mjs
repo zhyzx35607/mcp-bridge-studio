@@ -38,6 +38,18 @@ try {
   const page = await context.newPage();
 
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+  const initialStateResponse = await page.request.get(`${baseUrl}/api/playground/state`);
+  assert.ok(initialStateResponse.ok(), "应用入口启动后可读取 MCP 连接状态");
+  const initialState = await initialStateResponse.json();
+  assert.equal(initialState.connected, true, "资源浏览示例在应用启动时已建立真实 MCP 连接");
+  assert.equal(initialState.profile?.id, "resource-browser-demo", "应用入口使用独立的资源示例服务器配置");
+  const initialCatalogResponse = await page.request.get(`${baseUrl}/api/resource-browser/catalog`);
+  assert.ok(initialCatalogResponse.ok(), "应用入口已挂载资源发现 API");
+  const initialCatalog = await initialCatalogResponse.json();
+  const initialDemoServer = initialCatalog.servers?.find((server) => server.id === "resource-browser-demo");
+  assert.ok(initialDemoServer?.resources?.some((resource) => resource.uri === "docs://resource-browser/guide"), "启动连接能发现文档资源");
+  assert.ok(initialDemoServer?.resourceTemplates?.some((template) => template.uriTemplate === "docs://resource-browser/people/{name}"), "启动连接能发现参数化资源模板");
+
   const demoProfile = page.locator("#resource-example-profile");
   await demoProfile.waitFor({ state: "visible", timeout: 15_000 });
   await demoProfile.click();
@@ -153,7 +165,7 @@ function signalProcessTree(target, signal) {
 }
 
 async function waitForApp() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (child && child.exitCode !== null) throw new Error(`应用提前退出：\n${appOutput}`);
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
