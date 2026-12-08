@@ -8,9 +8,11 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const imageFilename = "暮色山谷.png";
 const audioFilename = "提示音.wav";
-const [imageData, audioData] = await Promise.all([
+const unsupportedAudioFilename = "短音符.caf";
+const [imageData, audioData, unsupportedAudioData] = await Promise.all([
   readFile(path.join(directory, "assets", imageFilename)),
   readFile(path.join(directory, "assets", audioFilename)),
+  readFile(path.join(directory, "assets", unsupportedAudioFilename)),
 ]);
 
 const server = new Server(
@@ -35,6 +37,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       description: "只返回一段普通文字，用于检查纯文本工具结果。",
       inputSchema: { type: "object", properties: {} },
     },
+    {
+      name: "get_unsupported_audio",
+      description: "返回一段合成的 CAF 短音频，供检查浏览器不支持播放的音频仍可下载。",
+      inputSchema: { type: "object", properties: {} },
+    },
   ],
 }));
 
@@ -57,6 +64,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (name === "get_text_note") {
     return {
       content: [{ type: "text", text: "纯文字工具结果仍可按普通 MCP 文本内容查看。" }],
+    };
+  }
+
+  if (name === "get_unsupported_audio") {
+    return {
+      content: [{ type: "audio", mimeType: "audio/x-caf", data: unsupportedAudioData.toString("base64"), _meta: { filename: unsupportedAudioFilename } }],
     };
   }
 

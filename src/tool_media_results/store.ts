@@ -35,6 +35,7 @@ const extensions: Record<string, string> = {
   "audio/wave": "wav",
   "audio/webm": "webm",
   "audio/x-aac": "aac",
+  "audio/x-caf": "caf",
   "audio/x-flac": "flac",
   "audio/x-m4a": "m4a",
   "audio/x-wav": "wav",

@@ -15,6 +15,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const exampleServer = resolve(projectRoot, "examples/tool_media_results/server.mjs");
 const imagePath = resolve(projectRoot, "examples/tool_media_results/assets/暮色山谷.png");
 const audioPath = resolve(projectRoot, "examples/tool_media_results/assets/提示音.wav");
+const unsupportedAudioPath = resolve(projectRoot, "examples/tool_media_results/assets/短音符.caf");
 const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
   env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
@@ -108,8 +109,31 @@ try {
   await page.locator("#result-content .output-text").getByText("纯文字工具结果仍可按普通 MCP 文本内容查看。", { exact: true }).waitFor();
   assert.equal(await page.locator("#result-content .tool-media-image, #result-content .tool-media-audio").count(), 0, "纯文字结果不生成媒体控件");
 
+  const unsupportedAudioTool = page.locator(".tool-item").filter({ hasText: "get_unsupported_audio" });
+  await unsupportedAudioTool.click();
+  await page.locator("#selected-name").getByText("get_unsupported_audio", { exact: true }).waitFor();
+  const unsupportedCallPromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/playground/tools/get_unsupported_audio/call` && response.request().method() === "POST");
+  await page.locator("#run-button").click();
+  const unsupportedCall = await unsupportedCallPromise;
+  assert.ok(unsupportedCall.ok(), `不支持播放的音频工具调用返回 HTTP ${unsupportedCall.status()}`);
+  const unsupportedPayload = await unsupportedCall.json();
+  assert.equal(unsupportedPayload.result.content[0].type, "audio", "真实 MCP 结果返回音频内容块");
+  assert.equal(unsupportedPayload.result.content[0].mimeType, "audio/x-caf", "保留服务器返回的音频 MIME 类型");
+  assert.equal(unsupportedPayload.media.length, 1, "服务端识别不受浏览器支持的音频内容块");
+  const unsupportedAudio = page.locator("#result-content .tool-media-audio");
+  await unsupportedAudio.waitFor({ state: "visible" });
+  assert.equal(await unsupportedAudio.evaluate((element) => element.canPlayType("audio/x-caf")), "", "浏览器报告无法播放 CAF 音频");
+  await page.locator("#result-content .tool-media-note").getByText("当前浏览器无法播放此音频，请下载原始文件。", { exact: true }).waitFor();
+  const unsupportedAudioDownloadUrl = new URL(await page.locator("#result-content .tool-media-download").getAttribute("href"), baseUrl).href;
+  await assertMediaResponse(unsupportedAudioDownloadUrl, unsupportedAudioPath, "audio/x-caf", "attachment");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#result-content .tool-media-download").click();
+  const download = await downloadPromise;
+  assert.match(download.suggestedFilename(), /\.caf$/, "下载文件扩展名与音频格式一致");
+  assert.deepEqual(await readFile(await download.path()), await readFile(unsupportedAudioPath), "浏览器下载文件与示例服务器的 CAF 原始文件字节一致");
+
   await browser.close();
-  console.log("工具媒体结果浏览器冒烟通过：真实 MCP 调用展示图片和音频，验证播放、预览下载 MIME、原始结果入口和纯文字回归。");
+  console.log("工具媒体结果浏览器冒烟通过：真实 MCP 调用展示图片和音频，验证播放、预览下载 MIME、无法播放的音频下载、原始结果入口和纯文字回归。");
 } finally {
   await browser?.close().catch(() => {});
   if (app.exitCode === null) {

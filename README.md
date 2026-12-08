@@ -112,7 +112,7 @@ npm run smoke:prompt-templates
 也可以在 `examples/tool_media_results/README.md` 查看示例工具和文件说明。运行浏览器端到端冒烟检查可启动实际 Node 应用与示例服务器，通过浏览器发起工具调用，并检查媒体预览、播放、下载和纯文本结果：
 
 ```sh
-node tests/tool-media-results-browser-smoke.mjs
+npm run smoke:tool-media-results
 ```
 
 ## 创建并运行两步工具配方
