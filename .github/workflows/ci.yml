@@ -32,7 +32,7 @@ jobs:
       - run: npm run smoke:resource-packs
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
-      - run: npm run smoke:prompt-composer
+      - run: npm run smoke:prompt-templates
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-recipes

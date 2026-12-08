@@ -154,7 +154,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .prompt-result-actions { display: flex; justify-content: flex-end; gap: 7px; margin-bottom: 13px; }
 .prompt-result-description { margin: 0 0 12px; color: #98a49a; font-size: 10px; line-height: 1.55; }
 .prompt-message { margin-top: 9px; padding: 11px; border: 1px solid #2d382f; border-radius: 6px; background: #111613; }
-.prompt-message h3 { margin: 0 0 8px; color: #a9c89a; font: 9px 'DM Mono', monospace; text-transform: uppercase; }
+.prompt-message-heading { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 8px; }
+.prompt-message h3 { margin: 0; color: #a9c89a; font: 9px 'DM Mono', monospace; text-transform: uppercase; }
+.prompt-message-copy.workflow-button { min-height: 25px; padding: 0 7px; font-size: 8px; }
 .prompt-content-text { margin: 0; color: #d4ded5; font: 10px/1.65 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prompt-content-image { display: block; max-width: 100%; max-height: 480px; object-fit: contain; }
 .prompt-content-audio { display: block; max-width: 100%; width: 420px; }

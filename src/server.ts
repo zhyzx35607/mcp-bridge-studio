@@ -27,7 +27,7 @@ import { ArtifactStore } from "./artifact_gallery/store.js";
 import { mountToolRecipes } from "./tool_recipes/router.js";
 import { mountRecipeDefinitions } from "./tool_recipes/router.js";
 import { mountResourceReader } from "./resource_reader/router.js";
-import { mountPromptWorkbench } from "./prompt_workbench/router.js";
+import { mountPromptTemplates } from "./prompt_templates/router.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
 import { toCatalogTool } from "./tool_catalog/catalog.js";
 import { mountToolBatches } from "./tool_batch/router.js";
@@ -126,7 +126,7 @@ async function main(): Promise<void> {
       ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? path.basename(options.command!) : undefined),
   );
   mountResourceReader(app, currentClient);
-  mountPromptWorkbench(app, currentClient);
+  mountPromptTemplates(app, currentClient);
   mountToolRecipes(
     app,
     path.resolve(process.cwd(), ".tmp"),

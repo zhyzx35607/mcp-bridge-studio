@@ -28,7 +28,7 @@
     "smoke:resource-reader": "node scripts/smoke-resource-reader.mjs",
     "test:resource-packs-exports": "node --import tsx tests/resource-packs-exports-smoke.mjs",
     "smoke:resource-packs": "node tests/resource-packs-smoke.mjs",
-    "smoke:prompt-composer": "node scripts/smoke-prompt-composer.mjs",
+    "smoke:prompt-templates": "node scripts/smoke-prompt-templates.mjs",
     "recipes": "node src/tool_recipes/cli.mjs",
     "smoke:tool-recipes": "node tests/tool-recipes-smoke.mjs"
   },

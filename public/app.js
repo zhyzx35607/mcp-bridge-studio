@@ -97,7 +97,7 @@ async function loadState() {
     prompts = Array.isArray(payload.prompts) ? payload.prompts : [];
     promptCatalogError = '';
     try {
-      const promptCatalog = await api('/api/prompt-workbench');
+      const promptCatalog = await api('/api/prompt-templates');
       prompts = Array.isArray(promptCatalog.prompts) ? promptCatalog.prompts : prompts;
     } catch (error) {
       prompts = [];
@@ -439,7 +439,7 @@ function renderPromptComposer(prompt, panel) {
   const submit = document.createElement('button');
   submit.className = 'run-button';
   submit.type = 'submit';
-  submit.textContent = '获取提示词内容';
+  submit.textContent = '生成对话';
   actions.append(submit);
   form.append(actions);
 
@@ -452,24 +452,24 @@ function renderPromptComposer(prompt, panel) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     submit.disabled = true;
-    submit.textContent = '正在请求服务器…';
+    submit.textContent = '正在读取模板…';
     notice.classList.add('hidden');
     notice.classList.remove('error');
     output.classList.add('hidden');
     try {
       const suppliedArguments = Object.fromEntries([...new FormData(form).entries()].filter(([, value]) => value !== ''));
-      const payload = await api(`/api/prompt-workbench/${encodeURIComponent(prompt.name)}/get`, {
+      const payload = await api(`/api/prompt-templates/${encodeURIComponent(prompt.name)}/get`, {
         method: 'POST',
         body: JSON.stringify({ arguments: suppliedArguments }),
       });
-      renderPromptResult(payload.result, output, notice);
+      renderPromptResult(payload.result, output, notice, prompt.name);
     } catch (error) {
-      notice.textContent = error instanceof Error ? error.message : '无法获取提示词内容。';
+      notice.textContent = error instanceof Error ? error.message : '无法读取模板内容。';
       notice.classList.remove('hidden');
       notice.classList.add('error');
     } finally {
       submit.disabled = false;
-      submit.textContent = '获取提示词内容';
+      submit.textContent = '生成对话';
     }
   });
   panel.append(presets, form, notice, output);
@@ -480,7 +480,7 @@ function promptPresetStorageKey(prompt) {
   return `relay.prompt-workbench.arguments.${encodeURIComponent(serverId)}.${encodeURIComponent(prompt.name)}`;
 }
 
-function renderPromptResult(result, output, notice) {
+function renderPromptResult(result, output, notice, promptName) {
   notice.classList.add('hidden');
   output.replaceChildren();
   output.classList.remove('hidden');
@@ -493,13 +493,13 @@ function renderPromptResult(result, output, notice) {
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'workflow-button secondary';
-  copy.textContent = '复制对话文本';
-  copy.addEventListener('click', () => copyText(promptMessagesAsText(messages), copy, '复制对话文本'));
+  copy.textContent = '复制完整对话';
+  copy.addEventListener('click', () => copyText(promptMessagesAsText(messages), copy, '复制完整对话', ['已复制 ', '复制失败 ']));
   const download = document.createElement('button');
   download.type = 'button';
   download.className = 'workflow-button secondary';
-  download.textContent = '下载 JSON';
-  download.addEventListener('click', () => downloadPromptResult(result));
+  download.textContent = '下载 Markdown';
+  download.addEventListener('click', () => downloadPromptMarkdown(result, messages, promptName));
   actions.append(copy, download);
   output.append(sourceNote, actions);
 
@@ -519,9 +519,17 @@ function renderPromptResult(result, output, notice) {
   messages.forEach((message, index) => {
     const messageCard = document.createElement('article');
     messageCard.className = 'prompt-message';
+    const messageHeading = document.createElement('div');
+    messageHeading.className = 'prompt-message-heading';
     const role = document.createElement('h3');
     role.textContent = message.role || `Message ${index + 1}`;
-    messageCard.append(role);
+    const copyMessage = document.createElement('button');
+    copyMessage.type = 'button';
+    copyMessage.className = 'workflow-button secondary small prompt-message-copy';
+    copyMessage.textContent = '复制此条消息';
+    copyMessage.addEventListener('click', () => copyText(promptMessageAsText(message), copyMessage, '复制此条消息', ['已复制 ', '复制失败 ']));
+    messageHeading.append(role, copyMessage);
+    messageCard.append(messageHeading);
     renderPromptContent(message.content, messageCard);
     output.append(messageCard);
   });
@@ -534,22 +542,28 @@ function renderPromptContent(content, target) {
     text.textContent = content.text || '';
     target.append(text);
   } else if (content?.type === 'image') {
+    const label = document.createElement('div');
+    label.className = 'prompt-content-label';
+    label.textContent = `图像${content.mimeType ? ` · ${content.mimeType}` : ''}`;
     const image = document.createElement('img');
     image.className = 'prompt-content-image';
     image.src = `data:${content.mimeType};base64,${content.data}`;
     image.alt = 'MCP 服务器返回的提示词图片内容';
-    target.append(image);
+    target.append(label, image);
   } else if (content?.type === 'audio') {
+    const label = document.createElement('div');
+    label.className = 'prompt-content-label';
+    label.textContent = `音频${content.mimeType ? ` · ${content.mimeType}` : ''}`;
     const audio = document.createElement('audio');
     audio.className = 'prompt-content-audio';
     audio.controls = true;
     audio.src = `data:${content.mimeType};base64,${content.data}`;
-    target.append(audio);
+    target.append(label, audio);
   } else if (content?.type === 'resource') {
     const resource = content.resource || {};
     const label = document.createElement('div');
     label.className = 'prompt-content-label';
-    label.textContent = [resource.uri, resource.mimeType].filter(Boolean).join(' · ') || '内嵌资源';
+    label.textContent = `内嵌资源${resource.mimeType ? ` · ${resource.mimeType}` : ''}${resource.uri ? ` · ${resource.uri}` : ''}`;
     target.append(label);
     if (typeof resource.text === 'string') {
       const text = document.createElement('pre');
@@ -565,6 +579,9 @@ function renderPromptContent(content, target) {
       target.append(download);
     }
   } else if (content?.type === 'resource_link') {
+    const details = document.createElement('p');
+    details.className = 'prompt-content-label';
+    details.textContent = [content.title || content.name || '资源链接', content.mimeType, content.uri].filter(Boolean).join(' · ');
     const link = document.createElement('button');
     link.type = 'button';
     link.className = 'prompt-resource-open workflow-button secondary';
@@ -579,35 +596,62 @@ function renderPromptContent(content, target) {
         description: content.description || '',
       });
     });
-    target.append(link);
+    target.append(details, link);
   } else {
-    const block = document.createElement('pre');
-    block.className = 'output-json';
-    block.textContent = JSON.stringify(content, null, 2);
-    target.append(block);
+    const label = document.createElement('p');
+    label.className = 'prompt-content-label';
+    const contentType = content?.type || '未知';
+    label.textContent = `非文本内容 · ${contentType}${content?.mimeType ? ` · ${content.mimeType}` : ''}`;
+    target.append(label);
   }
 }
 
 function promptMessagesAsText(messages) {
-  return messages.map((message) => {
-    const content = message.content;
-    let text;
-    if (content?.type === 'text') text = content.text;
-    else if (content?.type === 'resource' && typeof content.resource?.text === 'string') text = content.resource.text;
-    else if (content?.type === 'resource_link') text = `[资源链接：${content.title || content.name} · ${content.uri}]`;
-    else text = `[${content?.type || 'content'}${content?.mimeType ? `: ${content.mimeType}` : ''}]`;
-    return `${String(message.role || 'message').toUpperCase()}\n${text || ''}`;
-  }).join('\n\n');
+  return messages.map(promptMessageAsText).join('\n\n');
 }
 
-function downloadPromptResult(result) {
-  const blob = new Blob([`${JSON.stringify(result, null, 2)}\n`], { type: 'application/json' });
+function promptMessageAsText(message) {
+  return `${String(message.role || 'message').toUpperCase()}\n${promptContentAsText(message.content)}`;
+}
+
+function promptContentAsText(content) {
+  if (content?.type === 'text') return content.text || '';
+  if (content?.type === 'resource') {
+    const resource = content.resource || {};
+    const metadata = [resource.mimeType, resource.uri].filter(Boolean).join(' · ');
+    if (typeof resource.text === 'string') return `${metadata ? `内嵌文本资源 · ${metadata}\n` : ''}${resource.text}`;
+    return `[非文本资源${metadata ? ` · ${metadata}` : ''}]`;
+  }
+  if (content?.type === 'resource_link') {
+    return `[资源链接：${content.title || content.name || '未命名资源'}${content.mimeType ? ` · ${content.mimeType}` : ''}${content.uri ? ` · ${content.uri}` : ''}]`;
+  }
+  const labels = { image: '图像', audio: '音频', resource: '资源' };
+  const label = labels[content?.type] || content?.type || '未知内容';
+  const metadata = [content?.mimeType, content?.uri].filter(Boolean).join(' · ');
+  return `[非文本内容：${label}${metadata ? ` · ${metadata}` : ''}]`;
+}
+
+function promptMessagesAsMarkdown(result, messages, promptName) {
+  const title = result?.name || result?.title || promptName || '提示词对话';
+  const sections = [`# ${title}`];
+  if (result?.description) sections.push(result.description);
+  if (!messages.length) sections.push('服务器没有返回提示词消息。');
+  for (const message of messages) {
+    sections.push(`## ${String(message.role || 'message')}\n\n${promptContentAsText(message.content)}`);
+  }
+  return `${sections.join('\n\n')}\n`;
+}
+
+function downloadPromptMarkdown(result, messages, promptName) {
+  const title = result?.name || result?.title || promptName || 'prompt-dialogue';
+  const blob = new Blob([promptMessagesAsMarkdown(result, messages, promptName)], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'prompt-result.json';
+  const name = String(title).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-|-$/g, '') || 'prompt-dialogue';
+  link.download = `${name}.md`;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function renderResourceReader(item) {
@@ -992,8 +1036,8 @@ function renderCatalog(type) {
     panel.className = 'panel catalog-empty';
     panel.textContent = type === 'prompts'
       ? connectionActive
-        ? '当前已连接的服务器没有发布提示词。服务器启用 MCP prompts 能力并提供模板后，模板会显示在这里。'
-        : '连接提供 prompts 能力的 MCP 服务器后，可在这里查看模板并填写参数。'
+        ? '当前服务器没有提供提示词模板。可切换到支持 MCP prompts 的服务器后查看模板。'
+        : '连接 MCP 服务器后，可在这里查看其提示词模板并填写参数。'
       : `This server has not advertised any ${type} yet.`;
     view.append(panel);
     return;
@@ -1001,7 +1045,7 @@ function renderCatalog(type) {
   const panel = document.createElement('section');
   panel.className = 'panel catalog-empty';
   panel.textContent = type === 'prompts'
-    ? '从左侧选择服务器提供的模板，查看用途与参数说明，填写参数后获取 prompts/get 返回的完整消息。这里展示的是提示词模板内容，不会调用模型生成答案。'
+    ? '选择模板并填写必填参数后生成对话。结果按服务器返回的角色和顺序展示，可复制单条消息或完整对话，也可下载 Markdown。'
     : 'Select a resource from the left to inspect its contents.';
   view.append(panel);
   byId('crumb-tool').textContent = type === 'resources' ? 'Resources' : '提示词';
@@ -2430,14 +2474,14 @@ byId('copy-result').addEventListener('click', async () => {
   await copyText(lastOutput, byId('copy-result'), 'Copy result ');
 });
 
-async function copyText(text, button, label) {
+async function copyText(text, button, label, feedback = ['Copied ', 'Copy unavailable ']) {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
-    button.firstChild.textContent = 'Copied ';
+    button.firstChild.textContent = feedback[0];
     setTimeout(() => { button.firstChild.textContent = label; }, 1100);
   } catch {
-    button.firstChild.textContent = 'Copy unavailable ';
+    button.firstChild.textContent = feedback[1];
   }
 }
 

@@ -1,7 +1,7 @@
 import express, { type Express, type Router } from "express";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
-export function createPromptWorkbenchRouter(getClient: () => Client | undefined): Router {
+export function createPromptTemplatesRouter(getClient: () => Client | undefined): Router {
   const router = express.Router();
 
   router.get("/", async (_request, response) => {
@@ -28,13 +28,13 @@ export function createPromptWorkbenchRouter(getClient: () => Client | undefined)
   router.post("/:name/get", async (request, response) => {
     const client = getClient();
     if (!client) {
-      response.status(409).json({ error: "请先连接 MCP 服务器，再生成提示词内容。" });
+      response.status(409).json({ error: "请先连接 MCP 服务器，再获取提示词内容。" });
       return;
     }
 
     const supplied = request.body?.arguments;
     if (supplied !== undefined && !isStringRecord(supplied)) {
-      response.status(400).json({ error: "arguments 必须是字符串键值组成的 JSON 对象。" });
+      response.status(400).json({ error: "参数必须是字符串键值组成的 JSON 对象。" });
       return;
     }
 
@@ -52,8 +52,9 @@ export function createPromptWorkbenchRouter(getClient: () => Client | undefined)
   return router;
 }
 
-export function mountPromptWorkbench(app: Express, getClient: () => Client | undefined): void {
-  const router = createPromptWorkbenchRouter(getClient);
+export function mountPromptTemplates(app: Express, getClient: () => Client | undefined): void {
+  const router = createPromptTemplatesRouter(getClient);
+  app.use("/api/prompt-templates", router);
   app.use("/api/prompt-workbench", router);
   app.use("/api/prompts", router);
 }
