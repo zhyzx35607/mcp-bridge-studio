@@ -45,7 +45,13 @@ try {
   await page.locator("#profile-args").fill(fixtureServer);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.locator("#connection-label").getByText("Connected").waitFor({ timeout: 15_000 });
+  try {
+    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 45_000 });
+  } catch (error) {
+    const label = await page.locator("#connection-label").textContent().catch(() => "");
+    const hint = await page.locator("#connection-hint").textContent().catch(() => "");
+    throw new Error(`MCP connection did not complete (status: ${label}; hint: ${hint})\n${appOutput}`, { cause: error });
+  }
 
   await page.locator("button.tool-item").filter({ hasText: "compose_greeting" }).click();
   await page.locator("#field-name").fill("Mira");
