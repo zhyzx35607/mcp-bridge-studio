@@ -82,7 +82,8 @@ try {
   assert.match(await blocks.nth(3).textContent(), /audio\/wav/);
   assert.equal(await page.locator("#raw-result-details").isVisible(), true, "保留原始 JSON 结果入口");
   await page.locator("#raw-result-details").locator("summary").click();
-  assert.match(await page.locator("#raw-result-json").textContent(), /dataOmitted|暮色山谷/);
+  await page.waitForFunction(() => document.querySelector("#raw-result-json")?.textContent?.includes("iVBORw0KGgo"));
+  assert.match(await page.locator("#raw-result-json").textContent(), /iVBORw0KGgo/, "原始 JSON 保留图片数据");
 
   const imageUrl = new URL(await page.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
   const audioUrl = new URL(await page.locator(".tool-media-audio source").getAttribute("src"), baseUrl).href;
