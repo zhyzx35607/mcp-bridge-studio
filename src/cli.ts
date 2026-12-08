@@ -15,7 +15,7 @@ function usage(): never {
 }
 
 if (subcommand === "--help" || subcommand === "-h" || subcommand === undefined) {
-  console.log("MCP Bridge\n\nUsage:\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <uri> [--json]\n  mcp-bridge import-openapi <file-or-url> --serve [--port 7331]\n\nResource commands use the last connection profile saved by Studio in .tmp/connection-playground-profiles.json.");
+  console.log("MCP Bridge 命令行工具\n\n用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。");
   process.exit(0);
 }
 

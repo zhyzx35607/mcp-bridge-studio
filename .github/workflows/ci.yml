@@ -22,6 +22,9 @@ jobs:
       - run: npm run smoke:tool-catalog
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
+      - run: npm run smoke:tool-batch
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run typecheck
       - run: node scripts/smoke-tool-recipes.mjs
         env:

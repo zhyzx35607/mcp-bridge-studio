@@ -30,6 +30,7 @@ import { mountResourceReader } from "./resource_reader/router.js";
 import { mountPromptComposer } from "./prompt_composer/router.js";
 import { importOpenApi, type OpenApiImporter } from "./openapi_import/importer.js";
 import { toCatalogTool } from "./tool_catalog/catalog.js";
+import { mountToolBatches } from "./tool_batch/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -74,7 +75,7 @@ function parseOptions(argv: string[]): Options {
     } else if (option === "--port") {
       port = Number(argv[++i]);
     } else if (option === "--help" || option === "-h") {
-      console.log(`MCP Connection Playground and Local HTTP Bridge\n\nUsage:\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [directory] [--port 3000]\n  npm run dev -- --command <executable> [--arg <value> ...] [--port 3000]\n  mcp-bridge import-openapi <file-or-url> --serve [--port 7331]\n\nThe playground starts without an upstream server; connect from the browser. The filesystem demo is restricted to the selected directory. HOST defaults to 127.0.0.1.`);
+      console.log(`MCP Bridge Studio 本地工作台与 HTTP 桥接服务\n\n用法：\n  npm run dev [-- --port 3000]\n  npm run dev -- --demo [目录] [--port 3000]\n  npm run dev -- --command <可执行程序> [--arg <参数> ...] [--port 3000]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]\n\n工作台启动后可在浏览器中连接 MCP 服务器。文件系统示例仅开放指定目录。HOST 默认为 127.0.0.1。`);
       process.exit(0);
     } else {
       throw new Error(`Unknown option: ${option}`);
@@ -116,6 +117,14 @@ async function main(): Promise<void> {
   const artifacts = new ArtifactStore();
   const playground = mountConnectionPlayground(app, undefined, artifacts);
   const currentClient = () => client ?? playground.getClient();
+  mountToolBatches(
+    app,
+    path.resolve(process.cwd(), ".tmp"),
+    (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.client
+      ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? client : undefined),
+    (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.profile.name
+      ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? path.basename(options.command!) : undefined),
+  );
   mountResourceReader(app, currentClient);
   mountPromptComposer(app, currentClient);
   mountToolRecipes(
