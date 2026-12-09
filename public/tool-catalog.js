@@ -7,7 +7,7 @@ const catalogApi = async (path, options = {}) => {
     ...options,
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `The server returned HTTP ${response.status}.`);
+  if (!response.ok) throw new Error(payload.error || `服务器返回了 HTTP ${response.status} 错误。`);
   return payload;
 };
 
@@ -63,7 +63,7 @@ function setActiveTab() {
   byId('discovery-summary')?.classList.add('hidden');
   document.querySelector('.rail')?.classList.remove('recipes-mode', 'gallery-mode', 'workflows-mode');
   byId('tool-catalog-view').classList.remove('hidden');
-  byId('crumb-tool').textContent = 'Tool catalog';
+  byId('crumb-tool').textContent = '工具目录';
 }
 
 function profileOptionLabel(profile) {
@@ -73,13 +73,13 @@ function profileOptionLabel(profile) {
 function renderProfiles() {
   const select = byId('tool-catalog-profile');
   const selected = select.value;
-  select.replaceChildren(new Option('Choose a saved profile…', ''));
+  select.replaceChildren(new Option('选择已保存的配置…', ''));
   for (const profile of profiles) select.append(new Option(profileOptionLabel(profile), profile.id));
   if (profiles.some((profile) => profile.id === selected)) select.value = selected;
   else if (profiles.length === 1) select.value = profiles[0].id;
   const connectButton = byId('tool-catalog-connect-button');
   connectButton.disabled = profiles.length === 0;
-  connectButton.title = profiles.length ? '' : 'Save a profile in Explorer first.';
+  connectButton.title = profiles.length ? '' : '请先在工具浏览中保存服务器配置。';
 }
 
 function renderSessionSummary() {
@@ -90,11 +90,11 @@ function renderSessionSummary() {
   const header = document.querySelector('.tool-catalog-heading p');
   const serverCount = sessions.length;
   header.textContent = serverCount
-    ? `${count} tools across ${serverCount} connected ${serverCount === 1 ? 'server' : 'servers'}. Search, inspect, and run a tool from here.`
-    : 'Connect a saved profile to discover its tools.';
+    ? `共 ${count} 个工具，分布在 ${serverCount} 个已连接服务器中。可在此搜索、查看并运行工具。`
+    : '连接已保存的配置以发现其中的工具。';
   byId('tool-catalog-profile').querySelectorAll('option').forEach((option) => {
     const profile = profiles.find((entry) => entry.id === option.value);
-    if (profile) option.textContent = `${profileOptionLabel(profile)}${connected.has(profile.id) ? ' · connected' : ''}`;
+    if (profile) option.textContent = `${profileOptionLabel(profile)}${connected.has(profile.id) ? ' · 已连接' : ''}`;
   });
 }
 
@@ -110,12 +110,12 @@ function renderTags() {
   if (!available.length) return;
   const label = document.createElement('span');
   label.className = 'tool-catalog-tag-label';
-  label.textContent = 'TAGS';
+  label.textContent = '标签';
   container.append(label);
   const all = document.createElement('button');
   all.type = 'button';
   all.className = `catalog-tag${activeTag ? '' : ' active'}`;
-  all.textContent = 'All tags';
+  all.textContent = '全部标签';
   all.addEventListener('click', () => { activeTag = ''; render(); });
   container.append(all);
   for (const tag of available) {
@@ -153,7 +153,7 @@ function renderList() {
   if (!entries.length) {
     const empty = document.createElement('div');
     empty.className = 'tool-catalog-empty';
-    empty.textContent = tools.length ? 'No tools match these filters.' : 'Connect a saved profile to discover its tools.';
+    empty.textContent = tools.length ? '没有符合这些筛选条件的工具。' : '连接已保存的配置以发现其中的工具。';
     container.append(empty);
     return;
   }
@@ -168,10 +168,10 @@ function renderList() {
     name.textContent = tool.name;
     const server = document.createElement('span');
     server.className = 'tool-catalog-item-server';
-    server.textContent = tool.server || 'Connected server';
+    server.textContent = tool.server || '已连接的服务器';
     const description = document.createElement('span');
     description.className = 'tool-catalog-item-description';
-    description.textContent = tool.description || 'No description provided.';
+    description.textContent = tool.description || '暂无说明。';
     const meta = document.createElement('span');
     meta.className = 'tool-catalog-item-tags';
     for (const tag of tagsFor(tool).slice(0, 3)) {
@@ -184,7 +184,7 @@ function renderList() {
     const favorite = document.createElement('button');
     favorite.type = 'button';
     favorite.className = `tool-catalog-favorite${favorites.has(toolId(tool)) ? ' is-favorite' : ''}`;
-    favorite.setAttribute('aria-label', `${favorites.has(toolId(tool)) ? 'Remove' : 'Add'} ${tool.name} ${favorites.has(toolId(tool)) ? 'from' : 'to'} favorites`);
+    favorite.setAttribute('aria-label', favorites.has(toolId(tool)) ? `将工具 ${tool.name} 从收藏中移除` : `将工具 ${tool.name} 加入收藏`);
     favorite.textContent = favorites.has(toolId(tool)) ? '★' : '☆';
     favorite.addEventListener('click', () => toggleFavorite(tool));
     row.append(select, favorite);
@@ -197,6 +197,19 @@ function humanType(schema = {}) {
   if (schema.$ref || schema.oneOf || schema.anyOf) return 'JSON';
   if (Array.isArray(schema.type)) return schema.type.filter((type) => type !== 'null').join(' or ') || 'value';
   return schema.type || (schema.properties ? 'object' : schema.items ? 'array' : 'value');
+}
+
+function humanTypeLabel(type) {
+  return ({
+    choice: '选项',
+    string: '文本',
+    number: '数字',
+    integer: '整数',
+    boolean: '布尔值',
+    array: '数组',
+    object: '对象',
+    value: '值',
+  })[type] || type;
 }
 
 function valueText(value) {
@@ -217,12 +230,12 @@ function exampleValue(tool, name, schema) {
   if (schema.default !== undefined) return schema.default;
   if (schema.enum?.length) return schema.enum[0];
   const type = humanType(schema);
-  if (type === 'string' || type === 'choice') return 'example';
+  if (type === 'string' || type === 'choice') return '示例';
   if (type === 'number' || type === 'integer') return 1;
   if (type === 'boolean') return true;
   if (type === 'array') return [];
   if (type === 'object' || type === 'JSON') return {};
-  return 'example';
+  return '示例';
 }
 
 function createInput(tool, name, schema, required, initialValue) {
@@ -234,7 +247,7 @@ function createInput(tool, name, schema, required, initialValue) {
   title.textContent = name;
   const state = document.createElement('span');
   state.className = required ? 'required' : 'optional';
-  state.textContent = required ? 'required' : 'optional';
+  state.textContent = required ? '必填' : '选填';
   heading.append(title, state);
   const type = humanType(schema);
   let control;
@@ -245,7 +258,7 @@ function createInput(tool, name, schema, required, initialValue) {
     control.type = 'checkbox';
     control.checked = initialValue === true || (initialValue === undefined && schema.default === true);
     wrap.append(control);
-    wrap.append(document.createTextNode('Enabled'));
+    wrap.append(document.createTextNode('启用'));
     control.dataset.field = name;
     field.append(heading, wrap);
   } else if (Array.isArray(schema.enum)) {
@@ -280,12 +293,12 @@ function createInput(tool, name, schema, required, initialValue) {
   control.dataset.kind = type;
   const help = document.createElement('span');
   help.className = 'tool-catalog-field-help';
-  help.textContent = schema.description || `${type}${schema.format ? ` · ${schema.format}` : ''}`;
+  help.textContent = schema.description || `${humanTypeLabel(type)}${schema.format ? ` · ${schema.format}` : ''}`;
   field.append(help);
   const example = exampleValue(tool, name, schema);
   const sample = document.createElement('span');
   sample.className = 'tool-catalog-example-value';
-  sample.textContent = `Example: ${valueText(example)}`;
+  sample.textContent = `示例：${valueText(example)}`;
   field.append(sample);
   return field;
 }
@@ -307,19 +320,19 @@ function readArguments(form, tool) {
     if (value === '' && !required.has(name)) continue;
     if (kind === 'number' || kind === 'integer') {
       const number = Number(value);
-      if (!Number.isFinite(number)) throw new Error(`${name} must be a number.`);
-      if (kind === 'integer' && !Number.isInteger(number)) throw new Error(`${name} must be an integer.`);
+      if (!Number.isFinite(number)) throw new Error(`${name} 必须是数字。`);
+      if (kind === 'integer' && !Number.isInteger(number)) throw new Error(`${name} 必须是整数。`);
       args[name] = number;
     } else if (kind === 'object' || kind === 'array' || kind === 'JSON') {
       let parsed;
-      try { parsed = JSON.parse(value); } catch { throw new Error(`${name} must contain valid JSON.`); }
-      if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error(`${name} must be a JSON object.`);
-      if (kind === 'array' && !Array.isArray(parsed)) throw new Error(`${name} must be a JSON array.`);
+      try { parsed = JSON.parse(value); } catch { throw new Error(`${name} 必须包含有效的 JSON。`); }
+      if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error(`${name} 必须是 JSON 对象。`);
+      if (kind === 'array' && !Array.isArray(parsed)) throw new Error(`${name} 必须是 JSON 数组。`);
       args[name] = parsed;
     } else {
       args[name] = Array.isArray(schema.enum) ? schema.enum.find((entry) => String(entry) === value) : value;
     }
-    if (schema.enum && !schema.enum.map(String).includes(String(args[name]))) throw new Error(`${name} must be one of: ${schema.enum.join(', ')}.`);
+    if (schema.enum && !schema.enum.map(String).includes(String(args[name]))) throw new Error(`${name} 必须是以下选项之一：${schema.enum.join('、')}。`);
   }
   return args;
 }
@@ -353,7 +366,7 @@ function renderExamples(tool, form) {
   container.className = 'tool-catalog-examples';
   const heading = document.createElement('div');
   heading.className = 'tool-catalog-subheading';
-  heading.innerHTML = '<span class="section-kicker">PRACTICAL INPUTS</span><span>Examples</span>';
+  heading.innerHTML = '<span class="section-kicker">实用输入</span><span>示例</span>';
   container.append(heading);
   const examples = Array.isArray(tool.examples) ? tool.examples : [];
   if (examples.length) {
@@ -362,7 +375,7 @@ function renderExamples(tool, form) {
       item.type = 'button';
       item.className = 'tool-catalog-example';
       const label = document.createElement('strong');
-      label.textContent = example.label || `Example ${index + 1}`;
+      label.textContent = example.label || `示例 ${index + 1}`;
       const json = document.createElement('code');
       json.textContent = JSON.stringify(example.arguments || {}, null, 2);
       item.append(label, json);
@@ -388,7 +401,7 @@ function renderDetail() {
   if (!tool) {
     const empty = document.createElement('div');
     empty.className = 'tool-catalog-detail-empty';
-    empty.innerHTML = '<span class="tool-catalog-empty-mark">⌘</span><h3>Select a tool</h3><p>Its server, inputs, practical examples, and call snippets will appear here.</p>';
+    empty.innerHTML = '<span class="tool-catalog-empty-mark">⌘</span><h3>选择一个工具</h3><p>此处将显示工具所属服务器、输入参数、实用示例和调用代码。</p>';
     detail.append(empty);
     return;
   }
@@ -398,16 +411,16 @@ function renderDetail() {
   introCopy.className = 'tool-catalog-detail-copy';
   const server = document.createElement('div');
   server.className = 'tool-catalog-detail-server';
-  server.textContent = `${tool.server || 'Connected server'}${tool.capability ? ` · ${tool.capability}` : ''}`;
+  server.textContent = `${tool.server || '已连接的服务器'}${tool.capability ? ` · ${tool.capability}` : ''}`;
   const title = document.createElement('h3');
   title.textContent = tool.name;
   const description = document.createElement('p');
-  description.textContent = tool.description || 'This tool does not have a description.';
+  description.textContent = tool.description || '此工具暂无说明。';
   introCopy.append(server, title, description);
   const favorite = document.createElement('button');
   favorite.type = 'button';
   favorite.className = `tool-catalog-detail-favorite${favorites.has(toolId(tool)) ? ' is-favorite' : ''}`;
-  favorite.textContent = favorites.has(toolId(tool)) ? '★ Favorite' : '☆ Favorite';
+  favorite.textContent = favorites.has(toolId(tool)) ? '★ 已收藏' : '☆ 收藏';
   favorite.addEventListener('click', () => toggleFavorite(tool));
   intro.append(introCopy, favorite);
 
@@ -508,7 +521,7 @@ async function runCatalogTool(tool, form, result, button) {
   if (!form.reportValidity()) return;
   let args;
   try { args = readArguments(form, tool); }
-  catch (error) { setNotice(error instanceof Error ? error.message : 'Check the tool inputs.', true); return; }
+  catch (error) { setNotice(error instanceof Error ? error.message : '请检查工具输入。', true); return; }
   setNotice('');
   button.disabled = true;
   button.textContent = '正在调用…';
@@ -668,10 +681,10 @@ async function refreshCatalog() {
     render();
     setNotice('');
   } catch (error) {
-    setNotice(error instanceof Error ? error.message : 'Could not load the connected tool catalog.', true);
+    setNotice(error instanceof Error ? error.message : '无法加载已连接的工具目录。', true);
     if (!tools.length) {
       byId('tool-catalog-list').replaceChildren(Object.assign(document.createElement('div'), {
-        className: 'tool-catalog-empty', textContent: 'The catalog is unavailable. Connect a server or refresh to try again.',
+        className: 'tool-catalog-empty', textContent: '工具目录不可用，请连接服务器或刷新后重试。',
       }));
     }
   } finally {
@@ -681,19 +694,19 @@ async function refreshCatalog() {
 
 async function connectProfile() {
   const profile = profiles.find((entry) => entry.id === byId('tool-catalog-profile').value);
-  if (!profile) { setNotice('Choose a saved profile first.', true); return; }
+  if (!profile) { setNotice('请先选择已保存的配置。', true); return; }
   const button = byId('tool-catalog-connect-button');
   button.disabled = true;
-  button.textContent = 'Connecting…';
+  button.textContent = '正在连接…';
   try {
     await catalogApi('/api/playground/connect/add', { method: 'POST', body: JSON.stringify({ profile }) });
-    setNotice(`Connected ${profile.name}.`);
+    setNotice(`已连接 ${profile.name}。`);
     await refreshCatalog();
   } catch (error) {
-    setNotice(error instanceof Error ? error.message : `Could not connect ${profile.name}.`, true);
+    setNotice(error instanceof Error ? error.message : `无法连接 ${profile.name}。`, true);
   } finally {
     button.disabled = false;
-    button.textContent = 'Connect server';
+    button.textContent = '连接服务器';
   }
 }
 
@@ -701,10 +714,10 @@ async function copyText(value, button) {
   try {
     await navigator.clipboard.writeText(value);
     const original = button.textContent;
-    button.textContent = 'Copied';
+    button.textContent = '已复制';
     setTimeout(() => { button.textContent = original; }, 900);
   } catch {
-    setNotice('Clipboard access is unavailable in this browser.', true);
+    setNotice('当前浏览器无法访问剪贴板。', true);
   }
 }
 

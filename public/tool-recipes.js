@@ -140,7 +140,7 @@ async function migrateLegacyRecipes() {
 async function refreshTools() {
   try {
     const response = await fetch('/api/tools', { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`服务器请求失败（HTTP 状态码 ${response.status}）。`);
     const payload = await response.json();
     state.tools = (Array.isArray(payload) ? payload : payload.tools ?? []).filter((tool) => tool && typeof tool.name === 'string');
     renderToolPicker();
@@ -171,7 +171,7 @@ function renderInputs() {
   state.recipe.inputs.forEach((input, index) => {
     const row = element('div', 'workflow-input-row recipe-input-row');
     const name = document.createElement('input');
-    name.type = 'text'; name.value = input.name; name.placeholder = 'input_name'; name.maxLength = 50;
+    name.type = 'text'; name.value = input.name; name.placeholder = '输入名称'; name.maxLength = 50;
     name.setAttribute('aria-label', '配方输入名称');
     name.addEventListener('change', () => {
       invalidateResultsFrom(0, false);
@@ -291,7 +291,10 @@ function readLiteralControl(control, schema, tool, argumentName) {
     if (!control.value.trim()) return schema.type === 'array' ? [] : {};
     let value;
     try { value = JSON.parse(control.value); } catch { throw new Error(`${tool} 的参数 ${argumentName} 必须是有效的 JSON。`); }
-    if (schema.type === 'array' ? !Array.isArray(value) : !isObject(value)) throw new Error(`${tool} 的参数 ${argumentName} 必须是 JSON ${schema.type}。`);
+    if (schema.type === 'array' ? !Array.isArray(value) : !isObject(value)) {
+      const expectedType = schema.type === 'array' ? '数组' : '对象';
+      throw new Error(`${tool} 的参数 ${argumentName} 必须是 JSON ${expectedType}。`);
+    }
     return value;
   }
   return control.value;

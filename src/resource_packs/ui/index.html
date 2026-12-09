@@ -1,49 +1,49 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101412" />
-    <title>Reading Packs · Relay</title>
+    <title>阅读包 · Relay</title>
     <link rel="stylesheet" href="/reading-packs/styles.css" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <a class="brand" href="/" aria-label="Relay home">
+        <a class="brand" href="/" aria-label="Relay 首页">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <span>relay<span class="brand-period">.</span></span>
         </a>
-        <div class="topbar-center"><span class="eyebrow">OFFLINE KNOWLEDGE</span><span class="topbar-divider"></span><span class="muted">Local workspace</span></div>
-        <a class="back-link" href="/">← Explorer</a>
+        <div class="topbar-center"><span class="eyebrow">离线知识库</span><span class="topbar-divider"></span><span class="muted">本地工作区</span></div>
+        <a class="back-link" href="/">← 返回工具浏览</a>
       </header>
 
       <main class="reading-workspace">
         <div class="page-heading">
           <div>
-            <div class="section-kicker">MCP RESOURCE LIBRARY</div>
-            <h1>Reading packs</h1>
-            <p>Collect the documents you need, arrange them into a guide, and take them offline.</p>
+            <div class="section-kicker">MCP 资源库</div>
+            <h1>阅读包</h1>
+            <p>收集所需文档，整理成阅读指南，并下载以便离线查看。</p>
           </div>
           <div class="connection-state" id="connection-state" role="status">
-            <span class="connection-dot"></span><span id="connection-label">Finding connected server…</span>
+            <span class="connection-dot"></span><span id="connection-label">正在查找已连接的服务器…</span>
           </div>
         </div>
 
-        <section class="pack-toolbar" aria-label="Reading pack details">
+        <section class="pack-toolbar" aria-label="阅读包详情">
           <label class="saved-pack-field">
-            <span class="field-label">SAVED PACKS</span>
-            <select id="saved-packs" aria-label="Choose a saved reading pack"><option value="">New pack</option></select>
+            <span class="field-label">已保存的阅读包</span>
+            <select id="saved-packs" aria-label="选择已保存的阅读包"><option value="">新建阅读包</option></select>
           </label>
           <span class="toolbar-separator" aria-hidden="true"></span>
           <label class="pack-title-field">
-            <span class="field-label">PACK TITLE</span>
-            <input id="pack-title" type="text" maxlength="100" value="Untitled reading pack" autocomplete="off" />
+            <span class="field-label">阅读包标题</span>
+            <input id="pack-title" type="text" maxlength="100" value="未命名阅读包" autocomplete="off" />
           </label>
           <div class="pack-actions">
-            <span id="save-state" class="save-state" role="status">Unsaved changes</span>
-            <button class="button secondary" id="new-pack" type="button">New pack</button>
-            <button class="button primary" id="save-pack" type="button"><span aria-hidden="true">⌁</span> Save pack</button>
+            <span id="save-state" class="save-state" role="status">有未保存的更改</span>
+            <button class="button secondary" id="new-pack" type="button">新建阅读包</button>
+            <button class="button primary" id="save-pack" type="button"><span aria-hidden="true">⌁</span> 保存阅读包</button>
           </div>
         </section>
 
@@ -51,47 +51,47 @@
           <section class="library-panel" aria-labelledby="library-title">
             <div class="panel-heading">
               <div>
-                <div class="section-kicker">CONNECTED RESOURCES</div>
-                <h2 id="library-title">Document library <span id="resource-count" class="count-badge">—</span></h2>
+                <div class="section-kicker">已连接的资源</div>
+                <h2 id="library-title">文档资源库 <span id="resource-count" class="count-badge">—</span></h2>
               </div>
-              <button class="icon-button" id="refresh-resources" type="button" aria-label="Refresh resources" title="Refresh resources">↻</button>
+              <button class="icon-button" id="refresh-resources" type="button" aria-label="刷新资源" title="刷新资源">↻</button>
             </div>
             <label class="search-box">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.4"/><path d="m13 13 4 4"/></svg>
-              <input id="resource-search" type="search" placeholder="Find a resource…" autocomplete="off" aria-label="Find a resource" />
+              <input id="resource-search" type="search" placeholder="搜索资源…" autocomplete="off" aria-label="搜索资源" />
               <kbd>/</kbd>
             </label>
             <div id="resource-list" class="resource-list" aria-live="polite">
-              <div class="list-placeholder"><span>Connect an MCP server to browse its resources.</span></div>
+              <div class="list-placeholder"><span>连接 MCP 服务器以浏览资源。</span></div>
             </div>
-            <div class="library-footer"><span class="live-mark"></span><span id="library-server">Waiting for an active connection</span></div>
+            <div class="library-footer"><span class="live-mark"></span><span id="library-server">正在等待活动连接</span></div>
           </section>
 
           <section class="pack-panel" aria-labelledby="pack-heading">
             <div class="panel-heading pack-panel-heading">
               <div>
-                <div class="section-kicker">YOUR READING ORDER</div>
-                <h2 id="pack-heading">Pack contents <span id="section-count" class="count-badge">0</span></h2>
+                <div class="section-kicker">阅读顺序</div>
+                <h2 id="pack-heading">阅读包内容 <span id="section-count" class="count-badge">0</span></h2>
               </div>
               <div class="download-actions">
                 <button class="button export-button" id="download-markdown" type="button" disabled><span aria-hidden="true">↓</span> Markdown</button>
-                <button class="button export-button html-export" id="download-html" type="button" disabled><span aria-hidden="true">↓</span> Offline HTML</button>
+                <button class="button export-button html-export" id="download-html" type="button" disabled><span aria-hidden="true">↓</span> 离线 HTML</button>
               </div>
             </div>
             <div id="pack-notice" class="notice hidden" role="status"></div>
             <div id="pack-sections" class="pack-sections" aria-live="polite">
               <div class="empty-pack">
                 <div class="empty-icon" aria-hidden="true">▤</div>
-                <h3>Your reading pack starts here</h3>
-                <p>Add documents from the library. Each one is read from the connected server and previewed here.</p>
-                <span class="empty-hint">Choose a resource <b>→</b> Add to pack</span>
+                <h3>从这里开始整理阅读包</h3>
+                <p>从资源库添加文档。每份文档都会从已连接的服务器读取并在此预览。</p>
+                <span class="empty-hint">选择资源 <b>→</b> 加入阅读包</span>
               </div>
             </div>
-            <div class="pack-footer"><span>PREVIEWING SAVED DOCUMENT TEXT</span><span id="pack-word-count">0 words</span></div>
+            <div class="pack-footer"><span>正在预览已保存的文档文本</span><span id="pack-word-count">0 词</span></div>
           </section>
         </div>
 
-        <footer class="page-footer"><span>RELAY <span class="footer-version">· OFFLINE READING PACKS</span></span><span>YOUR SERVER · YOUR MACHINE</span></footer>
+        <footer class="page-footer"><span>RELAY <span class="footer-version">· 离线阅读包</span></span><span>你的服务器 · 你的设备</span></footer>
       </main>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>

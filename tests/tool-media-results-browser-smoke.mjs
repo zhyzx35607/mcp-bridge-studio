@@ -130,7 +130,7 @@ try {
   await page.locator("#tool-catalog-connect-button").click();
   const catalogConnectResponse = await catalogConnectPromise;
   assert.ok(catalogConnectResponse.ok(), `工具目录连接返回 HTTP ${catalogConnectResponse.status()}`);
-  await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("1 connected server"), undefined, { timeout: 45_000 });
+  await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("1 个已连接服务器"), undefined, { timeout: 45_000 });
 
   await page.locator("#tool-catalog-search").fill("show_media_gallery");
   const catalogGalleryTool = page.locator(".tool-catalog-item").filter({ hasText: "show_media_gallery" });

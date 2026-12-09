@@ -49,6 +49,9 @@ try {
   context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
   await page.goto(origin);
+  const disconnectedRead = await page.request.post(`${origin}/api/resource-reader/read`, { data: { uri: "example://resource-reader/guide" } });
+  assert.equal(disconnectedRead.status(), 409);
+  assert.equal((await disconnectedRead.json()).error, "请先连接 MCP 服务器，再读取资源。", "未连接时的资源读取错误为简体中文");
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await page.locator("#connection-label").waitFor({ state: "visible" });
   await page.locator("#profile-name").fill("Resource reader smoke");
@@ -57,6 +60,9 @@ try {
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
   await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "已连接", null, { timeout: 20_000 });
+  const invalidRead = await page.request.post(`${origin}/api/resource-reader/read`, { data: { uri: "" } });
+  assert.equal(invalidRead.status(), 400);
+  assert.equal((await invalidRead.json()).error, "uri 必须是非空字符串。", "资源地址校验错误为简体中文");
 
   await page.locator("#tab-resources").click();
   const guide = page.locator('[data-resource-uri="example://resource-reader/guide"]');
@@ -68,12 +74,12 @@ try {
   await page.getByText("This document comes from a connected MCP server.", { exact: false }).waitFor();
   assert.match(await documentBody.innerText(), /parameterized JSON resource/);
 
-  const find = page.getByRole("searchbox", { name: "Find in document" });
+  const find = page.getByRole("searchbox", { name: "在文档中查找" });
   await find.fill("parameterized");
   await page.locator(".resource-document mark").first().waitFor({ state: "visible" });
-  await page.getByRole("button", { name: /Copy text/ }).click();
+  await page.getByRole("button", { name: /复制文本/ }).click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /parameterized JSON resource/, "copy text transfers the document contents to the clipboard");
-  await page.getByRole("button", { name: /Copy URI/ }).click();
+  await page.getByRole("button", { name: /复制 URI/ }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "example://resource-reader/guide", "copy URI transfers the resource URI to the clipboard");
 
   const guideDownload = page.locator("#resource-download");

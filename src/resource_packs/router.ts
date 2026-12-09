@@ -70,23 +70,23 @@ export function createResourcePacksRouter(
   router.post("/read", async (request, response) => {
     const client = getClient();
     if (!client) {
-      response.status(409).json({ error: "Connect an MCP server before reading a resource." });
+      response.status(409).json({ error: "读取资源前请先连接 MCP 服务器。" });
       return;
     }
     const uri = request.body?.uri;
     if (typeof uri !== "string" || !uri) {
-      response.status(400).json({ error: "uri must be a non-empty string" });
+      response.status(400).json({ error: "资源 URI 必须是非空字符串。" });
       return;
     }
     try {
       const { resources } = await client.listResources();
       const resource = resources.find((candidate) => candidate.uri === uri);
       if (!resource) {
-        response.status(404).json({ error: "That resource is not in the connected server's catalog." });
+        response.status(404).json({ error: "已连接服务器的目录中没有此资源。" });
         return;
       }
       if (!isReadableMimeType(resource.mimeType)) {
-        response.status(415).json({ error: "Reading packs support text and Markdown resources." });
+        response.status(415).json({ error: "阅读包目前支持文本和 Markdown 资源。" });
         return;
       }
       const result = await client.readResource({ uri });
@@ -94,12 +94,12 @@ export function createResourcePacksRouter(
         "text" in content ? [{ text: content.text, mimeType: content.mimeType }] : [],
       );
       if (!contents.length) {
-        response.status(415).json({ error: "This resource did not return a text body." });
+        response.status(415).json({ error: "此资源未返回文本内容。" });
         return;
       }
       const mimeType = contents.find((content) => content.mimeType)?.mimeType ?? resource.mimeType ?? "text/plain";
       if (!isReadableMimeType(mimeType)) {
-        response.status(415).json({ error: "Reading packs support text and Markdown resources." });
+        response.status(415).json({ error: "阅读包目前支持文本和 Markdown 资源。" });
         return;
       }
       response.json({
@@ -141,12 +141,12 @@ export function createResourcePacksRouter(
     try {
       const pack = (await loadPacks()).packs.find((candidate) => candidate.id === request.params.id);
       if (!pack) {
-        response.status(404).json({ error: "Reading pack not found." });
+        response.status(404).json({ error: "未找到阅读包。" });
         return;
       }
       const format = request.query.format;
       if (format !== "html" && format !== "markdown") {
-        response.status(400).json({ error: "format must be html or markdown" });
+        response.status(400).json({ error: "格式参数必须为 html 或 markdown。" });
         return;
       }
       const filename = filenameFor(pack.title);
@@ -173,21 +173,21 @@ export function mountResourcePacks(
 }
 
 function parsePack(value: unknown): ReadingPack {
-  if (!isRecord(value)) throw new Error("pack must be an object");
+  if (!isRecord(value)) throw new Error("阅读包数据必须是对象。");
   const title = typeof value.title === "string" ? value.title.trim() : "";
-  if (!title) throw new Error("Give this reading pack a title.");
-  if (!Array.isArray(value.sections) || !value.sections.length) throw new Error("Add at least one resource section.");
+  if (!title) throw new Error("请填写阅读包标题。");
+  if (!Array.isArray(value.sections) || !value.sections.length) throw new Error("请至少添加一个资源分区。");
   const sections = value.sections.map((section: unknown): ReadingPackSection => {
-    if (!isRecord(section)) throw new Error("Every section must be an object.");
-    const uri = stringField(section.uri, "section uri");
-    const sectionTitle = stringField(section.title, "section title");
+    if (!isRecord(section)) throw new Error("每个分区都必须是对象。");
+    const uri = stringField(section.uri, "分区 URI");
+    const sectionTitle = stringField(section.title, "分区标题");
     const text = typeof section.text === "string" ? section.text : "";
     const mimeType = typeof section.mimeType === "string" ? section.mimeType : "text/plain";
-    if (!isReadableMimeType(mimeType)) throw new Error("Reading packs support text and Markdown resources.");
+    if (!isReadableMimeType(mimeType)) throw new Error("阅读包目前支持文本和 Markdown 资源。");
     return {
       uri,
       title: sectionTitle,
-      serverName: typeof section.serverName === "string" && section.serverName.trim() ? section.serverName.trim() : "MCP server",
+      serverName: typeof section.serverName === "string" && section.serverName.trim() ? section.serverName.trim() : "MCP 服务器",
       mimeType,
       text,
     };
@@ -203,16 +203,16 @@ function isReadableMimeType(mimeType: string | undefined): boolean {
 }
 
 function serverName(client: Client, getConnectedServerName: () => string | undefined): string {
-  return getConnectedServerName()?.trim() || client.getServerVersion()?.name || "MCP server";
+  return getConnectedServerName()?.trim() || client.getServerVersion()?.name || "MCP 服务器";
 }
 
 function stringField(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`${label} must be a non-empty string.`);
+  if (typeof value !== "string" || !value.trim()) throw new Error(`${label}必须是非空字符串。`);
   return value.trim();
 }
 
 function filenameFor(title: string): string {
-  return title.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "reading-pack";
+  return title.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "阅读包";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

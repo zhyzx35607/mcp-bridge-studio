@@ -4,56 +4,56 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101412" />
-    <title>Relay · MCP Tool Explorer</title>
+    <title>Relay · MCP 工具浏览器</title>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/tool-batch.css" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <a class="brand" href="/" aria-label="Relay home">
+        <a class="brand" href="/" aria-label="Relay 首页">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <span>relay<span class="brand-period">.</span></span>
         </a>
-        <div class="topbar-center"><span class="eyebrow">MCP TOOL EXPLORER</span><span class="topbar-divider"></span><span class="muted">Local workspace</span></div>
-        <div class="connection"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Connecting</span></div>
+        <div class="topbar-center"><span class="eyebrow">MCP 工具浏览器</span><span class="topbar-divider"></span><span class="muted">本地工作区</span></div>
+        <div class="connection"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">正在连接</span></div>
       </header>
 
       <main class="workspace">
-        <aside class="rail" aria-label="Tool navigation">
+        <aside class="rail" aria-label="工具导航">
           <div class="rail-heading">
             <div>
-              <div class="section-kicker">WORKSPACE</div>
-              <h1><span id="catalog-title">Tools</span> <span class="count-badge" id="tool-count">—</span></h1>
+              <div class="section-kicker">工作区</div>
+              <h1><span id="catalog-title">工具</span> <span class="count-badge" id="tool-count">—</span></h1>
             </div>
-            <button class="icon-button" id="refresh-button" type="button" title="Refresh server catalogs" aria-label="Refresh resources and tools">
+            <button class="icon-button" id="refresh-button" type="button" title="刷新服务器目录" aria-label="刷新资源和工具">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.1 8a6.4 6.4 0 0 0-11-2L3 8m0 0V4.8M3 8h3.2M3.9 12a6.4 6.4 0 0 0 11 2l2.1-2m0 0v3.2m0-3.2h-3.2"/></svg>
             </button>
           </div>
           <label class="search-box">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.4"/><path d="m13 13 4 4"/></svg>
-            <input id="tool-search" type="search" placeholder="Find a tool…" autocomplete="off" aria-label="Find a tool" />
+            <input id="tool-search" type="search" placeholder="查找工具…" autocomplete="off" aria-label="查找工具" />
             <kbd>/</kbd>
           </label>
-          <div class="rail-tabs" role="tablist" aria-label="Server catalog">
-            <button class="rail-tab active" id="tab-tools" type="button" role="tab" aria-selected="true" data-catalog="tools">Tools <span id="tool-tab-count">0</span></button>
-            <button class="rail-tab" id="tab-resources" type="button" role="tab" aria-selected="false" data-catalog="resources">Resources <span id="resource-count">0</span></button>
+          <div class="rail-tabs" role="tablist" aria-label="服务器目录">
+            <button class="rail-tab active" id="tab-tools" type="button" role="tab" aria-selected="true" data-catalog="tools">工具 <span id="tool-tab-count">0</span></button>
+            <button class="rail-tab" id="tab-resources" type="button" role="tab" aria-selected="false" data-catalog="resources">资源 <span id="resource-count">0</span></button>
             <button class="rail-tab" id="tab-prompts" type="button" role="tab" aria-selected="false" data-catalog="prompts">提示词 <span id="prompt-count">0</span></button>
           </div>
-          <div class="tool-list" id="tool-list" role="listbox" aria-label="Available tools" aria-live="polite">
-            <div class="list-placeholder"><span>Connect to discover server capabilities</span></div>
+          <div class="tool-list" id="tool-list" role="listbox" aria-label="可用工具" aria-live="polite">
+            <div class="list-placeholder"><span>连接后即可发现服务器功能</span></div>
           </div>
-          <section class="recent-panel" aria-label="Recent calls">
-            <div class="recent-heading"><span class="section-kicker">RECENT CALLS</span><button class="text-button" type="button" id="clear-recent">Clear</button></div>
-            <div id="recent-calls" class="recent-calls"><span class="recent-empty">Tool calls will appear here.</span></div>
+          <section class="recent-panel" aria-label="最近调用">
+            <div class="recent-heading"><span class="section-kicker">最近调用</span><button class="text-button" type="button" id="clear-recent">清空</button></div>
+            <div id="recent-calls" class="recent-calls"><span class="recent-empty">工具调用记录将显示在这里。</span></div>
           </section>
-          <section class="recent-panel recent-resources-panel" aria-label="Recently opened resources">
-            <div class="recent-heading"><span class="section-kicker">RECENT RESOURCES</span><button class="text-button" type="button" id="clear-recent-resources">Clear</button></div>
-            <div id="recent-resources" class="recent-calls"><span class="recent-empty">Opened resources will appear here.</span></div>
+          <section class="recent-panel recent-resources-panel" aria-label="最近打开的资源">
+            <div class="recent-heading"><span class="section-kicker">最近打开的资源</span><button class="text-button" type="button" id="clear-recent-resources">清空</button></div>
+            <div id="recent-resources" class="recent-calls"><span class="recent-empty">打开的资源将显示在这里。</span></div>
           </section>
           <div class="rail-footer">
             <span class="live-mark"></span>
-            <div><strong id="transport-label">Connecting to server</strong><span id="bridge-label">Waiting for tools</span></div>
+            <div><strong id="transport-label">正在连接服务器</strong><span id="bridge-label">正在等待工具</span></div>
             <span class="footer-spark" aria-hidden="true">↗</span>
           </div>
         </aside>
@@ -73,11 +73,11 @@
               <div class="connection-fields">
                 <label class="field"><span class="field-label">选择已保存连接</span><select id="saved-profile" class="field-control"><option value="">新建连接…</option></select></label>
                 <label class="field"><span class="field-label">连接名称</span><input id="profile-name" class="field-control" type="text" placeholder="例如：本地工具服务器" required /></label>
-                <label class="field"><span class="field-label">传输方式</span><select id="profile-transport" class="field-control"><option value="stdio">本地命令（stdio）</option><option value="http">Streamable HTTP</option></select></label>
+                <label class="field"><span class="field-label">传输方式</span><select id="profile-transport" class="field-control"><option value="stdio">本地命令（stdio）</option><option value="http">HTTP 流式传输</option></select></label>
                 <label class="field stdio-field"><span class="field-label">启动命令</span><input id="profile-command" class="field-control" type="text" placeholder="node" autocomplete="off" /></label>
                 <label class="field stdio-field"><span class="field-label">启动参数 <span class="field-type">每行一个</span></span><textarea id="profile-args" class="field-control connection-code" rows="2" placeholder="--flag&#10;value" spellcheck="false"></textarea></label>
                 <label class="field stdio-field"><span class="field-label">工作目录 <span class="field-type">可选</span></span><input id="profile-cwd" class="field-control" type="text" placeholder="当前目录" /></label>
-                <label class="field http-field hidden"><span class="field-label">Streamable HTTP 地址</span><input id="profile-url" class="field-control" type="url" placeholder="http://127.0.0.1:4000/mcp" /></label>
+                <label class="field http-field hidden"><span class="field-label">HTTP 流式传输地址</span><input id="profile-url" class="field-control" type="url" placeholder="http://127.0.0.1:4000/mcp" /></label>
               </div>
               <div class="connection-footer"><span id="connection-hint" class="form-note">连接参数保存在此工作区的本地文件中。</span><div><button type="button" id="save-profile" class="secondary-button">保存连接</button><button type="submit" id="connect-button" class="run-button"><span>连接服务器</span><span class="run-shortcut">↵</span></button></div></div>
             </form>
@@ -85,48 +85,48 @@
           <div class="discovery-summary" id="discovery-summary"><span class="live-mark"></span><span id="discovery-label">尚未连接服务器。填写本地命令或 HTTP 地址后即可开始。</span></div>
           <section class="tool-catalog-view hidden" id="tool-catalog-view" aria-labelledby="tool-catalog-title">
             <header class="tool-catalog-heading">
-              <div><div class="section-kicker">CONNECTED MCP SERVERS</div><h2 id="tool-catalog-title">Tool catalog <span id="tool-catalog-count" class="count-badge">0</span></h2><p>Search every connected server, inspect its inputs, then run a tool from here.</p></div>
-              <div class="tool-catalog-connect"><label class="visually-hidden" for="tool-catalog-profile">Saved server profile</label><select id="tool-catalog-profile" class="workflow-select"><option value="">Choose a saved profile…</option></select><button type="button" id="tool-catalog-connect-button" class="workflow-button">Connect server</button><button type="button" id="tool-catalog-refresh" class="workflow-button secondary">Refresh</button></div>
+              <div><div class="section-kicker">已连接的 MCP 服务器</div><h2 id="tool-catalog-title">工具目录 <span id="tool-catalog-count" class="count-badge">0</span></h2><p>搜索所有已连接的服务器，查看工具输入参数，并在此运行工具。</p></div>
+              <div class="tool-catalog-connect"><label class="visually-hidden" for="tool-catalog-profile">已保存的服务器配置</label><select id="tool-catalog-profile" class="workflow-select"><option value="">选择已保存的配置…</option></select><button type="button" id="tool-catalog-connect-button" class="workflow-button">连接服务器</button><button type="button" id="tool-catalog-refresh" class="workflow-button secondary">刷新</button></div>
             </header>
             <div id="tool-catalog-notice" class="tool-catalog-notice hidden" role="status"></div>
             <div class="tool-catalog-toolbar">
-              <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="Search tools, servers, tags, or capabilities…" autocomplete="off" aria-label="Search connected tools" /></label>
-              <div id="tool-catalog-filters" class="tool-catalog-filters" role="group" aria-label="Filter tools"><button type="button" class="active" data-filter="all">All</button><button type="button" data-filter="favorites">Favorites <span id="tool-catalog-favorite-count">0</span></button><button type="button" data-filter="recent">Recent</button></div>
+              <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="搜索工具、服务器、标签或功能…" autocomplete="off" aria-label="搜索已连接的工具" /></label>
+              <div id="tool-catalog-filters" class="tool-catalog-filters" role="group" aria-label="筛选工具"><button type="button" class="active" data-filter="all">全部</button><button type="button" data-filter="favorites">收藏 <span id="tool-catalog-favorite-count">0</span></button><button type="button" data-filter="recent">最近</button></div>
             </div>
-            <div id="tool-catalog-tags" class="tool-catalog-tags" aria-label="Tool tags"></div>
+            <div id="tool-catalog-tags" class="tool-catalog-tags" aria-label="工具标签"></div>
             <div class="tool-catalog-layout">
-              <div id="tool-catalog-list" class="tool-catalog-list" aria-live="polite"><div class="tool-catalog-empty">Connect a saved profile to discover its tools.</div></div>
-              <article id="tool-catalog-detail" class="tool-catalog-detail"><div class="tool-catalog-detail-empty"><span class="tool-catalog-empty-mark">⌘</span><h3>Select a tool</h3><p>Its server, inputs, practical examples, and call snippets will appear here.</p></div></article>
+              <div id="tool-catalog-list" class="tool-catalog-list" aria-live="polite"><div class="tool-catalog-empty">连接已保存的配置以发现其中的工具。</div></div>
+              <article id="tool-catalog-detail" class="tool-catalog-detail"><div class="tool-catalog-detail-empty"><span class="tool-catalog-empty-mark">⌘</span><h3>选择一个工具</h3><p>这里会显示工具所属的服务器、输入参数、使用示例和调用代码片段。</p></div></article>
             </div>
           </section>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>
-            <div class="section-kicker">READY TO EXPLORE</div>
-            <h2 id="empty-title">Your tools, in one place.</h2>
-            <p id="empty-copy">Choose a tool from the workspace to inspect its schema and run it against your MCP server.</p>
-            <div class="empty-hint"><span class="hint-key">01</span><span>Select a tool</span><span class="hint-arrow">→</span><span class="hint-key">02</span><span>Fill in arguments</span><span class="hint-arrow">→</span><span class="hint-key">03</span><span>Run it</span></div>
+            <div class="section-kicker">准备就绪</div>
+            <h2 id="empty-title">集中管理你的工具。</h2>
+            <p id="empty-copy">从工作区选择一个工具，查看它的参数结构，并在 MCP 服务器上运行。</p>
+            <div class="empty-hint"><span class="hint-key">01</span><span>选择工具</span><span class="hint-arrow">→</span><span class="hint-key">02</span><span>填写参数</span><span class="hint-arrow">→</span><span class="hint-key">03</span><span>运行工具</span></div>
           </div>
 
           <section class="catalog-view hidden" id="catalog-view" aria-live="polite"></section>
           <article class="tool-view hidden" id="tool-view">
             <div class="tool-intro">
               <div class="tool-intro-copy">
-                <div class="tool-meta"><span class="tool-icon" id="selected-icon">✳</span><span class="section-kicker">MCP TOOL</span><span class="meta-dot">·</span><span class="muted" id="schema-meta">Input schema</span></div>
+                <div class="tool-meta"><span class="tool-icon" id="selected-icon">✳</span><span class="section-kicker">MCP 工具</span><span class="meta-dot">·</span><span class="muted" id="schema-meta">输入参数结构</span></div>
                 <h2 id="selected-name"></h2>
                 <p id="selected-description"></p>
               </div>
-              <div class="tool-badge"><span class="badge-dot"></span>AVAILABLE</div>
+              <div class="tool-badge"><span class="badge-dot"></span>可用</div>
             </div>
             <div class="tool-columns">
               <section class="panel arguments-panel">
                 <div class="panel-header">
-                  <div><div class="section-kicker">INPUT</div><h3>Arguments <span class="required-mark">*</span></h3></div>
-                  <span class="field-count" id="field-count">0 fields</span>
+                  <div><div class="section-kicker">输入</div><h3>参数 <span class="required-mark">*</span></h3></div>
+                  <span class="field-count" id="field-count">0 个字段</span>
                 </div>
                 <form id="tool-form" novalidate>
                   <div class="form-fields" id="form-fields"></div>
                   <div class="form-footer">
-                    <span class="form-note"><span class="required-mark">*</span> Required field</span>
+                    <span class="form-note"><span class="required-mark">*</span> 必填字段</span>
                     <div class="form-actions"><button class="secondary-button" id="save-as-recipe" type="button" disabled>保存为配方</button><button class="secondary-button" id="add-tool-to-recipe" type="button" disabled>加入两步配方</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>运行工具</span><span class="run-shortcut">⌘ ↵</span></button></div>
                   </div>
                 </form>
@@ -145,39 +145,39 @@
           </article>
           <section class="openapi-view hidden" id="openapi-view" aria-labelledby="openapi-title">
             <header class="openapi-heading">
-              <div><div class="section-kicker">OPENAPI IMPORT</div><h2 id="openapi-title">Import an API as tools</h2><p>Preview an operation against its API before enabling the local MCP bridge.</p></div>
-              <span class="openapi-state" id="openapi-bridge-state">BRIDGE NOT ENABLED</span>
+              <div><div class="section-kicker">导入 OpenAPI</div><h2 id="openapi-title">将 API 导入为工具</h2><p>先针对 API 预览操作，再启用本地 MCP 桥接服务。</p></div>
+              <span class="openapi-state" id="openapi-bridge-state">桥接服务未启用</span>
             </header>
             <section class="openapi-panel openapi-source-panel">
               <div class="openapi-source-controls">
-                <label class="openapi-source-option"><input type="radio" name="openapi-source-kind" value="file" checked /> Local file</label>
-                <label class="openapi-source-option"><input type="radio" name="openapi-source-kind" value="url" /> Document URL</label>
+                <label class="openapi-source-option"><input type="radio" name="openapi-source-kind" value="file" checked /> 本地文件</label>
+                <label class="openapi-source-option"><input type="radio" name="openapi-source-kind" value="url" /> 文档 URL</label>
               </div>
               <div id="openapi-file-source" class="openapi-source-field">
-                <label class="openapi-field">OpenAPI YAML or JSON<input id="openapi-file" type="file" accept=".yaml,.yml,.json,application/json" /></label>
+                <label class="openapi-field">OpenAPI YAML 或 JSON<input id="openapi-file" type="file" accept=".yaml,.yml,.json,application/json" /></label>
               </div>
               <div id="openapi-url-source" class="openapi-source-field hidden">
-                <label class="openapi-field">Document URL<input id="openapi-url" type="url" placeholder="https://example.com/openapi.yaml" /></label>
+                <label class="openapi-field">文档 URL<input id="openapi-url" type="url" placeholder="https://example.com/openapi.yaml" /></label>
               </div>
-              <div class="openapi-source-actions"><span id="openapi-source-name" class="openapi-muted">Select a YAML or JSON file.</span><button type="button" class="workflow-button" id="openapi-preview">Preview operations</button></div>
+              <div class="openapi-source-actions"><span id="openapi-source-name" class="openapi-muted">请选择 YAML 或 JSON 文件。</span><button type="button" class="workflow-button" id="openapi-preview">预览操作</button></div>
             </section>
             <div class="workflow-notice hidden" id="openapi-notice" role="status"></div>
             <div class="openapi-layout">
               <section class="openapi-panel">
-                <div class="openapi-panel-heading"><div><div class="section-kicker">OPERATIONS</div><h3>Generated tools</h3></div><span class="openapi-state" id="openapi-operation-count">No document</span></div>
-                <div class="openapi-operations" id="openapi-operations"><p class="workflow-muted">Load a document to inspect its operations.</p></div>
+                <div class="openapi-panel-heading"><div><div class="section-kicker">操作</div><h3>生成的工具</h3></div><span class="openapi-state" id="openapi-operation-count">暂无文档</span></div>
+                <div class="openapi-operations" id="openapi-operations"><p class="workflow-muted">加载文档后即可查看其中的操作。</p></div>
               </section>
               <div class="openapi-runner">
                 <section class="openapi-panel">
-                  <div class="openapi-panel-heading"><div><div class="section-kicker">SELECTED OPERATION</div><h3 id="openapi-selected-title">Select an operation</h3></div><span class="openapi-method hidden" id="openapi-method"></span></div>
-                  <p class="openapi-description" id="openapi-selected-description">Generated parameters and a live request preview will appear here.</p>
+                  <div class="openapi-panel-heading"><div><div class="section-kicker">当前选中的操作</div><h3 id="openapi-selected-title">选择一个操作</h3></div><span class="openapi-method hidden" id="openapi-method"></span></div>
+                  <p class="openapi-description" id="openapi-selected-description">这里会显示生成的参数和实时请求预览。</p>
                   <form class="openapi-arguments-form" id="openapi-arguments-form"></form>
-                  <div class="openapi-run-actions"><span class="openapi-muted" id="openapi-try-state">Try an operation to inspect its request and response.</span><button type="button" class="workflow-button" id="openapi-try" disabled>Try operation</button></div>
+                  <div class="openapi-run-actions"><span class="openapi-muted" id="openapi-try-state">试运行操作以查看请求和响应。</span><button type="button" class="workflow-button" id="openapi-try" disabled>试运行操作</button></div>
                 </section>
                 <section class="openapi-panel">
-                  <div class="openapi-panel-heading"><div><div class="section-kicker">LIVE RESPONSE</div><h3>Request and API output</h3></div><span class="openapi-state" id="openapi-response-status">Waiting</span></div>
-                  <div class="openapi-output-content" id="openapi-output-content"><div class="workflow-result-placeholder">Try an operation to see the generated HTTP request and API response.</div></div>
-                  <div class="openapi-launch"><div><strong>Expose generated tools over MCP</strong><span>Connect a client to the local /mcp endpoint after enabling the bridge.</span></div><button type="button" class="workflow-button" id="openapi-launch" disabled>Enable MCP bridge</button></div>
+                  <div class="openapi-panel-heading"><div><div class="section-kicker">实时响应</div><h3>请求与 API 输出</h3></div><span class="openapi-state" id="openapi-response-status">等待中</span></div>
+                  <div class="openapi-output-content" id="openapi-output-content"><div class="workflow-result-placeholder">试运行操作后即可查看生成的 HTTP 请求和 API 响应。</div></div>
+                  <div class="openapi-launch"><div><strong>通过 MCP 暴露生成的工具</strong><span>启用桥接服务后，将客户端连接到本地 /mcp 端点。</span></div><button type="button" class="workflow-button" id="openapi-launch" disabled>启用 MCP 桥接</button></div>
                 </section>
               </div>
             </div>
@@ -185,14 +185,14 @@
           <section class="recipe-view hidden" id="recipe-view" aria-labelledby="recipe-title">
             <header class="recipe-page-heading">
               <div>
-                <div class="section-kicker">MCP TOOL RECIPES</div>
-                <h2 id="recipe-title">Reusable tool calls</h2>
-                <p>Save a tool request once, then edit its inputs and replay it against the selected connection.</p>
+                <div class="section-kicker">MCP 工具配方</div>
+                <h2 id="recipe-title">可重复使用的工具调用</h2>
+                <p>保存工具请求，之后可修改输入并通过所选连接再次运行。</p>
               </div>
               <div class="recipe-toolbar">
-                <button type="button" class="workflow-button secondary" id="import-recipe">Import JSON</button>
+                <button type="button" class="workflow-button secondary" id="import-recipe">导入 JSON</button>
                 <input type="file" id="recipe-file" accept="application/json,.json" class="visually-hidden" />
-                <button type="button" class="workflow-button secondary" id="refresh-recipes">Refresh</button>
+                <button type="button" class="workflow-button secondary" id="refresh-recipes">刷新</button>
               </div>
             </header>
             <div class="recipe-notice hidden" id="recipe-notice" role="status"></div>
@@ -202,16 +202,16 @@
           <section class="workflow-view hidden" id="workflow-view" aria-labelledby="workflow-title">
             <header class="workflow-page-heading">
               <div>
-                <div class="section-kicker">WORKFLOW COMPOSER</div>
-                <h2 id="workflow-title">Repeatable tool runs</h2>
-                <p>Connect MCP tools, map each step’s inputs, then save a workflow for next time.</p>
+                <div class="section-kicker">工作流编辑器</div>
+                <h2 id="workflow-title">可重复运行的工具流程</h2>
+                <p>连接 MCP 工具，为各步骤映射输入，然后保存工作流以便下次使用。</p>
               </div>
               <div class="workflow-toolbar">
-                <select id="saved-workflows" class="workflow-select" aria-label="Saved workflows"><option value="">Unsaved workflow</option></select>
-                <button type="button" class="workflow-button secondary" id="new-workflow">New</button>
-                <button type="button" class="workflow-button" id="save-workflow">Save workflow</button>
-                <button type="button" class="workflow-button secondary" id="export-workflow">Export JSON</button>
-                <button type="button" class="workflow-button secondary" id="import-workflow">Import JSON</button>
+                <select id="saved-workflows" class="workflow-select" aria-label="已保存的工作流"><option value="">未保存的工作流</option></select>
+                <button type="button" class="workflow-button secondary" id="new-workflow">新建</button>
+                <button type="button" class="workflow-button" id="save-workflow">保存工作流</button>
+                <button type="button" class="workflow-button secondary" id="export-workflow">导出 JSON</button>
+                <button type="button" class="workflow-button secondary" id="import-workflow">导入 JSON</button>
                 <input type="file" id="workflow-file" accept="application/json,.json" class="visually-hidden" />
               </div>
             </header>
@@ -219,31 +219,31 @@
             <div class="workflow-layout">
               <div class="workflow-builder">
                 <section class="workflow-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">DETAILS</div><h3>Workflow</h3></div><span id="workflow-step-count" class="workflow-tag">0 steps</span></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">详细信息</div><h3>工作流</h3></div><span id="workflow-step-count" class="workflow-tag">0 步</span></div>
                   <div class="workflow-details">
-                    <label class="workflow-field"><span>Name</span><input id="workflow-name" type="text" value="New workflow" placeholder="e.g. Read a fixture file" maxlength="100" /></label>
-                    <label class="workflow-field"><span>Description</span><textarea id="workflow-description" rows="2" placeholder="What does this workflow do?"></textarea></label>
+                    <label class="workflow-field"><span>名称</span><input id="workflow-name" type="text" value="新建工作流" placeholder="例如：读取示例文件" maxlength="100" /></label>
+                    <label class="workflow-field"><span>说明</span><textarea id="workflow-description" rows="2" placeholder="这个工作流会完成什么任务？"></textarea></label>
                   </div>
                 </section>
                 <section class="workflow-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">WORKFLOW INPUTS</div><h3>Values supplied when you run it</h3></div><button type="button" class="workflow-button small secondary" id="add-input">Add input</button></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">工作流输入</div><h3>运行时提供的值</h3></div><button type="button" class="workflow-button small secondary" id="add-input">添加输入</button></div>
                   <div class="workflow-input-editor" id="workflow-input-editor"></div>
-                  <p class="workflow-help">Reference an input with <code>{"$input":"name"}</code>. Choose a type so the runner sends numbers, booleans, and JSON as structured values.</p>
+                  <p class="workflow-help">使用 <code>{"$input":"name"}</code> 引用输入。选择数据类型后，运行器会将数字、布尔值和 JSON 作为结构化数据发送。</p>
                 </section>
                 <section class="workflow-panel steps-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">ORDERED STEPS</div><h3>Tool calls</h3></div><div class="add-step-controls"><select id="tool-to-add" class="workflow-select" aria-label="Tool to add"></select><button type="button" class="workflow-button small" id="add-step">Add step</button></div></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">有序步骤</div><h3>工具调用</h3></div><div class="add-step-controls"><select id="tool-to-add" class="workflow-select" aria-label="要添加的工具"></select><button type="button" class="workflow-button small" id="add-step">添加步骤</button></div></div>
                   <div class="workflow-steps" id="workflow-steps"></div>
                 </section>
-                <section class="workflow-panel workflow-summary-panel"><div class="workflow-panel-heading"><div><div class="section-kicker">WORKFLOW SUMMARY</div><h3>What this workflow does</h3></div></div><p id="workflow-summary">Add a tool step to describe the workflow.</p></section>
+                <section class="workflow-panel workflow-summary-panel"><div class="workflow-panel-heading"><div><div class="section-kicker">工作流摘要</div><h3>工作流的用途</h3></div></div><p id="workflow-summary">添加工具步骤以生成工作流说明。</p></section>
               </div>
               <aside class="workflow-runner">
                 <section class="workflow-panel run-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">RUN WORKFLOW</div><h3>Inputs</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-workflow"><span>▶</span> Run all</button></div>
-                  <div class="workflow-run-inputs" id="workflow-run-inputs"><p class="workflow-muted">Add workflow inputs or use defaults in the editor.</p></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">运行工作流</div><h3>输入</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-workflow"><span>▶</span> 全部运行</button></div>
+                  <div class="workflow-run-inputs" id="workflow-run-inputs"><p class="workflow-muted">添加工作流输入，或在编辑器中使用默认值。</p></div>
                 </section>
                 <section class="workflow-panel run-results-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">STEP-BY-STEP OUTPUT</div><h3>Results</h3></div><span id="workflow-run-state" class="workflow-run-state">Waiting</span></div>
-                  <div class="workflow-results" id="workflow-results"><div class="workflow-result-placeholder">Run the workflow to inspect each tool result.</div></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">分步输出</div><h3>结果</h3></div><span id="workflow-run-state" class="workflow-run-state">等待中</span></div>
+                  <div class="workflow-results" id="workflow-results"><div class="workflow-result-placeholder">运行工作流以查看每个工具的结果。</div></div>
                 </section>
               </aside>
             </div>
@@ -292,28 +292,28 @@
               </aside>
             </div>
           </section>
-          <section class="artifact-gallery-view hidden" id="artifact-gallery-view" aria-labelledby="artifact-gallery-title">
+          <section class="artifact-gallery-view hidden" id="artifact-gallery-view" aria-labelledby="artifact-gallery-title" lang="zh-CN">
             <header class="artifact-gallery-heading">
-              <div><div class="section-kicker">SESSION ARTIFACTS</div><h2 id="artifact-gallery-title">Artifact Gallery <span id="artifact-gallery-count" class="count-badge">0</span></h2><p>Images returned by your connected MCP tool calls.</p></div>
-              <div class="artifact-gallery-actions"><span id="compare-selection-count" class="gallery-selection-count">Select two images to compare</span><button type="button" id="compare-artifacts" class="workflow-button" disabled>Compare selected</button><button type="button" id="refresh-artifacts" class="workflow-button secondary">Refresh</button></div>
+              <div><div class="section-kicker">会话素材</div><h2 id="artifact-gallery-title">素材画廊 <span id="artifact-gallery-count" class="count-badge">0</span></h2><p>这里会显示已连接的 MCP 工具调用所返回的图片。</p></div>
+              <div class="artifact-gallery-actions"><span id="compare-selection-count" class="gallery-selection-count">选择两张图片进行对比</span><button type="button" id="compare-artifacts" class="workflow-button" disabled>对比所选图片</button><button type="button" id="refresh-artifacts" class="workflow-button secondary">刷新</button></div>
             </header>
-            <div id="artifact-gallery-empty" class="artifact-gallery-empty"><span class="gallery-empty-mark" aria-hidden="true">▧</span><h3>No images yet</h3><p>Run a tool that returns image content to see its results here.</p></div>
+            <div id="artifact-gallery-empty" class="artifact-gallery-empty"><span class="gallery-empty-mark" aria-hidden="true">▧</span><h3>暂无图片</h3><p>运行一个会返回图片内容的工具，结果就会显示在这里。</p></div>
             <div id="artifact-gallery-grid" class="artifact-gallery-grid" aria-live="polite"></div>
           </section>
-          <dialog id="artifact-viewer" class="artifact-dialog" aria-labelledby="artifact-dialog-title">
-            <div class="artifact-dialog-heading"><div><div class="section-kicker">IMAGE PREVIEW</div><h2 id="artifact-dialog-title">Image</h2><p id="artifact-dialog-provenance" class="artifact-provenance"></p></div><button type="button" class="workflow-button secondary" id="close-artifact-dialog" aria-label="Close image preview">Close</button></div>
+          <dialog id="artifact-viewer" class="artifact-dialog" aria-labelledby="artifact-dialog-title" lang="zh-CN">
+            <div class="artifact-dialog-heading"><div><div class="section-kicker">图片预览</div><h2 id="artifact-dialog-title">图片</h2><p id="artifact-dialog-provenance" class="artifact-provenance"></p></div><button type="button" class="workflow-button secondary" id="close-artifact-dialog" aria-label="关闭图片预览">关闭</button></div>
             <div id="artifact-dialog-content" class="artifact-dialog-content"></div>
           </dialog>
-          <dialog id="recipe-create-dialog" class="recipe-dialog" aria-labelledby="recipe-create-title">
+          <dialog id="recipe-create-dialog" class="recipe-dialog" aria-labelledby="recipe-create-title" lang="zh-CN">
             <form id="recipe-create-form">
               <header class="recipe-dialog-heading">
-                <div><div class="section-kicker">SAVE TOOL CALL</div><h2 id="recipe-create-title">Create a recipe</h2></div>
-                <button type="button" class="workflow-button secondary" id="recipe-create-cancel">Cancel</button>
+                <div><div class="section-kicker">保存工具调用</div><h2 id="recipe-create-title">创建配方</h2></div>
+                <button type="button" class="workflow-button secondary" id="recipe-create-cancel">取消</button>
               </header>
-              <label class="workflow-field recipe-name-field"><span>Recipe name</span><input id="recipe-create-name" type="text" maxlength="100" required /></label>
+              <label class="workflow-field recipe-name-field"><span>配方名称</span><input id="recipe-create-name" type="text" maxlength="100" required /></label>
               <div class="recipe-create-variable-list" id="recipe-create-variables"></div>
-              <p class="recipe-dialog-help">Each argument becomes an editable variable with its current value as the example.</p>
-              <div class="recipe-dialog-actions"><span id="recipe-create-error" class="recipe-create-error" role="alert"></span><button type="submit" class="workflow-button" id="recipe-create-save">Save recipe</button></div>
+              <p class="recipe-dialog-help">每个参数都会成为可编辑变量，并以当前值作为示例。</p>
+              <div class="recipe-dialog-actions"><span id="recipe-create-error" class="recipe-create-error" role="alert"></span><button type="submit" class="workflow-button" id="recipe-create-save">保存配方</button></div>
             </form>
           </dialog>
           <dialog id="recipe-confirm-dialog" class="recipe-confirm-dialog" aria-labelledby="recipe-confirm-title" lang="zh-CN">
@@ -325,7 +325,7 @@
             <div class="recipe-confirm-actions"><button type="button" class="workflow-button secondary" id="cancel-recipe-call">取消</button><button type="button" class="workflow-button" id="recipe-confirm-call">确认并调用</button></div>
           </dialog>
           <div class="error-banner hidden" id="page-error" role="alert"></div>
-          <footer class="page-footer"><span>RELAY <span class="footer-version">· LOCAL MCP BRIDGE</span></span><span>YOUR SERVER · YOUR MACHINE</span></footer>
+          <footer class="page-footer"><span>RELAY <span class="footer-version">· 本地 MCP 桥接服务</span></span><span>你的服务器 · 你的设备</span></footer>
         </section>
       </main>
     </div>

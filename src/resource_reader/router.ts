@@ -7,12 +7,12 @@ export function createResourceReader(getClient: () => Client | undefined): Route
   router.post("/read", async (request, response) => {
     const client = getClient();
     if (!client) {
-      response.status(409).json({ error: "Connect to an MCP server before reading a resource." });
+      response.status(409).json({ error: "请先连接 MCP 服务器，再读取资源。" });
       return;
     }
     const uri = request.body?.uri;
     if (typeof uri !== "string" || !uri) {
-      response.status(400).json({ error: "uri must be a non-empty string" });
+      response.status(400).json({ error: "uri 必须是非空字符串。" });
       return;
     }
     const start = process.hrtime.bigint();

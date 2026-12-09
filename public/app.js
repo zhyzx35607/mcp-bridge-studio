@@ -68,7 +68,7 @@ function hidePageError() {
 async function api(path, options = {}) {
   const response = await fetch(path, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || payload.message || `The server returned HTTP ${response.status}.`);
+  if (!response.ok) throw new Error(payload.error || payload.message || `服务器返回了 HTTP ${response.status}。`);
   return payload;
 }
 
@@ -282,7 +282,7 @@ function renderToolList(errorMessage = '') {
   if (errorMessage) {
     const message = document.createElement('div');
     message.className = 'list-message';
-    message.textContent = 'Tools are unavailable. Check that the bridge is running, then refresh.';
+    message.textContent = '暂时无法加载工具。请检查桥接服务是否正在运行，然后刷新。';
     list.append(message);
     return;
   }
@@ -291,7 +291,7 @@ function renderToolList(errorMessage = '') {
   if (!filtered.length) {
     const message = document.createElement('div');
     message.className = 'list-message';
-    message.textContent = entries.length ? 'No entries match your search.' : `This server has no ${activeCatalog} yet.`;
+    message.textContent = entries.length ? '没有符合搜索条件的条目。' : `此服务器暂未提供${activeCatalog === 'tools' ? '工具' : activeCatalog === 'resources' ? '资源' : '提示词'}。`;
     list.append(message);
     return;
   }
@@ -317,7 +317,7 @@ function renderToolList(errorMessage = '') {
     const argumentSummary = activeCatalog === 'prompts' && Array.isArray(tool.arguments)
       ? ` · ${tool.arguments.length} 个参数`
       : '';
-    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : activeCatalog === 'prompts' ? '服务器未提供用途说明' : 'No description')}${resourceMime}${argumentSummary}`;
+    description.textContent = `${tool.description || tool.title || (activeCatalog === 'resources' ? tool.uri || tool.uriTemplate : activeCatalog === 'prompts' ? '服务器未提供用途说明' : '暂无说明')}${resourceMime}${argumentSummary}`;
     copy.append(name, description);
     const arrow = document.createElement('span');
     arrow.className = 'tool-item-arrow';
@@ -374,10 +374,10 @@ function selectCatalog(type) {
   if (byId('openapi-tab')?.classList.contains('active')) byId('explorer-tab').click();
   activeCatalog = type;
   if (type !== 'resources') selectedResource = null;
-  const labels = { tools: 'Tools', resources: 'Resources', prompts: '提示词' };
+  const labels = { tools: '工具', resources: '资源', prompts: '提示词' };
   byId('catalog-title').textContent = labels[type];
-  byId('tool-search').placeholder = type === 'resources' ? 'Find a resource…' : type === 'prompts' ? '搜索提示词…' : 'Find a tool…';
-  byId('tool-search').setAttribute('aria-label', type === 'prompts' ? '搜索提示词' : `Find a ${type === 'resources' ? 'resource' : 'tool'}`);
+  byId('tool-search').placeholder = type === 'resources' ? '查找资源…' : type === 'prompts' ? '搜索提示词…' : '查找工具…';
+  byId('tool-search').setAttribute('aria-label', type === 'prompts' ? '搜索提示词' : `查找${type === 'resources' ? '资源' : '工具'}`);
   byId('tool-count').textContent = String(type === 'tools' ? tools.length : type === 'resources' ? resources.length + resourceTemplates.length : prompts.length);
   for (const tab of document.querySelectorAll('.rail-tab')) {
     const active = tab.dataset.catalog === type;
@@ -388,13 +388,13 @@ function selectCatalog(type) {
   byId('tool-view').classList.add('hidden');
   byId('empty-state').classList.toggle('hidden', type !== 'tools');
   if (type === 'tools') {
-    byId('empty-title').textContent = tools.length ? 'Your tools, in one place.' : 'No tools found.';
-    byId('empty-copy').textContent = tools.length ? 'Choose a tool from the workspace to inspect its schema and run it against your MCP server.' : 'The server is connected, but it has not exposed any tools yet.';
+    byId('empty-title').textContent = tools.length ? '在此查看所有工具' : '未找到工具';
+    byId('empty-copy').textContent = tools.length ? '从工作区选择工具，查看参数结构并向 MCP 服务器发起调用。' : '服务器已连接，但尚未公开任何工具。';
   }
   byId('catalog-view').classList.toggle('hidden', type === 'tools');
   if (type !== 'tools') renderCatalog(type);
   else {
-    byId('crumb-tool').textContent = 'Explorer';
+    byId('crumb-tool').textContent = '工具浏览器';
     renderToolList();
   }
   renderToolList();
@@ -417,11 +417,11 @@ function openCatalogItem(type, item) {
   heading.className = 'catalog-detail-heading';
   const kicker = document.createElement('div');
   kicker.className = 'section-kicker';
-  kicker.textContent = type === 'prompts' ? 'MCP 提示词' : 'MCP ENTRY';
+  kicker.textContent = type === 'prompts' ? 'MCP 提示词' : 'MCP 条目';
   const title = document.createElement('h2');
-  title.textContent = item.name || item.title || item.uri || 'Unnamed entry';
+  title.textContent = item.name || item.title || item.uri || '未命名条目';
   const description = document.createElement('p');
-  description.textContent = item.description || item.title || item.uri || (type === 'prompts' ? '服务器未提供用途说明。' : 'No description provided.');
+  description.textContent = item.description || item.title || item.uri || (type === 'prompts' ? '服务器未提供用途说明。' : '暂无说明。');
   heading.append(kicker, title, description);
   panel.append(heading);
   if (type === 'prompts') {
@@ -430,7 +430,7 @@ function openCatalogItem(type, item) {
     const details = document.createElement('details');
     details.className = 'catalog-raw';
     const summary = document.createElement('summary');
-    summary.textContent = 'Entry metadata';
+    summary.textContent = '条目元数据';
     const pre = document.createElement('pre');
     pre.className = 'output-json';
     pre.textContent = JSON.stringify(item, null, 2);
@@ -455,17 +455,17 @@ function renderResourceReader(item) {
   heading.className = 'catalog-detail-heading';
   const kicker = document.createElement('div');
   kicker.className = 'section-kicker';
-  kicker.textContent = item.uriTemplate ? 'MCP RESOURCE TEMPLATE' : 'MCP RESOURCE';
+  kicker.textContent = item.uriTemplate ? 'MCP 资源模板' : 'MCP 资源';
   const title = document.createElement('h2');
-  title.textContent = item.name || item.title || item.uri || item.uriTemplate || 'Unnamed resource';
+  title.textContent = item.name || item.title || item.uri || item.uriTemplate || '未命名资源';
   const description = document.createElement('p');
-  description.textContent = item.description || 'No description provided.';
+  description.textContent = item.description || '暂无说明。';
   heading.append(kicker, title, description);
   reader.append(heading);
 
   const metadata = document.createElement('p');
   metadata.className = 'resource-metadata';
-  metadata.textContent = `${item.mimeType || 'MIME type not declared'} · ${item.uri || item.uriTemplate}`;
+  metadata.textContent = `${item.mimeType || '未声明 MIME 类型'} · ${item.uri || item.uriTemplate}`;
   reader.append(metadata);
 
   if (item.uriTemplate) {
@@ -491,7 +491,7 @@ function renderResourceReader(item) {
     submit.type = 'submit';
     submit.id = 'resource-read-template';
     submit.className = 'run-button';
-    submit.textContent = 'Read resource';
+    submit.textContent = '读取资源';
     templateForm.append(submit);
     templateForm.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -503,7 +503,7 @@ function renderResourceReader(item) {
     const readButton = document.createElement('button');
     readButton.type = 'button';
     readButton.className = 'run-button resource-read-button';
-    readButton.textContent = 'Open resource';
+    readButton.textContent = '打开资源';
     readButton.addEventListener('click', () => readResource(item.uri, item, reader));
     reader.append(readButton);
     readResource(item.uri, item, reader);
@@ -516,7 +516,7 @@ function renderResourceReader(item) {
 
 async function readResource(uri, metadata, output) {
   const button = output.querySelector('.resource-read-button, #resource-read-template');
-  if (button) { button.disabled = true; button.textContent = 'Reading…'; }
+  if (button) { button.disabled = true; button.textContent = '正在读取…'; }
   const previousOutput = output.querySelector('.resource-read-output');
   if (previousOutput) {
     revokeResourceDownload(previousOutput);
@@ -535,7 +535,7 @@ async function readResource(uri, metadata, output) {
     const contents = Array.isArray(result.contents) ? result.contents : [];
     const heading = document.createElement('div');
     heading.className = 'resource-read-heading';
-    heading.textContent = `${contents[0]?.mimeType || metadata.mimeType || 'Resource'} · ${payload.durationMs ?? 0} ms`;
+    heading.textContent = `${contents[0]?.mimeType || metadata.mimeType || '资源'} · ${payload.durationMs ?? 0} 毫秒`;
     container.append(heading);
     if (!contents.length) {
       const pre = document.createElement('pre');
@@ -557,14 +557,14 @@ async function readResource(uri, metadata, output) {
     const find = document.createElement('input');
     find.type = 'search';
     find.id = 'resource-find';
-    find.setAttribute('aria-label', 'Find in document');
-    find.placeholder = 'Find in document';
+    find.setAttribute('aria-label', '在文档中查找');
+    find.placeholder = '在文档中查找';
     const findStatus = document.createElement('span');
     findStatus.className = 'resource-find-status';
     find.addEventListener('input', () => {
       const needle = find.value.trim().toLowerCase();
       const count = needle ? countOccurrences(plainText.toLowerCase(), needle) : 0;
-      findStatus.textContent = needle ? `${count} match${count === 1 ? '' : 'es'}` : '';
+      findStatus.textContent = needle ? `${count} 处匹配` : '';
       const marks = container.querySelectorAll('mark.resource-find-match');
       marks.forEach((mark) => mark.replaceWith(document.createTextNode(mark.textContent || '')));
       if (needle) highlightText(container.querySelector('.resource-document'), needle);
@@ -572,14 +572,14 @@ async function readResource(uri, metadata, output) {
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'copy-button';
-    copy.textContent = 'Copy text ⧉';
+    copy.textContent = '复制文本 ⧉';
     copy.disabled = !plainText;
-    copy.addEventListener('click', () => copyText(plainText, copy, 'Copy text '));
+    copy.addEventListener('click', () => copyText(plainText, copy, '复制文本 '));
     const copyUri = document.createElement('button');
     copyUri.type = 'button';
     copyUri.className = 'copy-button';
-    copyUri.textContent = 'Copy URI ⧉';
-    copyUri.addEventListener('click', () => copyText(resourceUri, copyUri, 'Copy URI '));
+    copyUri.textContent = '复制 URI ⧉';
+    copyUri.addEventListener('click', () => copyText(resourceUri, copyUri, '复制 URI '));
     findRow.append(find, findStatus, copy, copyUri);
     container.append(findRow);
     const firstContentMime = String(contents[0]?.mimeType || metadata.mimeType || '').toLowerCase().split(';')[0].trim();
@@ -593,7 +593,7 @@ async function readResource(uri, metadata, output) {
       const original = { ...contents[0], mimeType: contents[0].mimeType || metadata.mimeType };
       download.href = URL.createObjectURL(resourceBlob(original));
       download.download = resourceFilename(metadata, uri, contents[0]);
-      download.textContent = 'Download original';
+      download.textContent = '下载原始文件';
       download.dataset.resourceDownload = 'true';
       container.append(download);
     }
@@ -602,10 +602,10 @@ async function readResource(uri, metadata, output) {
   } catch (error) {
     const pre = document.createElement('pre');
     pre.className = 'output-text output-error';
-    pre.textContent = error instanceof Error ? error.message : 'Could not read resource.';
+    pre.textContent = error instanceof Error ? error.message : '读取资源失败。';
     container.append(pre);
   } finally {
-    if (button) { button.disabled = false; button.textContent = 'Read resource'; }
+    if (button) { button.disabled = false; button.textContent = '读取资源'; }
   }
 }
 
@@ -615,7 +615,7 @@ function renderResourceContent(container, content, metadata, uri) {
     const image = document.createElement('img');
     image.className = 'resource-document resource-document-image';
     image.src = `data:${mimeType};base64,${content.blob}`;
-    image.alt = 'MCP resource image';
+    image.alt = 'MCP 资源图片';
     container.append(image);
     return;
   }
@@ -626,7 +626,7 @@ function renderResourceContent(container, content, metadata, uri) {
     download.href = URL.createObjectURL(resourceBlob(content));
     download.download = resourceFilename(metadata, uri, content);
     download.dataset.resourceDownload = 'true';
-    download.textContent = `Download binary content (${mimeType})`;
+    download.textContent = `下载二进制内容（${mimeType}）`;
     container.append(download);
     return;
   }
