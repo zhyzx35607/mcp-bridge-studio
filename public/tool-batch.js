@@ -6,12 +6,12 @@ const api = async (path, options = {}) => {
   if (path.endsWith('/export.csv')) {
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.error || `服务器返回 HTTP ${response.status}`);
+      throw new Error(payload.error || `服务器返回了 HTTP 状态码 ${response.status}。`);
     }
     return response;
   }
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `服务器返回 HTTP ${response.status}`);
+  if (!response.ok) throw new Error(payload.error || `服务器返回了 HTTP 状态码 ${response.status}。`);
   return payload;
 };
 
@@ -237,7 +237,7 @@ export function renderToolBatch(container, tool) {
       defaultInput.dataset.defaultFor = name;
       defaultInput.setAttribute('aria-label', `${name} 默认值`);
       if (defaultInput.tagName === 'SELECT') {
-        defaultInput.append(new Option('不设置默认值', ''), new Option('true', 'true'), new Option('false', 'false'));
+        defaultInput.append(new Option('不设置默认值', ''), new Option('是', 'true'), new Option('否', 'false'));
         if (fieldSchema.default !== undefined) defaultInput.value = String(fieldSchema.default);
       } else {
         defaultInput.type = fieldType(fieldSchema) === 'number' || fieldType(fieldSchema) === 'integer' ? 'number' : 'text';

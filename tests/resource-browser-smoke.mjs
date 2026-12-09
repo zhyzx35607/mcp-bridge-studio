@@ -38,6 +38,7 @@ try {
   const page = await context.newPage();
 
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+  assert.equal(await page.title(), "Relay · MCP 工具浏览器", "工作台标题为简体中文");
   const initialStateResponse = await page.request.get(`${baseUrl}/api/playground/state`);
   assert.ok(initialStateResponse.ok(), "应用入口启动后可读取 MCP 连接状态");
   const initialState = await initialStateResponse.json();
@@ -66,6 +67,8 @@ try {
 
   await page.locator("#resource-browser-tab").click();
   await page.waitForURL(/\/resource-browser\/?$/);
+  assert.equal(await page.title(), "资源浏览 · Relay", "资源浏览器标题为简体中文");
+  await page.getByRole("heading", { name: "选择一项资源" }).waitFor();
   await page.locator("#resource-list").waitFor();
   const ordinary = page.locator('.resource-item[data-resource-uri="docs://resource-browser/guide"]');
   await ordinary.waitFor({ state: "visible", timeout: 15_000 });
