@@ -25,7 +25,9 @@ function isSecretName(value: string): boolean {
 function safeConnectionText(value: string): string {
   return value
     .replace(/https?:\/\/[^\s<>"']+/gi, "<填写连接 URL>")
-    .replace(/\b([a-z_][a-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|authorization|credential|cookie|private[_-]?key)[a-z0-9_.-]*)\s*=\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi, `$1=${secretPlaceholder}`)
+    .replace(/(^|[=,;\s])([a-z_][a-z0-9_.-]*)(\s*=\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      (match, boundary: string, key: string, assignment: string, value: string) =>
+        `${boundary}${key}${assignment}${isSecretName(key) ? secretPlaceholder : value}`)
     .replace(/\bBearer\s+[^\s,;"']+/gi, `Bearer ${secretPlaceholder}`)
     .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9_-]{12,})\b/gi, secretPlaceholder);
 }

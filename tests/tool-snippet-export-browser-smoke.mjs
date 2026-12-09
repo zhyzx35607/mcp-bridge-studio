@@ -125,7 +125,7 @@ try {
     for (const secret of ["mcp-example-credential", "mcp-example-access-token", "mcp-example-header-secret", "mcp-example-cookie-secret", "mcp-example-custom-header-secret", "mcp-example-custom-mcp-header-secret", "mcp-example-attached-header-secret", "mcp-example-environment-secret", "mcp-private-host.example", "private-path", "mcp-example-url-secret", "mcp-example-following-password-secret", "mcp-example-following-short-option-secret"]) {
       assert.doesNotMatch(snippet, new RegExp(secret), `${language} snippet omits connection credential ${secret}`);
     }
-    assert.doesNotMatch(snippet, /(?:api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]/i, `${language} snippet does not expose connection secrets`);
+    assert.doesNotMatch(snippet, /(?:api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*(?!<填写连接凭据>)[^,\s"']+/i, `${language} snippet does not expose connection secret values`);
   }
 
   await page.locator("#result-content .output-text").getByText("Hello, Mira!", { exact: true }).waitFor();
