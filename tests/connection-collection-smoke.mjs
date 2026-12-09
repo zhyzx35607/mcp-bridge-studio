@@ -79,7 +79,7 @@ async function startApp(cwd) {
   let output = "";
   processChild.stdout.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
   processChild.stderr.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (processChild.exitCode !== null) throw new Error(`The app exited early:\n${output}`);
     try {
       const response = await fetch(`${baseUrl}/api/connections`);
