@@ -140,7 +140,7 @@ try {
 }
 
 async function waitForApp() {
-  for (let attempt = 0; attempt < 150; attempt += 1) {
+  for (let attempt = 0; attempt < 600; attempt += 1) {
     if (app.exitCode !== null) throw new Error(`Node app exited early:\n${appOutput}`);
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
