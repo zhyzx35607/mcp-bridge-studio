@@ -41,14 +41,34 @@ for (const snippet of [redactionProbe.python, redactionProbe.typescript]) {
 }
 const httpProbe = generateToolSnippets({
   toolName: "probe", arguments: {},
-  profile: { id: "http", name: "http", transport: "http", url: "https://private-host.example/mcp/path-secret?access_token=http-secret#fragment-secret" },
+  profile: { id: "http", name: "http", transport: "http", url: "https://private-host.example/mcp/path-secret?region=west&access_token=http-secret#fragment-secret" },
 });
 for (const snippet of [httpProbe.python, httpProbe.typescript]) {
-  for (const secret of ["private-host.example", "path-secret", "http-secret", "fragment-secret"]) {
-    assert.doesNotMatch(snippet, new RegExp(secret), `HTTP connection detail ${secret} is omitted`);
+  for (const secret of ["http-secret", "fragment-secret"]) {
+    assert.doesNotMatch(snippet, new RegExp(secret), `HTTP connection secret ${secret} is omitted`);
   }
-  assert.match(snippet, /MCP_SERVER_URL/);
+  assert.match(snippet, /private-host\.example\/mcp\/path-secret/, "the current HTTP server address and path are reused");
+  assert.match(snippet, /region=west/, "non-credential HTTP query parameters are reused");
+  assert.match(snippet, /access_token=<填写连接凭据>/, "credential query parameters have a visible fill-in placeholder");
 }
+assert.match(httpProbe.connectionDescription, /Streamable HTTP/);
+assert.match(httpProbe.connectionDescription, /access_token.*填写占位符/);
+assert.match(httpProbe.python, /from mcp\.client\.streamable_http import streamable_http_client/);
+assert.doesNotMatch(httpProbe.python, /streamablehttp_client/);
+const basicAuthProbe = generateToolSnippets({
+  toolName: "probe", arguments: {},
+  profile: { id: "basic", name: "basic", transport: "http", url: "https://alice:top-secret@example.test/mcp" },
+});
+for (const snippet of [basicAuthProbe.python, basicAuthProbe.typescript]) {
+  assert.doesNotMatch(snippet, /alice|top-secret/, "HTTP URL userinfo is omitted");
+  assert.match(snippet, /MCP_AUTH_USERNAME/);
+  assert.match(snippet, /MCP_AUTH_PASSWORD/);
+  assert.match(snippet, /Basic/);
+}
+assert.match(basicAuthProbe.python, /import httpx2/);
+assert.match(basicAuthProbe.python, /httpx2\.AsyncClient\(headers=headers\)/);
+assert.match(basicAuthProbe.python, /streamable_http_client\(url, http_client=http_client\)/);
+assert.match(basicAuthProbe.connectionDescription, /Basic Auth.*MCP_AUTH_USERNAME.*MCP_AUTH_PASSWORD/);
 
 const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,

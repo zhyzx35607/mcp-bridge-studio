@@ -12,14 +12,22 @@ export type ToolSnippets = {
   connectionDescription: string;
 };
 
-const secretNames = ["token", "secret", "password", "passwd", "apikey", "authorization", "bearer", "credential", "cookie", "privatekey"];
+const secretNames = new Set([
+  "token", "secret", "password", "passwd", "key", "apikey", "auth", "authorization", "bearer",
+  "credential", "cookie", "signature", "sig", "session",
+]);
 const secretPlaceholder = "<填写连接凭据>";
 const optionPattern = /^--?[a-z][a-z0-9-]*(?:=.*)?$/i;
 const headerPattern = /^(\s*([a-z][a-z0-9-]*)(\s*:\s*))/i;
 
 function isSecretName(value: string): boolean {
-  const normalized = value.replace(/^-+/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return secretNames.some((name) => normalized.includes(name));
+  const normalized = value
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase();
+  const words = normalized.split("_");
+  return words.some((word) => secretNames.has(word)) || secretNames.has(normalized.replaceAll("_", ""));
 }
 
 function safeConnectionText(value: string): string {
@@ -106,22 +114,84 @@ function pythonValue(value: unknown): string {
 function connectionConfig(profile: ConnectionProfile): { python: string; typescript: string; description: string } {
   if (profile.transport === "stdio") {
     const args = safeArgs(profile.args);
-    const command = JSON.stringify(profile.command);
+    const command = JSON.stringify(safeConnectionText(profile.command));
     const pythonArgs = JSON.stringify(args);
     const tsArgs = JSON.stringify(args, null, 2);
-    const cwdPython = profile.cwd ? `, cwd=${JSON.stringify(profile.cwd)}` : "";
-    const cwdTs = profile.cwd ? `, cwd: ${JSON.stringify(profile.cwd)}` : "";
+    const cwd = profile.cwd ? safeConnectionText(profile.cwd) : undefined;
+    const cwdPython = cwd ? `, cwd=${JSON.stringify(cwd)}` : "";
+    const cwdTs = cwd ? `, cwd: ${JSON.stringify(cwd)}` : "";
     return {
       description: "当前连接：stdio；启动命令已沿用，凭据参数已替换为填写占位符。",
       python: `server = StdioServerParameters(command=${command}, args=${pythonArgs}${cwdPython})`,
       typescript: `const transport = new StdioClientTransport({\n  command: ${command},\n  args: ${tsArgs}${cwdTs}\n});`,
     };
   }
-  const url = "MCP_SERVER_URL";
+  const endpoint = safeHttpEndpoint(profile.url);
+  const pythonCredentialNote = endpoint.credentialParameters.length
+    ? `# 连接凭据参数已替换为 <填写连接凭据>，请填写当前服务所需的实际值。\n`
+    : "";
+  const typescriptCredentialNote = endpoint.credentialParameters.length
+    ? `// 连接凭据参数已替换为 <填写连接凭据>，请填写当前服务所需的实际值。\n`
+    : "";
+  const basicAuthNote = endpoint.basicAuth
+    ? "\n# 原连接 URL 含 Basic Auth；请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD。"
+    : "";
+  const typescriptBasicAuthNote = endpoint.basicAuth
+    ? "\n// 原连接 URL 含 Basic Auth；请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD。"
+    : "";
+  const credentialDescription = [
+    endpoint.credentialParameters.length
+      ? `凭据参数 ${endpoint.credentialParameters.join("、")} 已替换为填写占位符`
+      : "",
+    endpoint.basicAuth ? "原 URL 的 Basic Auth 凭据已移除，请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD" : "",
+  ].filter(Boolean).join("；");
+  const pythonAuth = endpoint.basicAuth
+    ? `headers = {}
+auth_username = os.getenv("MCP_AUTH_USERNAME")
+auth_password = os.getenv("MCP_AUTH_PASSWORD")
+if auth_username is not None and auth_password is not None:
+    headers["Authorization"] = "Basic " + base64.b64encode(f"{auth_username}:{auth_password}".encode()).decode()
+`
+    : "";
+  const typescriptAuth = endpoint.basicAuth
+    ? `const headers: Record<string, string> = {};
+const authUsername = process.env.MCP_AUTH_USERNAME;
+const authPassword = process.env.MCP_AUTH_PASSWORD;
+if (authUsername !== undefined && authPassword !== undefined) {
+  headers.Authorization = "Basic " + Buffer.from(authUsername + ":" + authPassword).toString("base64");
+}
+`
+    : "";
+  const pythonHeaders = endpoint.basicAuth ? ", headers=headers" : "";
+  const typescriptOptions = endpoint.basicAuth ? ", { requestInit: { headers } }" : "";
   return {
-    description: "当前连接：Streamable HTTP；请通过 MCP_SERVER_URL 填写端点地址及所需凭据，示例不会导出连接 URL。",
-    python: `url = os.environ[${JSON.stringify(url)}]`,
-    typescript: `const url = process.env.${url};\nif (!url) throw new Error("请先设置 ${url}");\nconst transport = new StreamableHTTPClientTransport(new URL(url));`,
+    description: `当前连接：Streamable HTTP；已沿用脱敏后的服务地址与路径${credentialDescription ? `；${credentialDescription}` : "；未导出连接密钥"}。`,
+    python: `${pythonCredentialNote}${basicAuthNote}url = ${JSON.stringify(endpoint.url)}\n${pythonAuth}`,
+    typescript: `${typescriptCredentialNote}${typescriptBasicAuthNote}const url = new URL(${JSON.stringify(endpoint.url)});\n${typescriptAuth}const transport = new StreamableHTTPClientTransport(url${typescriptOptions});`,
+  };
+}
+
+function safeHttpEndpoint(value: string): { url: string; credentialParameters: string[]; basicAuth: boolean } {
+  const endpoint = new URL(value);
+  const basicAuth = Boolean(endpoint.username || endpoint.password);
+  endpoint.username = "";
+  endpoint.password = "";
+  endpoint.hash = "";
+
+  const credentialParameters: string[] = [];
+  const parameters = [...endpoint.searchParams.entries()].map(([name, parameterValue]) => {
+    if (!isSecretName(name)) return [name, parameterValue] as const;
+    credentialParameters.push(name);
+    return [name, secretPlaceholder] as const;
+  });
+  endpoint.search = "";
+  for (const [name, parameterValue] of parameters) endpoint.searchParams.append(name, parameterValue);
+
+  const encodedPlaceholder = encodeURIComponent(secretPlaceholder);
+  return {
+    url: endpoint.toString().replaceAll(encodedPlaceholder, secretPlaceholder),
+    credentialParameters,
+    basicAuth,
   };
 }
 
@@ -134,10 +204,17 @@ export function generateToolSnippets(input: ToolSnippetInput): ToolSnippets {
 
   const pythonConnectionImports = input.profile.transport === "stdio"
     ? "from mcp.client.stdio import stdio_client\nfrom mcp import ClientSession, StdioServerParameters"
-    : "import os\nfrom mcp.client.streamable_http import streamablehttp_client\nfrom mcp import ClientSession";
+    : `from mcp.client.streamable_http import streamable_http_client
+from mcp import ClientSession${connection.python.includes("MCP_AUTH_USERNAME") ? "\nimport base64\nimport os\nimport httpx2" : ""}`;
   const pythonConnect = input.profile.transport === "stdio"
     ? `async with stdio_client(server) as (read_stream, write_stream):`
-    : `async with streamablehttp_client(url) as (read_stream, write_stream, _):`;
+    : connection.python.includes("MCP_AUTH_USERNAME")
+      ? `async with httpx2.AsyncClient(headers=headers) as http_client:
+        async with streamable_http_client(url, http_client=http_client) as (read_stream, write_stream, _):`
+      : `async with streamable_http_client(url) as (read_stream, write_stream, _):`;
+  const pythonSessionIndent = input.profile.transport === "http" && connection.python.includes("MCP_AUTH_USERNAME")
+    ? "            "
+    : "        ";
   const typescriptImports = input.profile.transport === "stdio"
     ? `import { Client } from "@modelcontextprotocol/sdk/client/index.js";\nimport { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";`
     : `import { Client } from "@modelcontextprotocol/sdk/client/index.js";\nimport { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";`;
@@ -153,11 +230,11 @@ ${connection.python}
 
 async def main():
     ${pythonConnect}
-        async with ClientSession(read_stream, write_stream) as session:
-            await session.initialize()
-            # 修改这里的参数后即可复用本次调用。
-            result = await session.call_tool(${name}, arguments=${pythonArgs})
-            print(result)
+${pythonSessionIndent}async with ClientSession(read_stream, write_stream) as session:
+${pythonSessionIndent}    await session.initialize()
+${pythonSessionIndent}    # 修改这里的参数后即可复用本次调用。
+${pythonSessionIndent}    result = await session.call_tool(${name}, arguments=${pythonArgs})
+${pythonSessionIndent}    print(result)
 
 asyncio.run(main())`,
     typescript: `// 安装依赖：npm install @modelcontextprotocol/sdk

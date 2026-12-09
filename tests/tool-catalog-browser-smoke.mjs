@@ -50,6 +50,7 @@ try {
     "--api-key",
     exampleCredential,
     "--token",
+    exampleCredential,
     "--verbose",
     `--X-Api-Key=${exampleCredential}`,
   ].join("\n"));
@@ -134,32 +135,33 @@ try {
   assert.ok(explorerCall.ok(), `Explorer call returned HTTP ${explorerCall.status()}`);
   const explorerPayload = await explorerCall.json();
   assert.equal(explorerPayload.result.structuredContent.greeting, "Hello, Ada.", "Open in Explorer hands the selected tool to the existing execution flow");
-  await page.locator("#tool-snippets").waitFor({ state: "visible" });
-  assert.match(await page.locator("#snippet-connection").textContent(), /stdio/i);
+  await page.locator("#tool-snippet-export").waitFor({ state: "visible" });
+  assert.match(await page.locator("#snippet-connection-description").textContent(), /stdio/i);
+  const snippetCode = page.locator("#tool-snippet-code");
   const explorerSnippets = {
-    python: await page.locator("#python-snippet").textContent(),
-    typescript: await page.locator("#typescript-snippet").textContent(),
+    python: await snippetCode.textContent(),
   };
+  await page.locator('#tool-snippet-export [data-snippet-language="typescript"]').click();
+  explorerSnippets.typescript = await snippetCode.textContent();
   assertSnippets(explorerSnippets, "greet", explorerPayload.request.params.arguments, firstServer, [
     firstServer,
     "--api-key",
-    "<请自行填写凭据>",
+    "<填写连接凭据>",
     "--token",
-    "<请自行填写凭据>",
+    "<填写连接凭据>",
     "--verbose",
-    "--X-Api-Key=<请自行填写凭据>",
+    "--X-Api-Key=<填写连接凭据>",
   ]);
   for (const [language, code] of Object.entries(explorerSnippets)) {
     assert.ok(!code.includes(exampleCredential), `${language} hides connection credentials`);
     assert.match(code, /--api-key/);
     assert.match(code, /--X-Api-Key/);
-    assert.match(code, /请自行填写凭据/);
-    await page.locator(`#tool-snippets [data-snippet-language="${language}"]`).click();
-    await page.locator(`#${language}-snippet`).waitFor({ state: "visible" });
-    assert.equal(await page.locator(`#tool-snippets [data-snippet-language="${language}"]`).getAttribute("aria-selected"), "true");
-    const copy = page.locator("#tool-snippets [data-copy-snippet]");
+    assert.match(code, /填写连接凭据/);
+    await page.locator(`#tool-snippet-export [data-snippet-language="${language}"]`).click();
+    assert.equal(await page.locator(`#tool-snippet-export [data-snippet-language="${language}"]`).getAttribute("aria-selected"), "true");
+    const copy = page.locator("#copy-tool-snippet");
     await copy.click();
-    await page.waitForFunction(() => document.querySelector("#tool-snippets [data-copy-snippet]")?.textContent?.includes("已复制"));
+    await page.waitForFunction(() => document.querySelector("#copy-tool-snippet")?.textContent?.includes("已复制"));
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `Explorer ${language} copy preserves the complete example`);
   }
 
@@ -177,16 +179,16 @@ try {
 }
 
 function assertSnippets(snippets, toolName, args, server, sanitizedServerArguments = [server]) {
-  const pythonName = snippets.python.match(/tool_name = (.+)\n/);
-  const pythonArguments = snippets.python.match(/arguments = json\.loads\((.+)\)/);
-  const pythonServerArguments = snippets.python.match(/^\s+args=(\[[^\n]*\]),?$/m);
-  const typescriptName = snippets.typescript.match(/const toolName = (.+);\n/);
-  const typescriptArguments = snippets.typescript.match(/const argumentsObject = ([\s\S]*?);\n/);
-  const typescriptServerArguments = snippets.typescript.match(/^\s+args: (\[[^\n]*\]),$/m);
-  assert.equal(JSON.parse(pythonName?.[1]), toolName);
-  assert.deepEqual(JSON.parse(JSON.parse(pythonArguments?.[1])), args, "Python reproduces the actual call arguments");
-  assert.equal(JSON.parse(typescriptName?.[1]), toolName);
-  assert.deepEqual(JSON.parse(typescriptArguments?.[1]), args, "TypeScript reproduces the actual call arguments");
+  const pythonCall = snippets.python.match(/session\.call_tool\((.+?), arguments=([^\n]+)\)/);
+  const pythonServerArguments = snippets.python.match(/\bargs=(\[[^\n]*?\])(?:,|\))/);
+  const typescriptCall = snippets.typescript.match(/client\.callTool\(\{\s*name: (.+?), arguments: ([\s\S]*?)\s*\}\);/);
+  const typescriptServerArguments = snippets.typescript.match(/\bargs:\s*(\[[\s\S]*?\])(?=,\s*cwd|\s*\}\))/);
+  assert.ok(pythonCall, "Python calls the tool with the actual arguments");
+  assert.ok(typescriptCall, "TypeScript calls the tool with the actual arguments");
+  assert.equal(JSON.parse(pythonCall[1]), toolName);
+  assert.deepEqual(parsePythonValue(pythonCall[2]), args, "Python reproduces the actual call arguments");
+  assert.equal(JSON.parse(typescriptCall[1]), toolName);
+  assert.deepEqual(JSON.parse(typescriptCall[2]), args, "TypeScript reproduces the actual call arguments");
   assert.ok(pythonServerArguments, "Python preserves the current connection arguments");
   assert.ok(typescriptServerArguments, "TypeScript preserves the current connection arguments");
   assert.deepEqual(JSON.parse(pythonServerArguments[1]), sanitizedServerArguments, "Python redacts secrets and preserves adjacent flags");
@@ -197,6 +199,21 @@ function assertSnippets(snippets, toolName, args, server, sanitizedServerArgumen
     assert.ok(code.includes(JSON.stringify(projectRoot)), "the current connection working directory is preserved");
     assert.match(code, /stdio/);
   }
+}
+
+function parsePythonValue(value) {
+  if (value === "None") return null;
+  if (value === "True") return true;
+  if (value === "False") return false;
+  if (value.startsWith("\"")) return JSON.parse(value);
+  if (value.startsWith("[")) return value.slice(1, -1).split(", ").map(parsePythonValue);
+  if (value.startsWith("{")) {
+    return Object.fromEntries(value.slice(1, -1).split(", ").map((entry) => {
+      const separator = entry.indexOf(": ");
+      return [JSON.parse(entry.slice(0, separator)), parsePythonValue(entry.slice(separator + 2))];
+    }));
+  }
+  return Number(value);
 }
 
 async function waitForApp() {

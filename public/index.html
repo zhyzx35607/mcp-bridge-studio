@@ -140,15 +140,14 @@
                 <div class="result-footer"><span id="result-kind">暂无结果</span><span id="result-duration"></span><button type="button" class="copy-button hidden" id="copy-result">复制结果 <span>⧉</span></button></div>
                 <details class="raw-result-details hidden" id="raw-result-details"><summary>查看原始 JSON 结果</summary><pre id="raw-result-json" class="output-json"></pre></details>
                 <details class="request-details hidden" id="request-details"><summary>JSON-RPC 请求</summary><pre id="request-json" class="output-json"></pre><button type="button" class="copy-button" id="copy-request">复制请求示例 <span>⧉</span></button></details>
-                <section class="tool-snippets hidden" id="tool-snippets" aria-label="可复用工具调用示例">
-                  <div class="tool-snippets-heading"><div><div class="section-kicker">可复用代码</div><p id="snippet-connection"></p></div></div>
+                <section class="tool-snippets hidden" id="tool-snippet-export" aria-label="可复用工具调用示例">
+                  <div class="tool-snippets-heading"><div><div class="section-kicker">可复用代码</div><p id="snippet-connection-description"></p></div></div>
                   <div class="tool-snippet-tabs" role="tablist" aria-label="代码语言">
-                    <button type="button" class="tool-snippet-tab active" role="tab" aria-selected="true" data-snippet-language="python">Python</button>
-                    <button type="button" class="tool-snippet-tab" role="tab" aria-selected="false" data-snippet-language="typescript">TypeScript</button>
-                    <button type="button" class="copy-button" data-copy-snippet="active">复制示例 <span>⧉</span></button>
+                    <button type="button" class="tool-snippet-tab active" id="snippet-language-python" role="tab" aria-selected="true" data-snippet-language="python">Python</button>
+                    <button type="button" class="tool-snippet-tab" id="snippet-language-typescript" role="tab" aria-selected="false" data-snippet-language="typescript">TypeScript</button>
+                    <button type="button" class="copy-button" id="copy-tool-snippet">复制示例 <span>⧉</span></button>
                   </div>
-                  <pre class="tool-snippet-preview" id="python-snippet" data-snippet-panel="python"></pre>
-                  <pre class="tool-snippet-preview hidden" id="typescript-snippet" data-snippet-panel="typescript"></pre>
+                  <pre class="tool-snippet-preview" id="tool-snippet-code"></pre>
                 </section>
               </section>
             </div>
