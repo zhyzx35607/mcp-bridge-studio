@@ -158,7 +158,13 @@ npm run smoke:tool-catalog
 
 工具调用成功后，在结果详情的“可复用代码”区域选择 Python 或 TypeScript，即可查看并复制示例。示例包含本次调用的工具名称、参数结构、连接方式和对应 MCP SDK 的安装提示；参数值来自刚才的调用，可在复制后根据项目需要调整。
 
-示例会沿用当前连接配置中的非敏感部分：stdio 命令、参数和工作目录，或 Streamable HTTP 地址、路径及非凭据查询参数。连接密钥不会写入示例；识别出的凭据查询参数会保留参数名，并将值替换为“请自行填写凭据”占位值。若 HTTP 地址使用 Basic Auth，示例会移除 URL 中的用户名和密码，并提示通过 `MCP_AUTH_USERNAME` 与 `MCP_AUTH_PASSWORD` 环境变量填写。运行前请补齐凭据，并避免把密钥写入代码或提交到版本库。
+示例会沿用当前连接配置中的非敏感部分：stdio 命令、参数和工作目录，或 Streamable HTTP 地址、路径及非凭据查询参数。连接密钥不会写入示例；识别出的凭据查询参数会保留参数名，并将值替换为“填写连接凭据”占位值。若 HTTP 地址使用 Basic Auth，示例会移除 URL 中的用户名和密码，并提示通过 `MCP_AUTH_USERNAME` 与 `MCP_AUTH_PASSWORD` 环境变量填写。运行前请补齐凭据，并避免把密钥写入代码或提交到版本库。
+
+运行浏览器冒烟检查可启动应用并连接真实的本地 MCP 示例服务器，调用 `compose_greeting`，核对两种语言示例中的工具参数、连接说明、复制结果与凭据脱敏：
+
+```sh
+npm run smoke:tool-snippet-export
+```
 
 ## MCP 工具批量运行
 
