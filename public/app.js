@@ -21,6 +21,8 @@ let selectedResource = null;
 let lastOutput = '';
 let lastRequest = '';
 let rawResult = '';
+let currentToolSnippets = null;
+let currentSnippetLanguage = 'python';
 let activeCall = 0;
 let recentCalls = [];
 let recentResources = loadRecentResources();
@@ -1590,7 +1592,27 @@ function resetResult() {
   byId('raw-result-json').textContent = '';
   byId('raw-result-details').open = false;
   byId('raw-result-details').classList.add('hidden');
+  currentToolSnippets = null;
+  currentSnippetLanguage = 'python';
+  byId('tool-snippet-export').classList.add('hidden');
+  byId('tool-snippet-code').textContent = '';
+  byId('snippet-connection-description').textContent = '';
+  updateSnippetLanguageButtons();
   byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>';
+}
+
+function updateSnippetLanguageButtons() {
+  byId('snippet-language-python').setAttribute('aria-pressed', String(currentSnippetLanguage === 'python'));
+  byId('snippet-language-typescript').setAttribute('aria-pressed', String(currentSnippetLanguage === 'typescript'));
+}
+
+function showToolSnippets(snippets) {
+  currentToolSnippets = snippets && typeof snippets.python === 'string' && typeof snippets.typescript === 'string' ? snippets : null;
+  currentSnippetLanguage = 'python';
+  byId('tool-snippet-export').classList.toggle('hidden', !currentToolSnippets);
+  byId('snippet-connection-description').textContent = currentToolSnippets?.connectionDescription || '';
+  byId('tool-snippet-code').textContent = currentToolSnippets?.[currentSnippetLanguage] || '';
+  updateSnippetLanguageButtons();
 }
 
 function formatMediaSize(sizeBytes) {
@@ -1621,7 +1643,7 @@ function appendMediaInfo(block, media, mimeType) {
   block.append(download);
 }
 
-function renderResult(result, request, durationMs, artifacts = [], mediaResults = []) {
+function renderResult(result, request, durationMs, artifacts = [], mediaResults = [], snippets) {
   const content = byId('result-content');
   content.replaceChildren();
   const outputStrings = [];
@@ -1787,6 +1809,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
   byId('request-json').textContent = lastRequest;
   byId('request-details').classList.toggle('hidden', !request);
   byId('copy-result').classList.toggle('hidden', !lastOutput);
+  showToolSnippets(reportedError ? null : snippets);
   setResultState(reportedError ? 'error' : 'success', reportedError ? '工具错误' : '已完成');
 }
 
@@ -1820,7 +1843,7 @@ async function runTool(event) {
       for (const artifact of callArtifacts) byId.set(artifact.id, artifact);
       galleryArtifacts = [...byId.values()].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
       renderGallery();
-      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia);
+      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets);
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
       await refreshGallery();
     }
@@ -2370,6 +2393,17 @@ byId('compare-artifacts').addEventListener('click', () => {
 });
 byId('close-artifact-dialog').addEventListener('click', () => byId('artifact-viewer').close());
 byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), '复制请求示例 '));
+byId('snippet-language-python').addEventListener('click', () => {
+  currentSnippetLanguage = 'python';
+  byId('tool-snippet-code').textContent = currentToolSnippets?.python || '';
+  updateSnippetLanguageButtons();
+});
+byId('snippet-language-typescript').addEventListener('click', () => {
+  currentSnippetLanguage = 'typescript';
+  byId('tool-snippet-code').textContent = currentToolSnippets?.typescript || '';
+  updateSnippetLanguageButtons();
+});
+byId('copy-tool-snippet').addEventListener('click', () => copyText(byId('tool-snippet-code').textContent, byId('copy-tool-snippet'), '复制代码 '));
 byId('copy-result').addEventListener('click', async () => {
   if (!lastOutput) return;
   await copyText(lastOutput, byId('copy-result'), '复制结果 ');

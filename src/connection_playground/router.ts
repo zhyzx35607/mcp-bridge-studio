@@ -7,6 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ArtifactStore } from "../artifact_gallery/store.js";
 import { ToolMediaResultStore } from "../tool_media_results/store.js";
+import { generateToolSnippets } from "../tool_snippet_export/generator.js";
 
 export type StdioProfile = {
   id: string;
@@ -367,7 +368,10 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     try {
       const result = await active.client.callTool({ name, arguments: args });
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
-      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result), media: media.capture(name, result) });
+      const snippets = result && typeof result === "object" && "isError" in result && result.isError === true
+        ? undefined
+        : generateToolSnippets({ toolName: name, arguments: args, profile: active.profile });
+      response.json({ result, ...(snippets ? { snippets } : {}), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result), media: media.capture(name, result) });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
