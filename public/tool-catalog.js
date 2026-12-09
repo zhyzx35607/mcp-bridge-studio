@@ -461,7 +461,7 @@ function renderDetail() {
   const result = document.createElement('section');
   result.className = 'tool-catalog-run-result hidden';
   result.setAttribute('aria-live', 'polite');
-  result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">CALL RESULT</span><button type="button" class="workflow-button secondary" data-copy-result>Copy</button></div><pre></pre>';
+  result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">CALL RESULT</span><button type="button" class="workflow-button secondary" data-copy-result>Copy</button></div><div class="tool-catalog-run-content" data-call-content></div><details class="tool-catalog-raw-result"><summary>View raw result</summary><pre data-raw-result></pre></details>';
   fields.append(result);
   const snippets = document.createElement('section');
   snippets.className = 'tool-catalog-snippets';
@@ -490,7 +490,7 @@ function renderDetail() {
   fields.addEventListener('input', () => renderSnippets(tool, fields));
   fields.addEventListener('change', () => renderSnippets(tool, fields));
   fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run); });
-  result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('pre').textContent, event.currentTarget));
+  result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('[data-raw-result]').textContent, event.currentTarget));
   detail.append(intro, renderExamples(tool, fields), fields, snippets);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
@@ -513,25 +513,134 @@ async function runCatalogTool(tool, form, result, button) {
   button.disabled = true;
   button.textContent = 'Running…';
   result.classList.remove('hidden');
-  result.querySelector('pre').textContent = 'Calling the connected server…';
+  result.querySelector('[data-call-content]').textContent = 'Calling the connected server…';
+  result.querySelector('[data-raw-result]').textContent = '';
+  result.querySelector('.tool-catalog-raw-result').open = false;
   try {
     const payload = await catalogApi(`/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/call`, {
       method: 'POST', body: JSON.stringify({ arguments: args }),
     });
     const output = payload.result ?? payload;
-    result.querySelector('pre').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
+    result.querySelector('[data-raw-result]').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
+    renderCatalogCallResult(output, payload.media, result.querySelector('[data-call-content]'));
     const id = toolId(tool);
     recents = [id, ...recents.filter((entry) => entry !== id)].slice(0, 12);
     localStorage.setItem(RECENTS_KEY, JSON.stringify(recents));
     renderList();
     setNotice(`Completed ${tool.name} on ${tool.server || 'the connected server'}.`);
   } catch (error) {
-    result.querySelector('pre').textContent = error instanceof Error ? error.message : 'The tool call failed.';
+    const message = error instanceof Error ? error.message : 'The tool call failed.';
+    result.querySelector('[data-call-content]').textContent = message;
+    result.querySelector('[data-raw-result]').textContent = message;
     setNotice('The tool call failed. Review the result details and try again.', true);
   } finally {
     button.disabled = false;
     button.innerHTML = '<span aria-hidden="true">▶</span> Run tool';
   }
+}
+
+function renderCatalogCallResult(result, mediaResults, target) {
+  target.replaceChildren();
+  const items = Array.isArray(result?.content) ? result.content : [];
+  const media = Array.isArray(mediaResults) ? mediaResults : [];
+  if (!items.length) {
+    const output = document.createElement('pre');
+    output.className = typeof result === 'string' ? 'output-text' : 'output-json';
+    output.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+    target.append(output);
+    return;
+  }
+
+  for (const [contentIndex, item] of items.entries()) {
+    const block = document.createElement('div');
+    block.className = 'output-block';
+    block.dataset.contentIndex = String(contentIndex);
+    const label = document.createElement('div');
+    label.className = 'output-label';
+    label.textContent = item?.type === 'text' ? (result.isError ? 'Tool error' : 'Text')
+      : item?.type === 'image' ? 'Image'
+        : item?.type === 'audio' ? 'Audio'
+          : item?.type ? `${item.type} content` : 'Content';
+    block.append(label);
+
+    const descriptor = media.find((candidate) => candidate.contentIndex === contentIndex);
+    if ((item?.type === 'image' || item?.type === 'audio') && descriptor?.previewUrl && descriptor?.downloadUrl) {
+      const mimeType = descriptor.mimeType || item.mimeType || `${item.type}/*`;
+      if (item.type === 'image') {
+        const image = document.createElement('img');
+        image.className = 'tool-media-image';
+        image.src = descriptor.previewUrl;
+        image.alt = descriptor.name || 'Image returned by the tool';
+        block.append(image);
+      } else {
+        const audio = document.createElement('audio');
+        audio.className = 'tool-media-audio';
+        audio.controls = true;
+        audio.preload = 'metadata';
+        const source = document.createElement('source');
+        source.src = descriptor.previewUrl;
+        source.type = mimeType;
+        const note = document.createElement('p');
+        note.className = 'tool-media-note hidden';
+        note.setAttribute('role', 'status');
+        note.textContent = 'This browser could not play the audio. Download the original file.';
+        const showPlaybackNote = () => note.classList.remove('hidden');
+        audio.addEventListener('error', showPlaybackNote);
+        source.addEventListener('error', showPlaybackNote);
+        if (!audio.canPlayType(mimeType)) showPlaybackNote();
+        audio.append(source);
+        block.append(audio, note);
+      }
+      const info = document.createElement('div');
+      info.className = 'tool-media-info';
+      const size = formatCatalogMediaSize(descriptor.sizeBytes);
+      info.textContent = [descriptor.name || 'Media file', mimeType, size].filter(Boolean).join(' · ');
+      const download = document.createElement('a');
+      download.className = 'tool-media-download';
+      download.href = descriptor.downloadUrl;
+      download.download = descriptor.name || '';
+      download.textContent = 'Download original file';
+      block.append(info, download);
+    } else if (item?.type === 'image' || item?.type === 'audio') {
+      const note = document.createElement('p');
+      note.className = 'tool-media-note';
+      note.setAttribute('role', 'status');
+      note.textContent = item.type === 'image'
+        ? 'Image data is unavailable for preview. Expand the raw result to inspect it.'
+        : 'Audio data is unavailable. Expand the raw result to inspect it.';
+      block.append(note);
+      if (typeof item.mimeType === 'string') {
+        const info = document.createElement('div');
+        info.className = 'tool-media-info';
+        info.textContent = item.mimeType;
+        block.append(info);
+      }
+    } else if (item?.type === 'text') {
+      const output = document.createElement('pre');
+      output.className = 'output-text';
+      output.textContent = typeof item.text === 'string' ? item.text : '';
+      block.append(output);
+    } else {
+      const output = document.createElement('pre');
+      output.className = 'output-json';
+      output.textContent = JSON.stringify(item, null, 2);
+      block.append(output);
+    }
+    target.append(block);
+  }
+}
+
+function formatCatalogMediaSize(sizeBytes) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return '';
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let size = sizeBytes / 1024;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unitIndex]}`;
 }
 
 function render() {

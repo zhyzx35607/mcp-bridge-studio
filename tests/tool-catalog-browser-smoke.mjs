@@ -93,7 +93,7 @@ try {
   const call = await callResponse.json();
   assert.equal(call.result.structuredContent.notes.length, 2, "the second server returned real Markdown notes through the bridge");
   assert.match(call.result.structuredContent.notes[0].content, /本地笔记工作流/);
-  await page.locator(".tool-catalog-run-result pre").getByText("本地笔记工作流").waitFor();
+  await page.locator(".tool-catalog-run-result [data-call-content] .output-text").getByText("本地笔记工作流").waitFor();
 
   await page.locator('#tool-catalog-filters [data-filter="recent"]').click();
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "the just-run tool appears in Recent");

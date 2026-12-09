@@ -49,7 +49,7 @@ try {
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
   try {
-    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 45_000 });
+    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("已连接"), undefined, { timeout: 45_000 });
   } catch (error) {
     const label = await page.locator("#connection-label").textContent().catch(() => "");
     const hint = await page.locator("#connection-hint").textContent().catch(() => "");
@@ -75,11 +75,14 @@ try {
   const blocks = page.locator("#result-content .output-block");
   await page.locator("#result-content .tool-media-image").waitFor({ state: "visible" });
   await page.locator("#result-content .tool-media-audio").waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector("#result-content .tool-media-image")?.naturalWidth > 0);
   assert.equal(await blocks.count(), 4, "界面保持文字、图片、文字、音频顺序");
   assert.match(await blocks.nth(0).textContent(), /原创媒体示例/);
   assert.match(await blocks.nth(2).textContent(), /由浏览器冒烟验证/);
   assert.match(await blocks.nth(1).textContent(), /image\/png/);
   assert.match(await blocks.nth(3).textContent(), /audio\/wav/);
+  assert.match(await blocks.nth(1).locator(".tool-media-info").textContent(), /暮色山谷-[a-f0-9]{8}\.png.*image\/png.*2\.1 KB/);
+  assert.match(await blocks.nth(3).locator(".tool-media-info").textContent(), /提示音-[a-f0-9]{8}\.wav.*audio\/wav.*58 KB/);
   assert.equal(await page.locator("#raw-result-details").isVisible(), true, "保留原始 JSON 结果入口");
   await page.locator("#raw-result-details").locator("summary").click();
   await page.waitForFunction(() => document.querySelector("#raw-result-json")?.textContent?.includes("iVBORw0KGgo"));
@@ -93,6 +96,13 @@ try {
   const audioDownloadUrl = new URL(await blocks.nth(3).locator(".tool-media-download").getAttribute("href"), baseUrl).href;
   await assertMediaResponse(imageDownloadUrl, imagePath, "image/png", "attachment");
   await assertMediaResponse(audioDownloadUrl, audioPath, "audio/wav", "attachment");
+  for (const [blockIndex, expectedPath, extension] of [[1, imagePath, ".png"], [3, audioPath, ".wav"]]) {
+    const downloadPromise = page.waitForEvent("download");
+    await blocks.nth(blockIndex).locator(".tool-media-download").click();
+    const download = await downloadPromise;
+    assert.ok(download.suggestedFilename().endsWith(extension), "结果页下载文件名保留原始格式");
+    assert.deepEqual(await readFile(await download.path()), await readFile(expectedPath), "结果页下载字节与示例服务器源文件一致");
+  }
 
   const audio = page.locator(".tool-media-audio");
   await audio.evaluate(async (element) => {
@@ -115,6 +125,71 @@ try {
   assert.ok(textCall.ok(), `纯文字工具调用返回 HTTP ${textCall.status()}`);
   await page.locator("#result-content .output-text").getByText("纯文字工具结果仍可按普通 MCP 文本内容查看。", { exact: true }).waitFor();
   assert.equal(await page.locator("#result-content .tool-media-image, #result-content .tool-media-audio").count(), 0, "纯文字结果不生成媒体控件");
+
+  const saveProfilePromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/connections` && response.request().method() === "POST");
+  await page.locator("#save-profile").click();
+  const saveProfileResponse = await saveProfilePromise;
+  assert.ok(saveProfileResponse.ok(), `保存媒体示例连接返回 HTTP ${saveProfileResponse.status()}`);
+  const savedProfile = (await saveProfileResponse.json()).connection;
+  assert.ok(savedProfile?.id, "媒体示例连接已保存，可从工具目录接入");
+
+  await page.locator("#tool-catalog-tab").click();
+  await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  await page.locator("#tool-catalog-profile").selectOption(savedProfile.id);
+  const catalogConnectPromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/playground/connect/add` && response.request().method() === "POST");
+  await page.locator("#tool-catalog-connect-button").click();
+  const catalogConnectResponse = await catalogConnectPromise;
+  assert.ok(catalogConnectResponse.ok(), `工具目录连接返回 HTTP ${catalogConnectResponse.status()}`);
+  await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("1 connected server"), undefined, { timeout: 45_000 });
+
+  await page.locator("#tool-catalog-search").fill("show_media_gallery");
+  const catalogGalleryTool = page.locator(".tool-catalog-item").filter({ hasText: "show_media_gallery" });
+  await catalogGalleryTool.locator(".tool-catalog-item-main").click();
+  await page.locator("#tool-catalog-detail h3").getByText("show_media_gallery", { exact: true }).waitFor();
+  await page.locator('#tool-catalog-detail [data-field="caption"]').fill("目录详情中的媒体调用说明。");
+  const catalogCallPromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${encodeURIComponent(savedProfile.id)}/show_media_gallery/call`) && response.request().method() === "POST");
+  await page.locator("#tool-catalog-detail .tool-catalog-run-actions button[type=submit]").click();
+  const catalogCallResponse = await catalogCallPromise;
+  assert.ok(catalogCallResponse.ok(), `目录详情媒体工具调用返回 HTTP ${catalogCallResponse.status()}`);
+  const catalogPayload = await catalogCallResponse.json();
+  assert.deepEqual(catalogPayload.result.content.map((item) => item.type), ["text", "image", "text", "audio"], "工具目录收到真实 MCP 返回的混合内容顺序");
+  assert.equal(catalogPayload.media.length, 2, "工具目录识别两类媒体内容块");
+  assert.deepEqual(catalogPayload.media.map((item) => item.contentIndex), [1, 3]);
+
+  const catalogResult = page.locator("#tool-catalog-detail .tool-catalog-run-result");
+  const catalogBlocks = catalogResult.locator("[data-call-content] .output-block");
+  await catalogResult.locator("[data-call-content] .tool-media-image").waitFor({ state: "visible" });
+  await catalogResult.locator("[data-call-content] .tool-media-audio").waitFor({ state: "visible" });
+  assert.equal(await catalogBlocks.count(), 4, "目录详情按原顺序呈现文字、图片、文字和音频");
+  assert.match(await catalogBlocks.nth(0).textContent(), /原创媒体示例/);
+  assert.match(await catalogBlocks.nth(1).textContent(), /image\/png/);
+  assert.match(await catalogBlocks.nth(2).textContent(), /目录详情中的媒体调用说明/);
+  assert.match(await catalogBlocks.nth(3).textContent(), /audio\/wav/);
+  const catalogImageUrl = new URL(await catalogResult.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
+  const catalogAudioUrl = new URL(await catalogResult.locator(".tool-media-audio source").getAttribute("src"), baseUrl).href;
+  await assertMediaResponse(catalogImageUrl, imagePath, "image/png", "inline");
+  await assertMediaResponse(catalogAudioUrl, audioPath, "audio/wav", "inline");
+  for (const [blockIndex, expectedPath, mimeType] of [[1, imagePath, "image/png"], [3, audioPath, "audio/wav"]]) {
+    const downloadLink = catalogBlocks.nth(blockIndex).locator(".tool-media-download");
+    const downloadUrl = new URL(await downloadLink.getAttribute("href"), baseUrl).href;
+    await assertMediaResponse(downloadUrl, expectedPath, mimeType, "attachment");
+    const catalogDownloadPromise = page.waitForEvent("download");
+    await downloadLink.click();
+    const catalogDownload = await catalogDownloadPromise;
+    assert.deepEqual(await readFile(await catalogDownload.path()), await readFile(expectedPath), "目录详情下载的媒体字节与服务器原始文件一致");
+  }
+  const catalogAudio = catalogResult.locator(".tool-media-audio");
+  await catalogAudio.evaluate(async (element) => {
+    element.muted = true;
+    await element.play();
+  });
+  await page.waitForFunction(() => {
+    const element = document.querySelector("#tool-catalog-detail .tool-media-audio");
+    return Boolean(element && (element.currentTime > 0.05 || element.ended));
+  }, undefined, { timeout: 5_000 });
+  assert.ok(await catalogAudio.evaluate((element) => element.currentTime > 0.05 || element.ended), "工具目录详情中的音频实际开始播放");
+  await catalogResult.locator(".tool-catalog-raw-result summary").click();
+  await page.waitForFunction(() => document.querySelector("#tool-catalog-detail [data-raw-result]")?.textContent?.includes("iVBORw0KGgo"));
 
   const unsupportedAudioTool = page.locator(".tool-item").filter({ hasText: "get_unsupported_audio" });
   await unsupportedAudioTool.click();
