@@ -422,15 +422,15 @@ function renderDetail() {
   argsHeader.className = 'tool-catalog-subheading';
   const label = document.createElement('span');
   label.className = 'section-kicker';
-  label.textContent = 'INPUT SCHEMA';
+  label.textContent = '输入结构';
   const summary = document.createElement('span');
-  summary.textContent = properties.length ? `${properties.length} ${properties.length === 1 ? 'input' : 'inputs'}` : 'No inputs';
+  summary.textContent = properties.length ? `${properties.length} 个输入` : '无需输入';
   argsHeader.append(label, summary);
   fields.append(argsHeader);
   if (!properties.length) {
     const note = document.createElement('p');
     note.className = 'tool-catalog-no-inputs';
-    note.textContent = 'This tool takes no arguments.';
+    note.textContent = '此工具无需参数。';
     fields.append(note);
   } else {
     for (const [name, fieldSchema] of properties) fields.append(createInput(tool, name, fieldSchema || {}, required.has(name), undefined));
@@ -438,17 +438,17 @@ function renderDetail() {
   const actions = document.createElement('div');
   actions.className = 'tool-catalog-run-actions';
   const hint = document.createElement('span');
-  hint.textContent = `${required.size} required · ${Math.max(0, properties.length - required.size)} optional`;
+  hint.textContent = `${required.size} 个必填 · ${Math.max(0, properties.length - required.size)} 个选填`;
   const run = document.createElement('button');
   run.type = 'submit';
   run.className = 'workflow-button';
-  run.innerHTML = '<span aria-hidden="true">▶</span> Run tool';
+  run.innerHTML = '<span aria-hidden="true">▶</span> 运行工具';
   actions.append(hint);
   if (sessions.some((session) => session.id === tool.serverId)) {
     const openInExplorer = document.createElement('button');
     openInExplorer.type = 'button';
     openInExplorer.className = 'workflow-button secondary';
-    openInExplorer.textContent = 'Open in Explorer';
+    openInExplorer.textContent = '在工具浏览器中打开';
     openInExplorer.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('tool-catalog:open-in-explorer', {
         detail: { serverId: tool.serverId, toolName: tool.name },
@@ -461,13 +461,13 @@ function renderDetail() {
   const result = document.createElement('section');
   result.className = 'tool-catalog-run-result hidden';
   result.setAttribute('aria-live', 'polite');
-  result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">CALL RESULT</span><button type="button" class="workflow-button secondary" data-copy-result>Copy</button></div><pre></pre>';
+  result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">调用结果</span><button type="button" class="workflow-button secondary" data-copy-result>复制原始结果</button></div><div class="tool-catalog-run-content" data-call-content></div><details class="tool-catalog-raw-result"><summary>查看原始结果</summary><pre data-raw-result></pre></details>';
   fields.append(result);
   const snippets = document.createElement('section');
   snippets.className = 'tool-catalog-snippets';
   const snippetsHeading = document.createElement('div');
   snippetsHeading.className = 'tool-catalog-subheading';
-  snippetsHeading.innerHTML = '<span class="section-kicker">CALL SNIPPETS</span><span>Copy and adapt</span>';
+  snippetsHeading.innerHTML = '<span class="section-kicker">调用示例</span><span>复制并修改</span>';
   snippets.append(snippetsHeading);
   for (const [kind, labelText] of [['json', 'JSON'], ['ts', 'TypeScript']]) {
     const card = document.createElement('div');
@@ -479,7 +479,7 @@ function renderDetail() {
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'text-button';
-    copy.textContent = 'Copy';
+    copy.textContent = '复制';
     const pre = document.createElement('pre');
     pre.id = `tool-catalog-${kind}-snippet`;
     copy.addEventListener('click', () => copyText(pre.textContent, copy));
@@ -490,7 +490,7 @@ function renderDetail() {
   fields.addEventListener('input', () => renderSnippets(tool, fields));
   fields.addEventListener('change', () => renderSnippets(tool, fields));
   fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run); });
-  result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('pre').textContent, event.currentTarget));
+  result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('[data-raw-result]').textContent, event.currentTarget));
   detail.append(intro, renderExamples(tool, fields), fields, snippets);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
@@ -511,27 +511,136 @@ async function runCatalogTool(tool, form, result, button) {
   catch (error) { setNotice(error instanceof Error ? error.message : 'Check the tool inputs.', true); return; }
   setNotice('');
   button.disabled = true;
-  button.textContent = 'Running…';
+  button.textContent = '正在调用…';
   result.classList.remove('hidden');
-  result.querySelector('pre').textContent = 'Calling the connected server…';
+  result.querySelector('[data-call-content]').textContent = '正在调用已连接的服务器…';
+  result.querySelector('[data-raw-result]').textContent = '';
+  result.querySelector('.tool-catalog-raw-result').open = false;
   try {
     const payload = await catalogApi(`/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/call`, {
       method: 'POST', body: JSON.stringify({ arguments: args }),
     });
     const output = payload.result ?? payload;
-    result.querySelector('pre').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
+    result.querySelector('[data-raw-result]').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
+    renderCatalogCallResult(output, payload.media, result.querySelector('[data-call-content]'));
     const id = toolId(tool);
     recents = [id, ...recents.filter((entry) => entry !== id)].slice(0, 12);
     localStorage.setItem(RECENTS_KEY, JSON.stringify(recents));
     renderList();
-    setNotice(`Completed ${tool.name} on ${tool.server || 'the connected server'}.`);
+    setNotice(`已在 ${tool.server || '已连接的服务器'} 上完成工具 ${tool.name}。`);
   } catch (error) {
-    result.querySelector('pre').textContent = error instanceof Error ? error.message : 'The tool call failed.';
-    setNotice('The tool call failed. Review the result details and try again.', true);
+    const message = error instanceof Error ? error.message : '工具调用失败。';
+    result.querySelector('[data-call-content]').textContent = message;
+    result.querySelector('[data-raw-result]').textContent = message;
+    setNotice('工具调用失败，请查看结果详情后重试。', true);
   } finally {
     button.disabled = false;
-    button.innerHTML = '<span aria-hidden="true">▶</span> Run tool';
+    button.innerHTML = '<span aria-hidden="true">▶</span> 运行工具';
   }
+}
+
+function renderCatalogCallResult(result, mediaResults, target) {
+  target.replaceChildren();
+  const items = Array.isArray(result?.content) ? result.content : [];
+  const media = Array.isArray(mediaResults) ? mediaResults : [];
+  if (!items.length) {
+    const output = document.createElement('pre');
+    output.className = typeof result === 'string' ? 'output-text' : 'output-json';
+    output.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+    target.append(output);
+    return;
+  }
+
+  for (const [contentIndex, item] of items.entries()) {
+    const block = document.createElement('div');
+    block.className = 'output-block';
+    block.dataset.contentIndex = String(contentIndex);
+    const label = document.createElement('div');
+    label.className = 'output-label';
+    label.textContent = item?.type === 'text' ? (result.isError ? '工具返回错误' : '文本')
+      : item?.type === 'image' ? '图片'
+        : item?.type === 'audio' ? '音频'
+          : item?.type ? `${item.type} 内容` : '内容';
+    block.append(label);
+
+    const descriptor = media.find((candidate) => candidate.contentIndex === contentIndex);
+    if ((item?.type === 'image' || item?.type === 'audio') && descriptor?.previewUrl && descriptor?.downloadUrl) {
+      const mimeType = descriptor.mimeType || item.mimeType || `${item.type}/*`;
+      if (item.type === 'image') {
+        const image = document.createElement('img');
+        image.className = 'tool-media-image';
+        image.src = descriptor.previewUrl;
+        image.alt = descriptor.name || '工具返回的图片';
+        block.append(image);
+      } else {
+        const audio = document.createElement('audio');
+        audio.className = 'tool-media-audio';
+        audio.controls = true;
+        audio.preload = 'metadata';
+        const source = document.createElement('source');
+        source.src = descriptor.previewUrl;
+        source.type = mimeType;
+        const note = document.createElement('p');
+        note.className = 'tool-media-note hidden';
+        note.setAttribute('role', 'status');
+        note.textContent = '当前浏览器无法播放此音频，请下载原始文件。';
+        const showPlaybackNote = () => note.classList.remove('hidden');
+        audio.addEventListener('error', showPlaybackNote);
+        source.addEventListener('error', showPlaybackNote);
+        if (!audio.canPlayType(mimeType)) showPlaybackNote();
+        audio.append(source);
+        block.append(audio, note);
+      }
+      const info = document.createElement('div');
+      info.className = 'tool-media-info';
+      const size = formatCatalogMediaSize(descriptor.sizeBytes);
+      info.textContent = [descriptor.name || '媒体文件', mimeType, size].filter(Boolean).join(' · ');
+      const download = document.createElement('a');
+      download.className = 'tool-media-download';
+      download.href = descriptor.downloadUrl;
+      download.download = descriptor.name || '';
+      download.textContent = '下载原始文件';
+      block.append(info, download);
+    } else if (item?.type === 'image' || item?.type === 'audio') {
+      const note = document.createElement('p');
+      note.className = 'tool-media-note';
+      note.setAttribute('role', 'status');
+      note.textContent = item.type === 'image'
+        ? '图片数据无法预览，请展开原始结果查看。'
+        : '音频数据无法读取，请展开原始结果查看。';
+      block.append(note);
+      if (typeof item.mimeType === 'string') {
+        const info = document.createElement('div');
+        info.className = 'tool-media-info';
+        info.textContent = item.mimeType;
+        block.append(info);
+      }
+    } else if (item?.type === 'text') {
+      const output = document.createElement('pre');
+      output.className = 'output-text';
+      output.textContent = typeof item.text === 'string' ? item.text : '';
+      block.append(output);
+    } else {
+      const output = document.createElement('pre');
+      output.className = 'output-json';
+      output.textContent = JSON.stringify(item, null, 2);
+      block.append(output);
+    }
+    target.append(block);
+  }
+}
+
+function formatCatalogMediaSize(sizeBytes) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return '';
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let size = sizeBytes / 1024;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unitIndex]}`;
 }
 
 function render() {

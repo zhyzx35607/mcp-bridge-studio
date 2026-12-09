@@ -720,7 +720,9 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-catalog-run-actions > span { color: #77847a; font: 8px 'DM Mono', monospace; }
 .tool-catalog-run-actions .workflow-button { display: inline-flex; align-items: center; gap: 7px; }
 .tool-catalog-run-result { min-width: 0; padding: 9px; border: 1px solid #303a32; border-radius: 6px; background: #101512; }
-.tool-catalog-run-result pre { max-height: 230px; margin: 7px 0 0; overflow: auto; color: #c8d8c3; font: 8px/1.6 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-catalog-raw-result { margin-top: 10px; color: #aab5ab; font: 9px 'DM Mono', monospace; }
+.tool-catalog-raw-result summary { width: fit-content; cursor: pointer; }
+.tool-catalog-raw-result pre { max-height: 230px; margin: 7px 0 0; overflow: auto; color: #c8d8c3; font: 8px/1.6 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tool-catalog-snippets { margin-top: 15px; padding-top: 12px; border-top: 1px solid #2b352d; }
 .tool-catalog-snippets > .tool-catalog-subheading { margin-bottom: 7px; }
 .tool-catalog-snippet-card { min-width: 0; margin-top: 6px; overflow: hidden; border: 1px solid #2d382f; border-radius: 5px; background: #101512; }
