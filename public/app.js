@@ -21,6 +21,8 @@ let selectedResource = null;
 let lastOutput = '';
 let lastRequest = '';
 let rawResult = '';
+let currentToolSnippets = null;
+let currentSnippetLanguage = 'python';
 let activeCall = 0;
 let recentCalls = [];
 let recentResources = loadRecentResources();
@@ -1602,6 +1604,20 @@ function resetResult() {
     tab.setAttribute('aria-selected', String(active));
   });
   byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>';
+}
+
+function updateSnippetLanguageButtons() {
+  byId('snippet-language-python').setAttribute('aria-pressed', String(currentSnippetLanguage === 'python'));
+  byId('snippet-language-typescript').setAttribute('aria-pressed', String(currentSnippetLanguage === 'typescript'));
+}
+
+function showToolSnippets(snippets) {
+  currentToolSnippets = snippets && typeof snippets.python === 'string' && typeof snippets.typescript === 'string' ? snippets : null;
+  currentSnippetLanguage = 'python';
+  byId('tool-snippet-export').classList.toggle('hidden', !currentToolSnippets);
+  byId('snippet-connection-description').textContent = currentToolSnippets?.connectionDescription || '';
+  byId('tool-snippet-code').textContent = currentToolSnippets?.[currentSnippetLanguage] || '';
+  updateSnippetLanguageButtons();
 }
 
 function formatMediaSize(sizeBytes) {

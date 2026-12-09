@@ -28,6 +28,9 @@ jobs:
       - run: npm run smoke:tool-media-results
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
+      - run: npm run smoke:tool-snippet-export
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run typecheck
       - run: node scripts/smoke-tool-recipes.mjs
         env:
