@@ -75,11 +75,14 @@ try {
   const blocks = page.locator("#result-content .output-block");
   await page.locator("#result-content .tool-media-image").waitFor({ state: "visible" });
   await page.locator("#result-content .tool-media-audio").waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector("#result-content .tool-media-image")?.naturalWidth > 0);
   assert.equal(await blocks.count(), 4, "界面保持文字、图片、文字、音频顺序");
   assert.match(await blocks.nth(0).textContent(), /原创媒体示例/);
   assert.match(await blocks.nth(2).textContent(), /由浏览器冒烟验证/);
   assert.match(await blocks.nth(1).textContent(), /image\/png/);
   assert.match(await blocks.nth(3).textContent(), /audio\/wav/);
+  assert.match(await blocks.nth(1).locator(".tool-media-info").textContent(), /暮色山谷-[a-f0-9]{8}\.png.*image\/png.*2\.1 KB/);
+  assert.match(await blocks.nth(3).locator(".tool-media-info").textContent(), /提示音-[a-f0-9]{8}\.wav.*audio\/wav.*58 KB/);
   assert.equal(await page.locator("#raw-result-details").isVisible(), true, "保留原始 JSON 结果入口");
   await page.locator("#raw-result-details").locator("summary").click();
   await page.waitForFunction(() => document.querySelector("#raw-result-json")?.textContent?.includes("iVBORw0KGgo"));
@@ -93,6 +96,13 @@ try {
   const audioDownloadUrl = new URL(await blocks.nth(3).locator(".tool-media-download").getAttribute("href"), baseUrl).href;
   await assertMediaResponse(imageDownloadUrl, imagePath, "image/png", "attachment");
   await assertMediaResponse(audioDownloadUrl, audioPath, "audio/wav", "attachment");
+  for (const [blockIndex, expectedPath, extension] of [[1, imagePath, ".png"], [3, audioPath, ".wav"]]) {
+    const downloadPromise = page.waitForEvent("download");
+    await blocks.nth(blockIndex).locator(".tool-media-download").click();
+    const download = await downloadPromise;
+    assert.ok(download.suggestedFilename().endsWith(extension), "结果页下载文件名保留原始格式");
+    assert.deepEqual(await readFile(await download.path()), await readFile(expectedPath), "结果页下载字节与示例服务器源文件一致");
+  }
 
   const audio = page.locator(".tool-media-audio");
   await audio.evaluate(async (element) => {
