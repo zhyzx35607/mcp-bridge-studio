@@ -270,6 +270,14 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .raw-result-details, .request-details { padding: 10px 14px 12px; border-top: 1px solid #29312b; background: #171d19; }
 .raw-result-details summary, .request-details summary { color: #99a69b; font: 9px 'DM Mono', monospace; cursor: pointer; }
 .raw-result-details[open] .output-json, .request-details[open] .output-json { max-height: 300px; margin-top: 9px; }
+.tool-snippets { padding: 12px 14px 14px; border-top: 1px solid #29312b; background: #171d19; }
+.tool-snippets-heading { margin-bottom: 9px; }
+.tool-snippets-heading p { margin: 4px 0 0; color: #89968b; font: 9px/1.5 'DM Mono', monospace; }
+.tool-snippet-tabs { display: flex; align-items: center; gap: 5px; margin-bottom: 7px; }
+.tool-snippet-tab { padding: 5px 9px; color: #89968b; border: 1px solid transparent; border-radius: 4px; background: transparent; font: 9px 'DM Mono', monospace; cursor: pointer; }
+.tool-snippet-tab.active { color: #d0e2c7; border-color: #39473a; background: #202820; }
+.tool-snippet-tabs .copy-button { margin-left: auto; }
+.tool-snippet-preview { max-height: 300px; margin: 0; padding: 10px; overflow: auto; color: #c8d8c3; border: 1px solid #2e3a30; border-radius: 5px; background: #101512; font: 9px/1.6 'DM Mono', monospace; white-space: pre; }
 .result-footer { display: flex; align-items: center; justify-content: space-between; min-height: 37px; padding: 0 14px; color: #707b72; border-top: 1px solid #29312b; background: #171d19; font: 9px 'DM Mono', monospace; }
 .copy-button { padding: 4px 5px; color: #99a69b; border: 0; border-radius: 4px; background: transparent; font: 9px 'DM Mono', monospace; cursor: pointer; }
 .copy-button:hover { color: var(--green); background: #222a24; }.copy-button span { margin-left: 4px; }
@@ -725,10 +733,11 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-catalog-raw-result pre { max-height: 230px; margin: 7px 0 0; overflow: auto; color: #c8d8c3; font: 8px/1.6 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tool-catalog-snippets { margin-top: 15px; padding-top: 12px; border-top: 1px solid #2b352d; }
 .tool-catalog-snippets > .tool-catalog-subheading { margin-bottom: 7px; }
-.tool-catalog-snippet-card { min-width: 0; margin-top: 6px; overflow: hidden; border: 1px solid #2d382f; border-radius: 5px; background: #101512; }
+.tool-snippet-connection { margin: 0 0 8px; color: #89968b; font: 9px/1.5 'DM Mono', monospace; }
+.tool-catalog-snippet-card, .tool-catalog-generated-snippet-card { min-width: 0; margin-top: 6px; overflow: hidden; border: 1px solid #2d382f; border-radius: 5px; background: #101512; }
 .tool-catalog-snippet-heading { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-bottom: 1px solid #29332b; }
 .tool-catalog-snippet-heading strong { color: #92a58c; font: 8px 'DM Mono', monospace; }
-.tool-catalog-snippet-card pre { max-height: 160px; margin: 0; padding: 8px; overflow: auto; color: #bdceb8; font: 8px/1.55 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-catalog-snippet-card pre, .tool-catalog-generated-snippet-card pre { max-height: 160px; margin: 0; padding: 8px; overflow: auto; color: #bdceb8; font: 8px/1.55 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 930px) {
   .tool-catalog-heading { align-items: flex-start; flex-direction: column; }
   .tool-catalog-connect { justify-content: flex-start; }

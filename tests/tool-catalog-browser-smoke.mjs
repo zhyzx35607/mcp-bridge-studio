@@ -10,6 +10,7 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const firstServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
 const secondServer = resolve(projectRoot, "examples/tool-recipes/server.mjs");
 const fixtureDirectory = resolve(projectRoot, "examples/tool-recipes/notes");
+const exampleCredential = "smoke-demo-credential";
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
@@ -39,11 +40,19 @@ try {
   await waitForApp();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
   await page.goto(baseUrl);
 
   await page.locator("#profile-name").fill("Playground example");
   await page.locator("#profile-command").fill(process.execPath);
-  await page.locator("#profile-args").fill(firstServer);
+  await page.locator("#profile-args").fill([
+    firstServer,
+    "--api-key",
+    exampleCredential,
+    "--token",
+    "--verbose",
+    `--X-Api-Key=${exampleCredential}`,
+  ].join("\n"));
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
   await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("已连接"), undefined, { timeout: 60_000 });
@@ -77,9 +86,7 @@ try {
   await page.locator("#tool-catalog-detail h3").getByText("read_notes_directory", { exact: true }).waitFor();
   assert.match(await page.locator("#tool-catalog-detail").textContent(), /必填/);
   assert.ok(await page.locator(".tool-catalog-example").count(), "the detail view provides practical argument examples");
-  assert.match(await page.locator("#tool-catalog-ts-snippet").textContent(), /fetch\(/, "the detail view provides a TypeScript call snippet");
-  assert.match(await page.locator("#tool-catalog-json-snippet").textContent(), /\"arguments\"/, "the detail view provides a JSON call snippet");
-  assert.equal(await page.locator(".tool-catalog-snippet-card button").count(), 2, "both snippets have copy controls");
+  assert.equal(await page.locator("[data-call-snippets]").isVisible(), false, "reusable snippets are shown after a successful call");
   await page.locator(".tool-catalog-detail-favorite").click();
   await page.locator('#tool-catalog-filters [data-filter="favorites"]').click();
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "favorites filter shows the favorited tool");
@@ -94,6 +101,20 @@ try {
   assert.equal(call.result.structuredContent.notes.length, 2, "the second server returned real Markdown notes through the bridge");
   assert.match(call.result.structuredContent.notes[0].content, /本地笔记工作流/);
   await page.locator(".tool-catalog-run-result [data-call-content] .output-text").getByText("本地笔记工作流").waitFor();
+  await page.locator("[data-call-snippets]").waitFor({ state: "visible" });
+  assert.match(await page.locator("[data-snippet-connection]").textContent(), /stdio/i);
+  const catalogSnippets = {
+    python: await page.locator("#tool-catalog-python-snippet").textContent(),
+    typescript: await page.locator("#tool-catalog-typescript-snippet").textContent(),
+  };
+  assertSnippets(catalogSnippets, "read_notes_directory", call.request.params.arguments, secondServer);
+  assert.deepEqual(call.request.params.arguments, { directory: fixtureDirectory });
+  for (const [language, code] of Object.entries(catalogSnippets)) {
+    const card = page.locator(".tool-catalog-snippet-card").filter({ has: page.locator(`[data-snippet-language="${language}"]`) });
+    await card.getByRole("button", { name: "复制", exact: true }).click();
+    await card.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `catalog ${language} copy preserves the complete example`);
+  }
 
   await page.locator('#tool-catalog-filters [data-filter="recent"]').click();
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "the just-run tool appears in Recent");
@@ -111,10 +132,39 @@ try {
   await page.locator("#run-button").click();
   const explorerCall = await explorerCallPromise;
   assert.ok(explorerCall.ok(), `Explorer call returned HTTP ${explorerCall.status()}`);
-  assert.equal((await explorerCall.json()).result.structuredContent.greeting, "Hello, Ada.", "Open in Explorer hands the selected tool to the existing execution flow");
+  const explorerPayload = await explorerCall.json();
+  assert.equal(explorerPayload.result.structuredContent.greeting, "Hello, Ada.", "Open in Explorer hands the selected tool to the existing execution flow");
+  await page.locator("#tool-snippets").waitFor({ state: "visible" });
+  assert.match(await page.locator("#snippet-connection").textContent(), /stdio/i);
+  const explorerSnippets = {
+    python: await page.locator("#python-snippet").textContent(),
+    typescript: await page.locator("#typescript-snippet").textContent(),
+  };
+  assertSnippets(explorerSnippets, "greet", explorerPayload.request.params.arguments, firstServer, [
+    firstServer,
+    "--api-key",
+    "<请自行填写凭据>",
+    "--token",
+    "<请自行填写凭据>",
+    "--verbose",
+    "--X-Api-Key=<请自行填写凭据>",
+  ]);
+  for (const [language, code] of Object.entries(explorerSnippets)) {
+    assert.ok(!code.includes(exampleCredential), `${language} hides connection credentials`);
+    assert.match(code, /--api-key/);
+    assert.match(code, /--X-Api-Key/);
+    assert.match(code, /请自行填写凭据/);
+    await page.locator(`#tool-snippets [data-snippet-language="${language}"]`).click();
+    await page.locator(`#${language}-snippet`).waitFor({ state: "visible" });
+    assert.equal(await page.locator(`#tool-snippets [data-snippet-language="${language}"]`).getAttribute("aria-selected"), "true");
+    const copy = page.locator("#tool-snippets [data-copy-snippet]");
+    await copy.click();
+    await page.waitForFunction(() => document.querySelector("#tool-snippets [data-copy-snippet]")?.textContent?.includes("已复制"));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `Explorer ${language} copy preserves the complete example`);
+  }
 
   await browser.close();
-  console.log("Tool catalog browser smoke passed: connected two example MCP servers, searched across both, inspected schema/examples/snippets, favorited and recalled a tool, called the second server through the real bridge, and launched another tool through Explorer.");
+  console.log("工具目录浏览器冒烟测试通过，已连接两个真实 MCP 示例服务器，完成搜索、收藏、目录调用与工具浏览器调用，并核对 Python、TypeScript 示例的实际参数、连接凭据遮蔽和剪贴板内容。");
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) {
@@ -124,6 +174,29 @@ try {
   }
   await rm(workDirectory, { recursive: true, force: true });
   await rmdir(scratchRoot).catch(() => {});
+}
+
+function assertSnippets(snippets, toolName, args, server, sanitizedServerArguments = [server]) {
+  const pythonName = snippets.python.match(/tool_name = (.+)\n/);
+  const pythonArguments = snippets.python.match(/arguments = json\.loads\((.+)\)/);
+  const pythonServerArguments = snippets.python.match(/^\s+args=(\[[^\n]*\]),?$/m);
+  const typescriptName = snippets.typescript.match(/const toolName = (.+);\n/);
+  const typescriptArguments = snippets.typescript.match(/const argumentsObject = ([\s\S]*?);\n/);
+  const typescriptServerArguments = snippets.typescript.match(/^\s+args: (\[[^\n]*\]),$/m);
+  assert.equal(JSON.parse(pythonName?.[1]), toolName);
+  assert.deepEqual(JSON.parse(JSON.parse(pythonArguments?.[1])), args, "Python reproduces the actual call arguments");
+  assert.equal(JSON.parse(typescriptName?.[1]), toolName);
+  assert.deepEqual(JSON.parse(typescriptArguments?.[1]), args, "TypeScript reproduces the actual call arguments");
+  assert.ok(pythonServerArguments, "Python preserves the current connection arguments");
+  assert.ok(typescriptServerArguments, "TypeScript preserves the current connection arguments");
+  assert.deepEqual(JSON.parse(pythonServerArguments[1]), sanitizedServerArguments, "Python redacts secrets and preserves adjacent flags");
+  assert.deepEqual(JSON.parse(typescriptServerArguments[1]), sanitizedServerArguments, "TypeScript redacts secrets and preserves adjacent flags");
+  for (const code of Object.values(snippets)) {
+    assert.ok(code.includes(JSON.stringify(process.execPath)), "the current connection command is preserved");
+    assert.ok(code.includes(JSON.stringify(server)), "the current MCP server arguments are preserved");
+    assert.ok(code.includes(JSON.stringify(projectRoot)), "the current connection working directory is preserved");
+    assert.match(code, /stdio/);
+  }
 }
 
 async function waitForApp() {

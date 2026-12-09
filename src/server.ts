@@ -35,6 +35,8 @@ import { mountToolBatches } from "./tool_batch/router.js";
 import { ToolMediaResultStore } from "./tool_media_results/store.js";
 import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
 import { mountResourceBrowser } from "./resource_browser/router.js";
+import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
+import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
 const version = "1.0.0";
@@ -126,6 +128,17 @@ async function main(): Promise<void> {
   const toolMedia = new ToolMediaResultStore();
   mountToolMediaResults(app, toolMedia);
   const playground = mountConnectionPlayground(app, undefined, artifacts, toolMedia);
+  const cliProfile = (): ConnectionProfile | undefined => client && options.command ? {
+    id: `cli-${path.basename(options.command)}`,
+    name: path.basename(options.command),
+    transport: "stdio",
+    command: options.command,
+    args: options.args,
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+  } : undefined;
+  const currentProfile = (): ConnectionProfile | undefined => client && options.command
+    ? cliProfile()
+    : playground.getActiveProfile();
   mountConnectionCollection(app, playground);
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const resourceDemoProfile = {
@@ -245,7 +258,9 @@ async function main(): Promise<void> {
     }
     const { serverId, name } = request.params;
     const session = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
-    const sessionClient = session?.client ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? client : undefined);
+    const commandProfile = cliProfile();
+    const sessionClient = session?.client ?? (client && serverId === commandProfile?.id ? client : undefined);
+    const profile = session?.profile ?? (serverId === commandProfile?.id ? commandProfile : undefined);
     const args = supplied ?? {};
     const jsonRpc = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
     const start = process.hrtime.bigint();
@@ -266,6 +281,7 @@ async function main(): Promise<void> {
         request: jsonRpc,
         artifacts: artifacts.capture(name, result),
         media: toolMedia.capture(name, result),
+        ...(profile && result.isError !== true ? { snippets: generateToolSnippets(name, args, profile) } : {}),
       });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
@@ -280,6 +296,7 @@ async function main(): Promise<void> {
       return;
     }
     const connectedClient = currentClient();
+    const connectedProfile = currentProfile();
     if (!connectedClient) {
       if (importedOpenApi) {
         try {
@@ -299,6 +316,9 @@ async function main(): Promise<void> {
         ...result,
         artifacts: artifacts.capture(request.params.name, result),
         media: toolMedia.capture(request.params.name, result),
+        ...(connectedProfile && result.isError !== true
+          ? { snippets: generateToolSnippets(request.params.name, supplied ?? {}, connectedProfile) }
+          : {}),
       });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });

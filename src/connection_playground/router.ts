@@ -7,6 +7,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ArtifactStore } from "../artifact_gallery/store.js";
 import { ToolMediaResultStore } from "../tool_media_results/store.js";
+import { generateToolSnippets } from "../tool_snippet_export/snippets.js";
 
 export type StdioProfile = {
   id: string;
@@ -43,6 +44,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   close: () => Promise<void>;
   getClient: () => Client | undefined;
   getProfileName: () => string | undefined;
+  getActiveProfile: () => ConnectionProfile | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
   getProfiles: () => Promise<ConnectionProfile[]>;
@@ -355,6 +357,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       response.status(409).json({ error: "Connect to an MCP server before running a tool." });
       return;
     }
+    const connection = active;
     const supplied = request.body?.arguments;
     if (supplied !== undefined && (typeof supplied !== "object" || supplied === null || Array.isArray(supplied))) {
       response.status(400).json({ error: "arguments must be a JSON object" });
@@ -365,9 +368,18 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const jsonRpc = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
     const start = process.hrtime.bigint();
     try {
-      const result = await active.client.callTool({ name, arguments: args });
+      const result = await connection.client.callTool({ name, arguments: args });
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
-      response.json({ result, durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc, artifacts: artifacts.capture(name, result), media: media.capture(name, result) });
+      response.json({
+        result,
+        durationMs: Math.round(durationMs * 100) / 100,
+        request: jsonRpc,
+        artifacts: artifacts.capture(name, result),
+        media: media.capture(name, result),
+        ...(result.isError === true
+          ? {}
+          : { snippets: generateToolSnippets(name, args as Record<string, unknown>, connection.profile) }),
+      });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
@@ -378,6 +390,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     router,
     getClient: () => active?.client,
     getProfileName: () => active ? activeProfile?.name : undefined,
+    getActiveProfile: () => active?.profile,
     getProfileReference: () => active && activeProfile ? { id: activeProfile.id, name: activeProfile.name } : undefined,
     getConnectedClients: () => [...sessions.values()].map(({ profile, client }) => ({ profile, client })),
     getProfiles: async () => (await loadStored()).profiles,
@@ -393,6 +406,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   close: () => Promise<void>;
   getClient: () => Client | undefined;
   getProfileName: () => string | undefined;
+  getActiveProfile: () => ConnectionProfile | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
   getProfiles: () => Promise<ConnectionProfile[]>;
@@ -407,6 +421,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     close: playground.close,
     getClient: playground.getClient,
     getProfileName: playground.getProfileName,
+    getActiveProfile: playground.getActiveProfile,
     getProfileReference: playground.getProfileReference,
     getConnectedClients: playground.getConnectedClients,
     getProfiles: playground.getProfiles,

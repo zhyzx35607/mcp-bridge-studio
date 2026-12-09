@@ -354,7 +354,7 @@ function buildSnippet(tool, args, typescript = false) {
 
 function renderSnippets(tool, form) {
   let args = {};
-  try { args = readArguments(form, tool); } catch { /* Keep useful snippets visible while inputs are incomplete. */ }
+  try { args = readArguments(form, tool); } catch { /* Keep previews visible while inputs are incomplete. */ }
   const json = byId('tool-catalog-json-snippet');
   const typescript = byId('tool-catalog-ts-snippet');
   if (json) json.textContent = buildSnippet(tool, args);
@@ -475,13 +475,44 @@ function renderDetail() {
   result.className = 'tool-catalog-run-result hidden';
   result.setAttribute('aria-live', 'polite');
   result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">调用结果</span><button type="button" class="workflow-button secondary" data-copy-result>复制原始结果</button></div><div class="tool-catalog-run-content" data-call-content></div><details class="tool-catalog-raw-result"><summary>查看原始结果</summary><pre data-raw-result></pre></details>';
-  fields.append(result);
   const snippets = document.createElement('section');
-  snippets.className = 'tool-catalog-snippets';
+  snippets.className = 'tool-catalog-snippets hidden';
+  snippets.dataset.callSnippets = '';
+  snippets.setAttribute('aria-label', '可复用工具调用示例');
   const snippetsHeading = document.createElement('div');
   snippetsHeading.className = 'tool-catalog-subheading';
-  snippetsHeading.innerHTML = '<span class="section-kicker">调用示例</span><span>复制并修改</span>';
-  snippets.append(snippetsHeading);
+  snippetsHeading.innerHTML = '<span class="section-kicker">可复用代码</span>';
+  const connectionNote = document.createElement('p');
+  connectionNote.className = 'tool-snippet-connection';
+  connectionNote.dataset.snippetConnection = '';
+  snippets.append(snippetsHeading, connectionNote);
+  for (const [kind, labelText] of [['python', 'Python'], ['typescript', 'TypeScript']]) {
+    const card = document.createElement('div');
+    card.className = 'tool-catalog-snippet-card tool-catalog-generated-snippet-card';
+    const top = document.createElement('div');
+    top.className = 'tool-catalog-snippet-heading';
+    const caption = document.createElement('strong');
+    caption.textContent = labelText;
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'text-button';
+    copy.textContent = '复制';
+    const pre = document.createElement('pre');
+    pre.id = `tool-catalog-${kind}-snippet`;
+    pre.dataset.snippetLanguage = kind;
+    copy.addEventListener('click', () => copyText(pre.textContent, copy));
+    top.append(caption, copy);
+    card.append(top, pre);
+    snippets.append(card);
+  }
+  result.append(snippets);
+  fields.append(result);
+  const previews = document.createElement('section');
+  previews.className = 'tool-catalog-snippets';
+  const previewsHeading = document.createElement('div');
+  previewsHeading.className = 'tool-catalog-subheading';
+  previewsHeading.innerHTML = '<span class="section-kicker">请求预览</span><span>通过当前应用调用</span>';
+  previews.append(previewsHeading);
   for (const [kind, labelText] of [['json', 'JSON'], ['ts', 'TypeScript']]) {
     const card = document.createElement('div');
     card.className = 'tool-catalog-snippet-card';
@@ -498,13 +529,13 @@ function renderDetail() {
     copy.addEventListener('click', () => copyText(pre.textContent, copy));
     top.append(caption, copy);
     card.append(top, pre);
-    snippets.append(card);
+    previews.append(card);
   }
   fields.addEventListener('input', () => renderSnippets(tool, fields));
   fields.addEventListener('change', () => renderSnippets(tool, fields));
   fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run); });
   result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('[data-raw-result]').textContent, event.currentTarget));
-  detail.append(intro, renderExamples(tool, fields), fields, snippets);
+  detail.append(intro, renderExamples(tool, fields), fields, previews);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
 }
@@ -529,6 +560,9 @@ async function runCatalogTool(tool, form, result, button) {
   result.querySelector('[data-call-content]').textContent = '正在调用已连接的服务器…';
   result.querySelector('[data-raw-result]').textContent = '';
   result.querySelector('.tool-catalog-raw-result').open = false;
+  const snippets = result.querySelector('[data-call-snippets]');
+  snippets.classList.add('hidden');
+  snippets.querySelectorAll('pre').forEach((pre) => { pre.textContent = ''; });
   try {
     const payload = await catalogApi(`/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/call`, {
       method: 'POST', body: JSON.stringify({ arguments: args }),
@@ -536,6 +570,12 @@ async function runCatalogTool(tool, form, result, button) {
     const output = payload.result ?? payload;
     result.querySelector('[data-raw-result]').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
     renderCatalogCallResult(output, payload.media, result.querySelector('[data-call-content]'));
+    if (output?.isError !== true && typeof payload.snippets?.python === 'string' && typeof payload.snippets?.typescript === 'string') {
+      snippets.querySelector('[data-snippet-connection]').textContent = typeof payload.snippets.connection === 'string' ? payload.snippets.connection : '';
+      snippets.querySelector('[data-snippet-language="python"]').textContent = payload.snippets.python;
+      snippets.querySelector('[data-snippet-language="typescript"]').textContent = payload.snippets.typescript;
+      snippets.classList.remove('hidden');
+    }
     const id = toolId(tool);
     recents = [id, ...recents.filter((entry) => entry !== id)].slice(0, 12);
     localStorage.setItem(RECENTS_KEY, JSON.stringify(recents));

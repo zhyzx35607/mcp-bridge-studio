@@ -1590,6 +1590,17 @@ function resetResult() {
   byId('raw-result-json').textContent = '';
   byId('raw-result-details').open = false;
   byId('raw-result-details').classList.add('hidden');
+  byId('tool-snippets').classList.add('hidden');
+  byId('snippet-connection').textContent = '';
+  byId('python-snippet').textContent = '';
+  byId('typescript-snippet').textContent = '';
+  byId('python-snippet').classList.remove('hidden');
+  byId('typescript-snippet').classList.add('hidden');
+  document.querySelectorAll('#tool-snippets [data-snippet-language]').forEach((tab) => {
+    const active = tab.dataset.snippetLanguage === 'python';
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
   byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>';
 }
 
@@ -1621,7 +1632,7 @@ function appendMediaInfo(block, media, mimeType) {
   block.append(download);
 }
 
-function renderResult(result, request, durationMs, artifacts = [], mediaResults = []) {
+function renderResult(result, request, durationMs, artifacts = [], mediaResults = [], snippets = null) {
   const content = byId('result-content');
   content.replaceChildren();
   const outputStrings = [];
@@ -1787,6 +1798,13 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
   byId('request-json').textContent = lastRequest;
   byId('request-details').classList.toggle('hidden', !request);
   byId('copy-result').classList.toggle('hidden', !lastOutput);
+  const hasSnippets = !reportedError && typeof snippets?.python === 'string' && typeof snippets?.typescript === 'string';
+  byId('tool-snippets').classList.toggle('hidden', !hasSnippets);
+  if (hasSnippets) {
+    byId('snippet-connection').textContent = typeof snippets.connection === 'string' ? snippets.connection : '';
+    byId('python-snippet').textContent = snippets.python;
+    byId('typescript-snippet').textContent = snippets.typescript;
+  }
   setResultState(reportedError ? 'error' : 'success', reportedError ? '工具错误' : '已完成');
 }
 
@@ -1820,7 +1838,7 @@ async function runTool(event) {
       for (const artifact of callArtifacts) byId.set(artifact.id, artifact);
       galleryArtifacts = [...byId.values()].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
       renderGallery();
-      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia);
+      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets);
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
       await refreshGallery();
     }
@@ -2370,6 +2388,23 @@ byId('compare-artifacts').addEventListener('click', () => {
 });
 byId('close-artifact-dialog').addEventListener('click', () => byId('artifact-viewer').close());
 byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), '复制请求示例 '));
+document.querySelectorAll('#tool-snippets [data-snippet-language]').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const language = tab.dataset.snippetLanguage;
+    document.querySelectorAll('#tool-snippets [data-snippet-language]').forEach((candidate) => {
+      const active = candidate === tab;
+      candidate.classList.toggle('active', active);
+      candidate.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('#tool-snippets [data-snippet-panel]').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.dataset.snippetPanel !== language);
+    });
+  });
+});
+byId('tool-snippets').querySelector('[data-copy-snippet]').addEventListener('click', (event) => {
+  const panel = byId('tool-snippets').querySelector('[data-snippet-panel]:not(.hidden)');
+  copyText(panel?.textContent, event.currentTarget, '复制示例 ', ['已复制 ', '复制失败 ']);
+});
 byId('copy-result').addEventListener('click', async () => {
   if (!lastOutput) return;
   await copyText(lastOutput, byId('copy-result'), '复制结果 ');
