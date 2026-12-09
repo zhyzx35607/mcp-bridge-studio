@@ -244,6 +244,7 @@ node --import tsx tests/tool-recipes-store-smoke.mjs
 node scripts/smoke-tool-recipes.mjs
 npm run test:tool-catalog
 npm run smoke:tool-catalog
+npm run smoke:tool-media-results
 npm run test:workflow
 npm run test:playground
 npm run test:protocol
