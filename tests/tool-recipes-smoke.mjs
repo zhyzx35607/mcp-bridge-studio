@@ -40,7 +40,7 @@ try {
   await page.goto(baseUrl);
   await page.waitForFunction(() => {
     const label = document.querySelector("#connection-label")?.textContent?.trim();
-    return Boolean(label && label !== "Connecting");
+    return Boolean(label && label !== "正在连接");
   });
   await page.locator("#profile-name").fill("Recipe fixture");
   await page.locator("#profile-command").fill(process.execPath);
@@ -53,7 +53,7 @@ try {
   assert.ok(connectionResponse.ok(), `MCP connection returned HTTP ${connectionResponse.status()}: ${connectionPayload.error || connectionPayload.state?.error || "no server error detail"}`);
   assert.equal(connectionPayload.state?.connected, true, "the MCP server accepted the connection and exposed its catalog");
   try {
-    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("已连接"), undefined, { timeout: 15_000 });
   } catch (error) {
     const label = await page.locator("#connection-label").textContent().catch(() => "");
     const hint = await page.locator("#connection-hint").textContent().catch(() => "");
@@ -121,7 +121,7 @@ try {
   const exported = JSON.parse(await readFile(exportPath, "utf8"));
   assert.equal(exported.name, "Fixture greeting");
   assert.equal(exported.tool, "compose_greeting");
-  assert.equal((await page.locator("#connection-label").textContent())?.trim(), "Connected", "export leaves the current MCP connection selected");
+  assert.equal((await page.locator("#connection-label").textContent())?.trim(), "已连接", "导出后当前 MCP 连接仍处于选中状态");
 
   const cliExportPath = resolve(workDirectory, "cli-export.json");
   execFileSync("npm", ["run", "--silent", "recipes", "--", "export", recipe.id, cliExportPath, "--url", baseUrl], { cwd: projectRoot, encoding: "utf8" });

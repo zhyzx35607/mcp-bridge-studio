@@ -57,7 +57,7 @@ try {
   await page.locator("#profile-args").fill(notesServer);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.locator("#connection-label").getByText("Connected").waitFor({ timeout: 15_000 });
+  await page.locator("#connection-label").getByText("已连接").waitFor({ timeout: 15_000 });
 
   await page.goto(`${baseUrl}/reading-packs/`);
   await page.locator("#resource-search").waitFor({ state: "visible" });

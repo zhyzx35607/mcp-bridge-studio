@@ -60,7 +60,7 @@ try {
   await page.locator("#profile-args").fill(`${serverPath}\n${library}`);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("已连接"), undefined, { timeout: 15_000 });
 
   await page.locator("#tool-catalog-tab").click();
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });

@@ -56,7 +56,7 @@ try {
   await page.locator("#profile-args").fill(exampleServer);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "Connected", null, { timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "已连接", null, { timeout: 20_000 });
 
   await page.locator("#tab-resources").click();
   const guide = page.locator('[data-resource-uri="example://resource-reader/guide"]');
@@ -151,7 +151,7 @@ try {
 
   await page.locator("#profile-args").fill(`${exampleServer}\n--empty`);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "Connected", null, { timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "已连接", null, { timeout: 20_000 });
   await page.locator(".catalog-empty").filter({ hasText: "This server has not advertised any resources yet." }).waitFor();
   assert.equal(await page.locator("#resource-count").innerText(), "0", "an empty advertised resource catalog renders with a zero count");
 
