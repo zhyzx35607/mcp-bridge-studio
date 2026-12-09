@@ -60,25 +60,29 @@
 
         <section class="content" aria-live="polite">
           <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
-          <section class="connect-panel panel" aria-label="MCP server connection">
+          <section class="connect-panel panel" aria-label="MCP 服务器连接">
             <div class="connect-panel-heading">
-              <div><div class="section-kicker">连接</div><h2>连接 MCP 服务器</h2></div>
-              <div class="connect-actions"><button type="button" id="example-profile" class="secondary-button">试用提示词示例</button><button type="button" id="resource-example-profile" class="secondary-button">试用资源示例</button><button type="button" id="disconnect-button" class="secondary-button" disabled>断开连接</button><button type="button" id="reconnect-button" class="secondary-button" disabled>重新连接 ↻</button></div>
+              <div><div class="section-kicker">服务器连接</div><h2>连接 MCP 服务器</h2></div>
+              <div class="connect-actions"><button type="button" id="example-profile" class="secondary-button">填入提示词示例</button><button type="button" id="resource-example-profile" class="secondary-button">填入资源示例</button><button type="button" id="disconnect-button" class="secondary-button" disabled>断开连接</button><button type="button" id="reconnect-button" class="secondary-button" disabled>重新连接 ↻</button></div>
             </div>
+            <section class="saved-connections" aria-label="常用连接">
+              <div class="saved-connections-heading"><div><strong>常用连接</strong><span>保存在本地，点击即可打开工具列表</span></div><span id="saved-connection-count" class="connection-count">0</span></div>
+              <div id="saved-connections-list" class="saved-connections-list" aria-live="polite"><div class="saved-connections-empty">正在读取已保存连接…</div></div>
+            </section>
             <form id="connection-form">
               <div class="connection-fields">
-                <label class="field"><span class="field-label">Saved profile</span><select id="saved-profile" class="field-control"><option value="">New connection…</option></select></label>
-                <label class="field"><span class="field-label">Profile name</span><input id="profile-name" class="field-control" type="text" placeholder="My MCP server" required /></label>
-                <label class="field"><span class="field-label">Transport</span><select id="profile-transport" class="field-control"><option value="stdio">Local stdio</option><option value="http">Streamable HTTP</option></select></label>
-                <label class="field stdio-field"><span class="field-label">Command</span><input id="profile-command" class="field-control" type="text" placeholder="node" autocomplete="off" /></label>
-                <label class="field stdio-field"><span class="field-label">Arguments <span class="field-type">one per line</span></span><textarea id="profile-args" class="field-control connection-code" rows="2" placeholder="--flag&#10;value" spellcheck="false"></textarea></label>
-                <label class="field stdio-field"><span class="field-label">Working directory <span class="field-type">optional</span></span><input id="profile-cwd" class="field-control" type="text" placeholder="Current directory" /></label>
-                <label class="field http-field hidden"><span class="field-label">Streamable HTTP endpoint</span><input id="profile-url" class="field-control" type="url" placeholder="http://127.0.0.1:4000/mcp" /></label>
+                <label class="field"><span class="field-label">选择已保存连接</span><select id="saved-profile" class="field-control"><option value="">新建连接…</option></select></label>
+                <label class="field"><span class="field-label">连接名称</span><input id="profile-name" class="field-control" type="text" placeholder="例如：本地工具服务器" required /></label>
+                <label class="field"><span class="field-label">传输方式</span><select id="profile-transport" class="field-control"><option value="stdio">本地命令（stdio）</option><option value="http">Streamable HTTP</option></select></label>
+                <label class="field stdio-field"><span class="field-label">启动命令</span><input id="profile-command" class="field-control" type="text" placeholder="node" autocomplete="off" /></label>
+                <label class="field stdio-field"><span class="field-label">启动参数 <span class="field-type">每行一个</span></span><textarea id="profile-args" class="field-control connection-code" rows="2" placeholder="--flag&#10;value" spellcheck="false"></textarea></label>
+                <label class="field stdio-field"><span class="field-label">工作目录 <span class="field-type">可选</span></span><input id="profile-cwd" class="field-control" type="text" placeholder="当前目录" /></label>
+                <label class="field http-field hidden"><span class="field-label">Streamable HTTP 地址</span><input id="profile-url" class="field-control" type="url" placeholder="http://127.0.0.1:4000/mcp" /></label>
               </div>
-              <div class="connection-footer"><span id="connection-hint" class="form-note">Profiles are saved locally in this workspace.</span><div><button type="button" id="save-profile" class="secondary-button">Save profile</button><button type="submit" id="connect-button" class="run-button"><span>Connect</span><span class="run-shortcut">↵</span></button></div></div>
+              <div class="connection-footer"><span id="connection-hint" class="form-note">连接参数保存在此工作区的本地文件中。</span><div><button type="button" id="save-profile" class="secondary-button">保存连接</button><button type="submit" id="connect-button" class="run-button"><span>连接服务器</span><span class="run-shortcut">↵</span></button></div></div>
             </form>
           </section>
-          <div class="discovery-summary" id="discovery-summary"><span class="live-mark"></span><span id="discovery-label">No server connected. Add a stdio command or HTTP endpoint to begin.</span></div>
+          <div class="discovery-summary" id="discovery-summary"><span class="live-mark"></span><span id="discovery-label">尚未连接服务器。填写本地命令或 HTTP 地址后即可开始。</span></div>
           <section class="tool-catalog-view hidden" id="tool-catalog-view" aria-labelledby="tool-catalog-title">
             <header class="tool-catalog-heading">
               <div><div class="section-kicker">CONNECTED MCP SERVERS</div><h2 id="tool-catalog-title">Tool catalog <span id="tool-catalog-count" class="count-badge">0</span></h2><p>Search every connected server, inspect its inputs, then run a tool from here.</p></div>

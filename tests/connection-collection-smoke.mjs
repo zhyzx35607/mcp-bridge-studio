@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const exampleServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
+const tempRoot = resolve(projectRoot, ".tmp");
+await mkdir(tempRoot, { recursive: true });
+const storageDirectory = await mkdtemp(resolve(tempRoot, "connection-collection-smoke-"));
+let child;
+
+try {
+  const first = await startApp(storageDirectory);
+  child = first.child;
+  const connection = {
+    id: "connection-collection-smoke",
+    name: "本地问候服务",
+    transport: "stdio",
+    command: process.execPath,
+    args: [exampleServer],
+    cwd: projectRoot,
+  };
+
+  const saved = await request(first.baseUrl, "/api/connections", { connection });
+  assert.equal(saved.connection.id, connection.id);
+  assert.equal(saved.connection.name, connection.name);
+  assert.equal(saved.connection.status, "disconnected");
+
+  const renamed = await request(first.baseUrl, `/api/connections/${connection.id}`, { name: "本地问候工具" }, "PATCH");
+  assert.equal(renamed.connection.name, "本地问候工具");
+
+  const connected = await request(first.baseUrl, `/api/connections/${connection.id}/connect`, {});
+  assert.equal(connected.state?.activeId, connection.id, "the saved local MCP server becomes active");
+  assert.equal(connected.state?.connections.find((item) => item.id === connection.id)?.status, "connected");
+  const firstTools = await request(first.baseUrl, "/api/tools");
+  assert.ok((firstTools.tools ?? firstTools).some((tool) => tool.name === "greet"), "the live server's tool list is available");
+
+  const deletionProbe = { ...connection, id: "connection-collection-delete-probe", name: "待删除连接" };
+  await request(first.baseUrl, "/api/connections", { connection: deletionProbe });
+  await request(first.baseUrl, `/api/connections/${deletionProbe.id}/connect`, {});
+
+  await stopApp(child);
+  child = undefined;
+
+  const restarted = await startApp(storageDirectory);
+  child = restarted.child;
+  const savedAgain = await request(restarted.baseUrl, "/api/connections");
+  assert.ok(savedAgain.connections.some((item) => item.id === connection.id && item.name === "本地问候工具"), "the renamed connection survives an app restart");
+  assert.equal(savedAgain.connections[0]?.command, process.execPath, "the local connection settings were saved");
+
+  await request(restarted.baseUrl, `/api/connections/${deletionProbe.id}`, undefined, "DELETE");
+  const stateAfterDelete = await request(restarted.baseUrl, "/api/playground/state");
+  assert.notEqual(stateAfterDelete.profile?.id, deletionProbe.id, "deleting the last remembered connection clears its stale selection");
+
+  const reconnected = await request(restarted.baseUrl, `/api/connections/${connection.id}/connect`, {});
+  assert.equal(reconnected.state?.activeId, connection.id, "the saved connection can be opened after restart");
+  assert.equal(reconnected.state?.connections.find((item) => item.id === connection.id)?.status, "connected");
+  const reopenedTools = await request(restarted.baseUrl, "/api/tools");
+  assert.ok((reopenedTools.tools ?? reopenedTools).some((tool) => tool.name === "greet"), "tools are visible after reconnecting");
+  console.log("Connection collection smoke passed: saved a local MCP server, restarted the app, reconnected, and opened its tool list.");
+} finally {
+  if (child) await stopApp(child);
+  await rm(storageDirectory, { recursive: true, force: true });
+}
+
+async function startApp(cwd) {
+  const port = await availablePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const processChild = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+    cwd,
+    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  processChild.stdout.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
+  processChild.stderr.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (processChild.exitCode !== null) throw new Error(`The app exited early:\n${output}`);
+    try {
+      const response = await fetch(`${baseUrl}/api/connections`);
+      if (response.ok) return { child: processChild, baseUrl };
+    } catch {
+      // The HTTP listener is still starting.
+    }
+    await delay(200);
+  }
+  await stopApp(processChild);
+  throw new Error(`The connection collection did not become ready:\n${output}`);
+}
+
+async function stopApp(processChild) {
+  if (processChild.exitCode !== null) return;
+  if (process.platform === "win32") processChild.kill("SIGTERM");
+  else if (processChild.pid !== undefined) {
+    try { process.kill(-processChild.pid, "SIGTERM"); } catch { /* The process group may have exited. */ }
+  }
+  await Promise.race([new Promise((resolveExit) => processChild.once("exit", resolveExit)), delay(1500)]);
+  if (processChild.exitCode === null) {
+    if (process.platform === "win32") processChild.kill("SIGKILL");
+    else if (processChild.pid !== undefined) {
+      try { process.kill(-processChild.pid, "SIGKILL"); } catch { /* The process group may have exited. */ }
+    }
+  }
+}
+
+async function request(baseUrl, route, body, method = body === undefined ? "GET" : "POST") {
+  const response = await fetch(`${baseUrl}${route}`, {
+    method,
+    headers: body === undefined ? { Accept: "application/json" } : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  assert.ok(response.ok, `${route} returned HTTP ${response.status}: ${JSON.stringify(payload)}`);
+  return payload;
+}
+
+async function availablePort() {
+  const probe = createServer();
+  await new Promise((resolveListen, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", resolveListen);
+  });
+  const address = probe.address();
+  if (!address || typeof address === "string") throw new Error("Could not choose a local smoke-test port");
+  await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
+  return address.port;
+}

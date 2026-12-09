@@ -71,6 +71,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .connect-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 15px; }
 .connect-panel-heading h2 { margin: 5px 0 0; color: #e7ece6; font: 600 15px 'Manrope', sans-serif; letter-spacing: -.25px; }
 .connect-actions, .connection-footer > div { display: flex; align-items: center; gap: 7px; }
+.saved-connections { margin: 0 0 14px; padding: 11px 12px; border: 1px solid #2a342c; border-radius: 7px; background: #141a16; }
+.saved-connections-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.saved-connections-heading > div { display: flex; align-items: baseline; gap: 9px; }
+.saved-connections-heading strong { color: #dce5dc; font-size: 11px; font-weight: 600; }
+.saved-connections-heading > div span, .connection-count { color: #78847b; font: 9px 'DM Mono', monospace; }
+.connection-count { min-width: 19px; padding: 3px 6px; border: 1px solid #354039; border-radius: 10px; text-align: center; }
+.saved-connections-list { display: flex; flex-direction: column; gap: 5px; }
+.saved-connections-empty { padding: 7px 2px 3px; color: #78847b; font-size: 10px; }
+.saved-connection-row { display: grid; grid-template-columns: minmax(140px, 1fr) auto auto; align-items: center; gap: 13px; min-height: 42px; padding: 6px 8px; border: 1px solid #29332c; border-radius: 6px; background: #171e19; }
+.saved-connection-details { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.saved-connection-name { overflow: hidden; color: #dce5dc; font-size: 10px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.saved-connection-summary { overflow: hidden; color: #748078; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.saved-connection-status { display: inline-flex; align-items: center; gap: 6px; color: #78847b; font-size: 9px; white-space: nowrap; }
+.saved-connection-status::before { width: 6px; height: 6px; border-radius: 50%; background: #667169; content: ''; }
+.saved-connection-status.connected { color: #a7d18c; }
+.saved-connection-status.connected::before { background: var(--green); box-shadow: 0 0 7px #a7ed7270; }
+.saved-connection-actions { display: flex; align-items: center; gap: 8px; }
+.saved-connection-open { min-height: 27px; font-size: 9px; }
+.saved-connection-actions .text-button { font-size: 9px; white-space: nowrap; }
+.saved-connection-delete:hover { color: #f19d92; }
 .secondary-button { min-height: 31px; padding: 0 9px; color: #aab5ac; border: 1px solid #354039; border-radius: 6px; background: #1a211c; font-size: 10px; cursor: pointer; }
 .secondary-button:hover:not(:disabled) { color: var(--green); border-color: #53684e; background: #202a22; }
 .secondary-button:disabled { opacity: .42; cursor: not-allowed; }
@@ -288,6 +308,10 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .connect-actions { flex-wrap: wrap; }
   .connection-fields { grid-template-columns: minmax(0, 1fr); }
   .connection-fields .http-field { grid-column: auto; }
+  .saved-connection-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+  .saved-connection-status { grid-column: 1; grid-row: 2; }
+  .saved-connection-actions { grid-column: 2; grid-row: 1 / span 2; flex-wrap: wrap; justify-content: flex-end; }
+  .saved-connection-actions .text-button { font-size: 8px; }
   .connection-footer { align-items: flex-start; flex-direction: column; margin: 12px -12px 0; padding: 10px 12px; }
   .connection-footer > div { width: 100%; }
   .connection-footer .run-button { flex: 1; }

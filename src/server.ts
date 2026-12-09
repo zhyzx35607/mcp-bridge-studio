@@ -22,6 +22,7 @@ import {
   type RecipeDefinition,
 } from "./tool_recipes/recipe.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
+import { mountConnectionCollection } from "./connection_collection/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
 import { mountToolRecipes } from "./tool_recipes/router.js";
@@ -125,6 +126,7 @@ async function main(): Promise<void> {
   const toolMedia = new ToolMediaResultStore();
   mountToolMediaResults(app, toolMedia);
   const playground = mountConnectionPlayground(app, undefined, artifacts, toolMedia);
+  mountConnectionCollection(app, playground);
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const resourceDemoProfile = {
     id: "resource-browser-demo",

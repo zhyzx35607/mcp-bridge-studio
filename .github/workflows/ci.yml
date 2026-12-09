@@ -50,5 +50,6 @@ jobs:
       - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run test:playground
+      - run: npm run smoke:connections
       - run: npm run build
       - run: npm run test:openapi

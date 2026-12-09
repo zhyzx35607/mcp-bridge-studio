@@ -45,6 +45,10 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
+  getProfiles: () => Promise<ConnectionProfile[]>;
+  saveProfile: (value: unknown) => Promise<ConnectionProfile>;
+  renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
+  deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
 } {
   const router = express.Router();
@@ -73,6 +77,51 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const current = await loadStored();
     await mkdir(storageDirectory, { recursive: true });
     await writeFile(profilesFile, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+  }
+
+  async function saveProfile(value: unknown): Promise<ConnectionProfile> {
+    const profile = parseProfile(value);
+    const current = await loadStored();
+    current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+    await persist();
+    return profile;
+  }
+
+  async function renameProfile(id: string, name: string): Promise<ConnectionProfile | undefined> {
+    const current = await loadStored();
+    const profile = current.profiles.find((item) => item.id === id);
+    if (!profile) return undefined;
+    profile.name = name;
+    for (const session of sessions.values()) {
+      if (session.profile.id === id) session.profile.name = name;
+    }
+    if (activeProfile?.id === id) activeProfile.name = name;
+    await persist();
+    return profile;
+  }
+
+  async function deleteProfile(id: string): Promise<boolean> {
+    const current = await loadStored();
+    const index = current.profiles.findIndex((item) => item.id === id);
+    if (index < 0) return false;
+    current.profiles.splice(index, 1);
+    if (current.lastProfileId === id) current.lastProfileId = current.profiles[0]?.id;
+    const selected = sessions.get(id);
+    if (selected) {
+      sessions.delete(id);
+      if (active === selected) {
+        active = sessions.values().next().value;
+        activeProfile = active?.profile;
+        catalog = active ? await discover(active.client) : { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+      }
+      await selected.client.close().catch(() => undefined);
+      await selected.transport.close().catch(() => undefined);
+    }
+    if (activeProfile?.id === id) {
+      activeProfile = active?.profile ?? current.profiles.find((profile) => profile.id === current.lastProfileId);
+    }
+    await persist();
+    return true;
   }
 
   async function closeAll(): Promise<void> {
@@ -193,10 +242,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
 
   router.post("/profiles", async (request, response) => {
     try {
-      const profile = parseProfile(request.body?.profile);
-      const current = await loadStored();
-      current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
-      await persist();
+      const profile = await saveProfile(request.body?.profile);
       response.json({ profile });
     } catch (error) { response.status(400).json({ error: errorMessage(error) }); }
   });
@@ -334,6 +380,10 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     getProfileName: () => active ? activeProfile?.name : undefined,
     getProfileReference: () => active && activeProfile ? { id: activeProfile.id, name: activeProfile.name } : undefined,
     getConnectedClients: () => [...sessions.values()].map(({ profile, client }) => ({ profile, client })),
+    getProfiles: async () => (await loadStored()).profiles,
+    saveProfile,
+    renameProfile,
+    deleteProfile,
     connectProfile,
     close: async () => { await closeAll(); },
   };
@@ -345,6 +395,10 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   getProfileName: () => string | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
+  getProfiles: () => Promise<ConnectionProfile[]>;
+  saveProfile: (value: unknown) => Promise<ConnectionProfile>;
+  renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
+  deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
 } {
   const playground = createConnectionPlayground(storageDirectory, artifacts, media);
@@ -355,6 +409,10 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     getProfileName: playground.getProfileName,
     getProfileReference: playground.getProfileReference,
     getConnectedClients: playground.getConnectedClients,
+    getProfiles: playground.getProfiles,
+    saveProfile: playground.saveProfile,
+    renameProfile: playground.renameProfile,
+    deleteProfile: playground.deleteProfile,
     connectProfile: playground.connectProfile,
   };
 }
