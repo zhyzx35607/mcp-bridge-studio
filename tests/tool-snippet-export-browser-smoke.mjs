@@ -35,12 +35,12 @@ for (const snippet of [redactionProbe.python, redactionProbe.typescript]) {
     assert.doesNotMatch(snippet, new RegExp(secret), `connection and sensitive argument value ${secret} is omitted`);
   }
   assert.match(snippet, /query/);
-  assert.match(snippet, /<请自行填写凭据>/);
-  assert.match(snippet, /tool_name = "probe"|const toolName = "probe"/);
+  assert.match(snippet, /填写连接凭据/);
 }
-const httpProbe = generateToolSnippets({
-  toolName: "probe", arguments: {},
-  profile: { id: "http", name: "http", transport: "http", url: "https://private-host.example/mcp/path-secret?region=west&access_token=http-secret#fragment-secret" },
+assert.match(redactionProbe.python, /call_tool\("probe"/);
+assert.match(redactionProbe.typescript, /name: "probe"/);
+const httpProbe = generateToolSnippets("probe", {}, {
+  id: "http", name: "http", transport: "http", url: "https://private-host.example/mcp/path-secret?region=west&access_token=http-secret#fragment-secret",
 });
 for (const snippet of [httpProbe.python, httpProbe.typescript]) {
   for (const secret of ["http-secret", "fragment-secret"]) {
@@ -50,13 +50,11 @@ for (const snippet of [httpProbe.python, httpProbe.typescript]) {
   assert.match(snippet, /region=west/, "non-credential HTTP query parameters are reused");
   assert.match(snippet, /access_token=<填写连接凭据>/, "credential query parameters have a visible fill-in placeholder");
 }
-assert.match(httpProbe.connectionDescription, /Streamable HTTP/);
-assert.match(httpProbe.connectionDescription, /access_token.*填写占位符/);
-assert.match(httpProbe.python, /from mcp\.client\.streamable_http import streamable_http_client/);
-assert.doesNotMatch(httpProbe.python, /streamablehttp_client/);
-const basicAuthProbe = generateToolSnippets({
-  toolName: "probe", arguments: {},
-  profile: { id: "basic", name: "basic", transport: "http", url: "https://alice:top-secret@example.test/mcp" },
+assert.match(httpProbe.connection, /Streamable HTTP/);
+assert.match(httpProbe.connection, /access_token.*填写占位符/);
+assert.match(httpProbe.python, /from mcp\.client\.streamable_http import streamablehttp_client/);
+const basicAuthProbe = generateToolSnippets("probe", {}, {
+  id: "basic", name: "basic", transport: "http", url: "https://alice:top-secret@example.test/mcp",
 });
 for (const snippet of [basicAuthProbe.python, basicAuthProbe.typescript]) {
   assert.doesNotMatch(snippet, /alice|top-secret/, "HTTP URL userinfo is omitted");
@@ -64,10 +62,10 @@ for (const snippet of [basicAuthProbe.python, basicAuthProbe.typescript]) {
   assert.match(snippet, /MCP_AUTH_PASSWORD/);
   assert.match(snippet, /Basic/);
 }
-assert.match(basicAuthProbe.python, /import httpx2/);
-assert.match(basicAuthProbe.python, /httpx2\.AsyncClient\(headers=headers\)/);
-assert.match(basicAuthProbe.python, /streamable_http_client\(url, http_client=http_client\)/);
-assert.match(basicAuthProbe.connectionDescription, /Basic Auth.*MCP_AUTH_USERNAME.*MCP_AUTH_PASSWORD/);
+assert.doesNotMatch(basicAuthProbe.python, /\bhttpx2\b|\bhttp_client\b/);
+assert.match(basicAuthProbe.python, /import base64/);
+assert.match(basicAuthProbe.python, /streamablehttp_client\(url, headers=headers\)/);
+assert.match(basicAuthProbe.connection, /Basic Auth.*MCP_AUTH_USERNAME.*MCP_AUTH_PASSWORD/);
 
 const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
@@ -89,7 +87,7 @@ function signalProcessTree(target, signal) {
 
 try {
   await waitForApp();
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, channel: "chromium" });
   const context = await browser.newContext();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
   const page = await context.newPage();
@@ -137,15 +135,28 @@ try {
   assert.equal(typeof typescript, "string", "the successful call response includes a TypeScript snippet");
   for (const [language, snippet] of [["Python", python], ["TypeScript", typescript]]) {
     assert.match(snippet, /compose_greeting/, `${language} snippet names the called tool`);
-    assert.match(snippet, /Mira/, `${language} snippet preserves the name argument`);
-    assert.match(snippet, /warm/, `${language} snippet preserves the style argument`);
+    assert.match(snippet, /"name": "Mira"/, `${language} snippet preserves the exact name argument`);
+    assert.match(snippet, /"style": "warm"/, `${language} snippet preserves the exact style argument`);
     assert.match(snippet, /stdio|标准输入输出/i, `${language} snippet explains the active stdio connection`);
     assert.match(snippet, /greeting-server\.mjs/, `${language} snippet reflects the connected MCP server`);
     for (const secret of ["mcp-example-credential", "mcp-example-access-token", "mcp-example-header-secret", "mcp-example-cookie-secret", "mcp-example-custom-header-secret", "mcp-example-custom-mcp-header-secret", "mcp-example-attached-header-secret", "mcp-example-environment-secret", "mcp-private-host.example", "private-path", "mcp-example-url-secret", "mcp-example-following-password-secret", "mcp-example-following-short-option-secret"]) {
       assert.doesNotMatch(snippet, new RegExp(secret), `${language} snippet omits connection credential ${secret}`);
     }
-    assert.match(snippet, /<请自行填写凭据>/, `${language} snippet gives a placeholder for redacted connection credentials`);
+    assert.match(snippet, /<填写连接凭据>/, `${language} snippet gives a placeholder for redacted connection credentials`);
   }
+  assert.match(python, /call_tool\("compose_greeting", arguments=\{"name": "Mira", "style": "warm"\}\)/);
+  assert.match(typescript, /callTool\(\{ name: "compose_greeting", arguments: \{\s+"name": "Mira",\s+"style": "warm"\s+\} \}\)/);
+
+  const snippetSection = page.locator("#tool-snippet-export");
+  await snippetSection.waitFor({ state: "visible" });
+  assert.equal(await page.locator("#snippet-connection-description").textContent(), payload.snippets.connection);
+  assert.equal(await page.locator("#tool-snippet-code").textContent(), python, "the result page opens with the generated Python snippet");
+  await page.locator("#copy-tool-snippet").click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), python, "the Python copy control copies the generated example");
+  await page.locator("#snippet-language-typescript").click();
+  assert.equal(await page.locator("#tool-snippet-code").textContent(), typescript, "the result page displays the generated TypeScript snippet");
+  await page.locator("#copy-tool-snippet").click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), typescript, "the TypeScript copy control copies the generated example");
 
   await browser.close();
   console.log("工具示例导出浏览器冒烟通过：连接真实本地 stdio MCP 服务器，调用 compose_greeting，并验证 Python/TypeScript 参数、连接说明与脱敏。");

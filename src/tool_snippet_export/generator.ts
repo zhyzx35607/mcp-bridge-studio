@@ -162,7 +162,6 @@ if (authUsername !== undefined && authPassword !== undefined) {
 }
 `
     : "";
-  const pythonHeaders = endpoint.basicAuth ? ", headers=headers" : "";
   const typescriptOptions = endpoint.basicAuth ? ", { requestInit: { headers } }" : "";
   return {
     description: `当前连接：Streamable HTTP；已沿用脱敏后的服务地址与路径${credentialDescription ? `；${credentialDescription}` : "；未导出连接密钥"}。`,
@@ -204,17 +203,14 @@ export function generateToolSnippets(input: ToolSnippetInput): ToolSnippets {
 
   const pythonConnectionImports = input.profile.transport === "stdio"
     ? "from mcp.client.stdio import stdio_client\nfrom mcp import ClientSession, StdioServerParameters"
-    : `from mcp.client.streamable_http import streamable_http_client
-from mcp import ClientSession${connection.python.includes("MCP_AUTH_USERNAME") ? "\nimport base64\nimport os\nimport httpx2" : ""}`;
+    : `from mcp.client.streamable_http import streamablehttp_client
+from mcp import ClientSession${connection.python.includes("MCP_AUTH_USERNAME") ? "\nimport base64\nimport os" : ""}`;
   const pythonConnect = input.profile.transport === "stdio"
     ? `async with stdio_client(server) as (read_stream, write_stream):`
     : connection.python.includes("MCP_AUTH_USERNAME")
-      ? `async with httpx2.AsyncClient(headers=headers) as http_client:
-        async with streamable_http_client(url, http_client=http_client) as (read_stream, write_stream, _):`
-      : `async with streamable_http_client(url) as (read_stream, write_stream, _):`;
-  const pythonSessionIndent = input.profile.transport === "http" && connection.python.includes("MCP_AUTH_USERNAME")
-    ? "            "
-    : "        ";
+      ? `async with streamablehttp_client(url, headers=headers) as (read_stream, write_stream, _):`
+      : `async with streamablehttp_client(url) as (read_stream, write_stream, _):`;
+  const pythonSessionIndent = "        ";
   const typescriptImports = input.profile.transport === "stdio"
     ? `import { Client } from "@modelcontextprotocol/sdk/client/index.js";\nimport { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";`
     : `import { Client } from "@modelcontextprotocol/sdk/client/index.js";\nimport { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";`;
