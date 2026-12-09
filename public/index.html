@@ -143,11 +143,11 @@
                 <section class="tool-snippets hidden" id="tool-snippet-export" aria-label="可复用工具调用示例">
                   <div class="tool-snippets-heading"><div><div class="section-kicker">可复用代码</div><p id="snippet-connection-description"></p></div></div>
                   <div class="tool-snippet-tabs" role="tablist" aria-label="代码语言">
-                    <button type="button" class="tool-snippet-tab active" id="snippet-language-python" role="tab" aria-selected="true" data-snippet-language="python">Python</button>
-                    <button type="button" class="tool-snippet-tab" id="snippet-language-typescript" role="tab" aria-selected="false" data-snippet-language="typescript">TypeScript</button>
+                    <button type="button" class="tool-snippet-tab active" id="snippet-language-python" role="tab" aria-selected="true" aria-controls="tool-snippet-code" data-snippet-language="python">Python</button>
+                    <button type="button" class="tool-snippet-tab" id="snippet-language-typescript" role="tab" aria-selected="false" aria-controls="tool-snippet-code" data-snippet-language="typescript">TypeScript</button>
                     <button type="button" class="copy-button" id="copy-tool-snippet">复制示例 <span>⧉</span></button>
                   </div>
-                  <pre class="tool-snippet-preview" id="tool-snippet-code"></pre>
+                  <pre class="tool-snippet-preview" id="tool-snippet-code" role="tabpanel" aria-labelledby="snippet-language-python" tabindex="0"></pre>
                 </section>
               </section>
             </div>

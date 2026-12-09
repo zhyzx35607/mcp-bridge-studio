@@ -1602,7 +1602,11 @@ function updateSnippetLanguageButtons() {
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-selected', String(active));
   });
-  byId('tool-snippet-code').textContent = currentToolSnippets?.[currentSnippetLanguage] || '';
+  const code = byId('tool-snippet-code');
+  code.textContent = currentToolSnippets?.[currentSnippetLanguage] || '';
+  code.setAttribute('aria-labelledby', currentSnippetLanguage === 'typescript'
+    ? 'snippet-language-typescript'
+    : 'snippet-language-python');
 }
 
 function showToolSnippets(snippets) {

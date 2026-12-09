@@ -210,9 +210,7 @@ from mcp import ClientSession${connection.python.includes("MCP_AUTH_USERNAME") ?
     : connection.python.includes("MCP_AUTH_USERNAME")
       ? `async with streamablehttp_client(url, headers=headers) as (read_stream, write_stream, _):`
       : `async with streamablehttp_client(url) as (read_stream, write_stream, _):`;
-  const pythonSessionIndent = input.profile.transport === "http" && connection.python.includes("MCP_AUTH_USERNAME")
-    ? "            "
-    : "        ";
+  const pythonSessionIndent = "        ";
   const typescriptImports = input.profile.transport === "stdio"
     ? `import { Client } from "@modelcontextprotocol/sdk/client/index.js";\nimport { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";`
     : `import { Client } from "@modelcontextprotocol/sdk/client/index.js";\nimport { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";`;
