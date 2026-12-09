@@ -7,8 +7,9 @@ export type ToolSnippets = {
 };
 
 const credentialPlaceholder = "<请自行填写凭据>";
-const credentialKeyPattern = /(?:^|[^a-z0-9])(?:api[_-]?key|access[_-]?key|key|token|secret|password|passwd|credential|authorization|auth|bearer|signature|sig)(?:$|[^a-z0-9])/i;
-const credentialKeySource = "(?:api[_-]?key|access[_-]?key|key|token|secret|password|passwd|credential|authorization|auth|bearer|signature|sig)";
+const credentialKeyPattern = /(?:^|[^a-z0-9])(?:api[_-]?key|access[_-]?key|key|token|secret|password|passwd|credential|authorization|auth|bearer|cookie|signature|sig)(?:$|[^a-z0-9])/i;
+const credentialKeySource = "(?:api[_-]?key|access[_-]?key|key|token|secret|password|passwd|credential|authorization|auth|bearer|cookie|signature|sig)";
+const optionPattern = /^--?[a-z][a-z0-9-]*(?:=.*)?$/i;
 
 /** 生成可复制的工具调用示例，并从连接配置中隐藏可识别的凭据。 */
 export function generateToolSnippets(
@@ -16,9 +17,16 @@ export function generateToolSnippets(
   argumentsObject: Record<string, unknown>,
   profile: ConnectionProfile,
 ): ToolSnippets {
-  const serializedArguments = JSON.stringify(argumentsObject, null, 2);
-  const pythonArguments = JSON.stringify(JSON.stringify(argumentsObject));
+  const sanitizedArguments = sanitizeJsonValue(argumentsObject);
+  const serializedArguments = JSON.stringify(sanitizedArguments.value, null, 2);
+  const pythonArguments = JSON.stringify(JSON.stringify(sanitizedArguments.value));
   const pythonCall = `tool_name = ${JSON.stringify(toolName)}\narguments = json.loads(${pythonArguments})`;
+  const pythonArgumentsNote = sanitizedArguments.redacted
+    ? `# 工具参数中的敏感字段已替换为 ${credentialPlaceholder}，请按需填写。\n`
+    : "";
+  const typescriptArgumentsNote = sanitizedArguments.redacted
+    ? `// 工具参数中的敏感字段已替换为 ${credentialPlaceholder}，请按需填写。\n`
+    : "";
 
   if (profile.transport === "stdio") {
     const sanitized = sanitizeStdioArgs(profile.args);
@@ -37,7 +45,7 @@ export function generateToolSnippets(
 
     return {
       connection: `连接方式：本地 stdio\n启动命令：${command.value}\n参数：${JSON.stringify(sanitized.args)}${cwd ? `\n工作目录：${cwd.value}` : ""}${sanitized.redacted ? `\n凭据占位符：${credentialPlaceholder}` : ""}`,
-      python: `${pythonSetupNote}# 当前连接方式：本地 stdio。需要安装 Python MCP SDK（pip install mcp）。
+      python: `${pythonSetupNote}${pythonArgumentsNote}# 当前连接方式：本地 stdio。需要安装 Python MCP SDK（pip install mcp）。
 import asyncio
 import json
 from mcp import ClientSession, StdioServerParameters
@@ -58,7 +66,7 @@ async def main():
 
 asyncio.run(main())
 `,
-      typescript: `${typescriptSetupNote}// 当前连接方式：本地 stdio。需要安装 TypeScript MCP SDK（npm install @modelcontextprotocol/sdk）。
+      typescript: `${typescriptSetupNote}${typescriptArgumentsNote}// 当前连接方式：本地 stdio。需要安装 TypeScript MCP SDK（npm install @modelcontextprotocol/sdk）。
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -84,19 +92,25 @@ try {
 
   const endpoint = safeHttpEndpoint(profile.url);
   const pythonEndpointSetup = endpoint.credentialParameters.length
-    ? `# URL 中的凭据参数已替换为占位符，请填写实际值。
+    ? `# 请设置 MCP_SERVER_URL，并填写 URL 凭据参数占位符。
 from urllib.parse import urlencode
-endpoint = ${JSON.stringify(endpoint.url)}
+endpoint = os.environ["MCP_SERVER_URL"]
 endpoint += ("&" if "?" in endpoint else "?") + urlencode(${JSON.stringify(endpoint.credentialParameters.map((name) => [name, credentialPlaceholder]))})
 `
-    : `endpoint = ${JSON.stringify(endpoint.url)}
+    : `# 请设置 MCP_SERVER_URL。
+endpoint = os.environ["MCP_SERVER_URL"]
 `;
   const typescriptEndpointSetup = endpoint.credentialParameters.length
-    ? `// URL 中的凭据参数已替换为占位符，请填写实际值。
-const endpoint = new URL(${JSON.stringify(endpoint.url)});
-${endpoint.credentialParameters.map((name) => `endpoint.searchParams.append(${JSON.stringify(name)}, ${JSON.stringify(credentialPlaceholder)});`).join("\n")}
+    ? `// 请设置 MCP_SERVER_URL，并填写 URL 凭据参数占位符。
+const serverUrl = process.env.MCP_SERVER_URL;
+if (!serverUrl) throw new Error("请设置 MCP_SERVER_URL");
+const endpoint = new URL(serverUrl);
+${endpoint.credentialParameters.map((name) => `endpoint.searchParams.set(${JSON.stringify(name)}, ${JSON.stringify(credentialPlaceholder)});`).join("\n")}
 `
-    : `const endpoint = new URL(${JSON.stringify(endpoint.url)});
+    : `// 请设置 MCP_SERVER_URL。
+const serverUrl = process.env.MCP_SERVER_URL;
+if (!serverUrl) throw new Error("请设置 MCP_SERVER_URL");
+const endpoint = new URL(serverUrl);
 `;
   const pythonBasicAuthSetup = endpoint.basicAuth
     ? `# 原连接地址包含 Basic 认证，请设置 MCP_AUTH_USERNAME 与 MCP_AUTH_PASSWORD。
@@ -119,8 +133,8 @@ if (authUsername !== undefined && authPassword !== undefined) {
     : "";
 
   return {
-    connection: `连接方式：Streamable HTTP\n服务地址：${previewHttpEndpoint(endpoint)}${endpoint.credentialParameters.length || endpoint.basicAuth ? `\n凭据占位符：${credentialPlaceholder}` : ""}${endpoint.basicAuth ? "\n认证方式：Basic Auth（请设置 MCP_AUTH_USERNAME 与 MCP_AUTH_PASSWORD）" : ""}`,
-    python: `# 当前连接方式：Streamable HTTP。需要安装 Python MCP SDK（pip install mcp）。
+    connection: `连接方式：Streamable HTTP\n服务地址：通过 MCP_SERVER_URL 环境变量配置${endpoint.credentialParameters.length || endpoint.basicAuth ? `\n凭据占位符：${credentialPlaceholder}` : ""}${endpoint.basicAuth ? "\n认证方式：Basic Auth（请设置 MCP_AUTH_USERNAME 与 MCP_AUTH_PASSWORD）" : ""}`,
+    python: `${pythonArgumentsNote}# 当前连接方式：Streamable HTTP。需要安装 Python MCP SDK（pip install mcp）。
 # 如服务器要求 Bearer 认证，请设置 MCP_AUTH_TOKEN 环境变量。
 import asyncio
 import json
@@ -143,7 +157,7 @@ async def main():
 
 asyncio.run(main())
 `,
-    typescript: `// 当前连接方式：Streamable HTTP。需要安装 TypeScript MCP SDK（npm install @modelcontextprotocol/sdk）。
+    typescript: `${typescriptArgumentsNote}// 当前连接方式：Streamable HTTP。需要安装 TypeScript MCP SDK（npm install @modelcontextprotocol/sdk）。
 // 如服务器要求 Bearer 认证，请设置 MCP_AUTH_TOKEN 环境变量。
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -199,20 +213,23 @@ function safeHttpEndpoint(value: string): { url: string; credentialParameters: s
   return { url: endpoint.toString(), credentialParameters, basicAuth };
 }
 
-function previewHttpEndpoint(endpoint: { url: string; credentialParameters: string[]; basicAuth: boolean }): string {
-  const parameters = endpoint.credentialParameters.map((name) => `${name}=${credentialPlaceholder}`);
-  const suffix = parameters.length
-    ? `${endpoint.url.includes("?") ? "&" : "?"}${parameters.join("&")}`
-    : "";
-  return `${endpoint.url}${suffix}`;
-}
-
 function sanitizeStdioArgs(args: string[]): { args: string[]; redacted: boolean } {
   const sanitized: string[] = [];
   let redacted = false;
+  let redactNextValue = false;
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]!;
+    if (redactNextValue) {
+      if (!optionPattern.test(argument)) {
+        sanitized.push(credentialPlaceholder);
+        redacted = true;
+        redactNextValue = false;
+        continue;
+      }
+      if (argument.startsWith("--")) redactNextValue = false;
+    }
+
     const cleaned = sanitizeArgument(argument);
     if (cleaned.redacted) {
       sanitized.push(cleaned.value);
@@ -223,14 +240,16 @@ function sanitizeStdioArgs(args: string[]): { args: string[]; redacted: boolean 
     const equalsIndex = argument.indexOf("=");
     const flag = equalsIndex < 0 ? argument : argument.slice(0, equalsIndex);
     if (/^--?/.test(flag) && isCredentialName(flag.replace(/^--?/, ""))) {
+      redactNextValue = false;
       sanitized.push(flag);
       if (equalsIndex >= 0) {
         sanitized[sanitized.length - 1] = `${flag}=${credentialPlaceholder}`;
-      } else if (index + 1 < args.length && !args[index + 1]!.startsWith("--")) {
+      } else if (index + 1 < args.length && !optionPattern.test(args[index + 1]!)) {
         sanitized.push(credentialPlaceholder);
         index += 1;
       } else {
         sanitized.push(credentialPlaceholder);
+        redactNextValue = index + 1 < args.length;
       }
       redacted = true;
       continue;
@@ -255,6 +274,9 @@ function sanitizeArgument(value: string): { value: string; redacted: boolean } {
     // Ordinary command-line arguments are handled as text below.
   }
 
+  const sensitiveHeader = sanitizeSensitiveHeader(value);
+  if (sensitiveHeader) return sensitiveHeader;
+
   let redacted = false;
   let sanitized = value.replace(/https?:\/\/[^\s"'<>]+/gi, (match) => {
     let urlText = match;
@@ -263,25 +285,8 @@ function sanitizeArgument(value: string): { value: string; redacted: boolean } {
       trailing = urlText.slice(-1) + trailing;
       urlText = urlText.slice(0, -1);
     }
-    try {
-      const endpoint = safeHttpEndpoint(urlText);
-      if (urlText !== endpoint.url || endpoint.credentialParameters.length) redacted = true;
-      if (endpoint.basicAuth) {
-        const parsedEndpoint = new URL(endpoint.url);
-        parsedEndpoint.username = credentialPlaceholder;
-        parsedEndpoint.password = credentialPlaceholder;
-        endpoint.url = parsedEndpoint.toString().replaceAll(encodeURIComponent(credentialPlaceholder), credentialPlaceholder);
-        redacted = true;
-      }
-      for (const name of endpoint.credentialParameters) {
-        const encodedName = encodeURIComponent(name);
-        endpoint.url += `${endpoint.url.includes("?") ? "&" : "?"}${encodedName}=${encodeURIComponent(credentialPlaceholder)}`;
-      }
-      return endpoint.url.replaceAll(encodeURIComponent(credentialPlaceholder), credentialPlaceholder) + trailing;
-    } catch {
-      redacted = true;
-      return `<已隐藏的连接 URL>${trailing}`;
-    }
+    redacted = true;
+    return `<请自行填写连接 URL>${trailing}`;
   });
 
   sanitized = sanitized.replace(/(authorization\s*:\s*(?:bearer|basic)\s+)[^\s"'`,;}]+/gi, (_match, prefix: string) => {
@@ -292,7 +297,7 @@ function sanitizeArgument(value: string): { value: string; redacted: boolean } {
     redacted = true;
     return `${prefix}${credentialPlaceholder}`;
   });
-  const assignment = new RegExp(`((?:^|[\\s,{;])(?:--)?${credentialKeySource}[\\w-]*\\s*[=:]\\s*)("[^"]*"|'[^']*'|[^\\s,;}]+)`, "gi");
+  const assignment = new RegExp(`((?:^|[^a-z0-9])(?:--)?${credentialKeySource}[\\w-]*\\s*[=:]\\s*)("[^"]*"|'[^']*'|[^\\s,;}]+)`, "gi");
   sanitized = sanitized.replace(assignment, (_match, prefix: string, original: string) => {
     redacted = true;
     const quote = original.startsWith("'") ? "'" : original.startsWith('"') ? '"' : "";
@@ -300,6 +305,15 @@ function sanitizeArgument(value: string): { value: string; redacted: boolean } {
   });
 
   return { value: sanitized, redacted };
+}
+
+function sanitizeSensitiveHeader(value: string): { value: string; redacted: boolean } | null {
+  const option = value.match(/^(--header=|-H)(.+)$/i);
+  const prefix = option?.[1] ?? "";
+  const header = option?.[2] ?? value;
+  const match = header.match(/^(\s*)([a-z0-9-]+)(\s*:\s*)([\s\S]*)$/i);
+  if (!match || !isCredentialName(match[2]!)) return null;
+  return { value: `${prefix}${match[1]}${match[2]}${match[3]}${credentialPlaceholder}`, redacted: true };
 }
 
 function sanitizeJsonValue(value: unknown): { value: unknown; redacted: boolean } {

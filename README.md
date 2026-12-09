@@ -158,7 +158,9 @@ npm run smoke:tool-catalog
 
 工具调用成功后，结果详情中的“可复用代码”区域会提供 Python 和 TypeScript 示例。切换语言即可查看并复制。示例中的工具名称和参数结构来自本次调用，连接方式按当前连接配置生成，并附有对应 MCP SDK 的安装提示。
 
-示例会沿用当前连接配置中的非敏感部分，例如 stdio 命令、参数和工作目录，或 Streamable HTTP 服务地址及非敏感查询参数。可识别的连接凭据会替换为“请自行填写凭据”占位值，运行前请按原连接配置补上凭据。HTTP 示例中的 Bearer 令牌从 `MCP_AUTH_TOKEN` 环境变量读取；原连接地址若使用 Basic Auth，则从 `MCP_AUTH_USERNAME` 和 `MCP_AUTH_PASSWORD` 读取账号与密码。Python 使用 `os.getenv`，TypeScript 使用 `process.env`。请勿将凭据写入代码或提交到版本库。
+示例会沿用当前 stdio 连接的命令、参数和工作目录，并将可识别的连接凭据及工具参数敏感字段替换为“请自行填写凭据”占位值。HTTP 示例从 `MCP_SERVER_URL` 环境变量读取服务地址，不会将原服务地址写入代码。Bearer 令牌从 `MCP_AUTH_TOKEN` 读取；原连接地址若使用 Basic Auth，则从 `MCP_AUTH_USERNAME` 和 `MCP_AUTH_PASSWORD` 读取账号与密码。Python 使用 `os.getenv`，TypeScript 使用 `process.env`。请勿将凭据写入代码或提交到版本库。
+
+`npm run smoke:tool-snippet-export` 会启动应用、连接随附的本地 stdio MCP 示例并实际调用 `compose_greeting`，参数为 `name: "Mira"`、`style: "warm"`。最近一次验证返回 `Hello, Mira!`，并检查了 Python 与 TypeScript 示例中的工具名、参数、连接说明和脱敏结果。
 
 ## MCP 工具批量运行
 
