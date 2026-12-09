@@ -154,6 +154,16 @@ npm run test:tool-catalog
 npm run smoke:tool-catalog
 ```
 
+## 查看并重放工具调用记录
+
+每次真实调用 MCP 工具后，工作台会保存服务器、工具名称、输入参数、返回结果或错误，以及执行时间和耗时。打开“调用记录”导航入口，或在工具目录选择一个工具后查看详情底部的“调用记录”，即可浏览记录。可按关键词、起止时间筛选；选中某条记录后点击“载入参数”，输入表单会填入上次的参数。修改需要调整的值，再点击“运行工具”，本次返回结果会显示在结果详情中，并作为新记录保存。记录保存在工作区 `.tmp/tool-call-history.json`，应用重启后仍可查看。
+
+可以用仓库附带的 `greet` 示例确认完整流程：按“连接示例服务器”一节连接 `examples/connection-playground-server.mjs`，在工具目录运行 `greet` 并填写 `name`、`tone` 和 `excited`；打开该工具的调用记录，载入刚才的参数，将 `name` 改为另一个名字后再次运行，即可比较两次结果。真实浏览器冒烟检查会连接本地 MCP 示例服务器，执行首次调用、载入并修改参数、重放并核对返回结果：
+
+```sh
+npm run smoke:tool-call-history
+```
+
 ## 复制工具调用代码示例
 
 工具调用成功后，在结果详情的“可复用代码”区域选择 Python 或 TypeScript，即可查看并复制示例。示例包含本次调用的工具名称、参数结构、连接方式和对应 MCP SDK 的安装提示；参数值来自刚才的调用，可在复制后根据项目需要调整。
@@ -250,6 +260,7 @@ node --import tsx tests/tool-recipes-store-smoke.mjs
 node scripts/smoke-tool-recipes.mjs
 npm run test:tool-catalog
 npm run smoke:tool-catalog
+npm run smoke:tool-call-history
 npm run smoke:tool-media-results
 npm run test:workflow
 npm run test:playground
