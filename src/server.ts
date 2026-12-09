@@ -36,6 +36,8 @@ import { ToolMediaResultStore } from "./tool_media_results/store.js";
 import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
 import { mountResourceBrowser } from "./resource_browser/router.js";
 import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
+import { ToolCallHistoryStore, type ToolCallHistoryInput } from "./tool_call_history/store.js";
+import { mountToolCallHistory } from "./tool_call_history/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
@@ -126,8 +128,38 @@ async function main(): Promise<void> {
   app.use(express.json({ limit: "20mb" }));
   const artifacts = new ArtifactStore();
   const toolMedia = new ToolMediaResultStore();
+  const toolCallHistory = new ToolCallHistoryStore(path.resolve(process.cwd(), ".tmp"));
+  mountToolCallHistory(app, toolCallHistory);
+  const recordToolCallEntry = async (entry: ToolCallHistoryInput): Promise<void> => {
+    try {
+      await toolCallHistory.record(entry);
+    } catch (recordError) {
+      console.error("Failed to save MCP tool call history:", errorMessage(recordError));
+    }
+  };
+  const recordToolCall = async (
+    serverId: string,
+    serverName: string,
+    toolName: string,
+    args: Record<string, unknown>,
+    executedAt: string,
+    startedAt: bigint,
+    result?: unknown,
+    error?: string,
+  ): Promise<void> => {
+    await recordToolCallEntry({
+      serverId,
+      serverName,
+      toolName,
+      arguments: args,
+      ...(result !== undefined ? { result } : {}),
+      ...(error ? { error } : {}),
+      durationMs: Number(process.hrtime.bigint() - startedAt) / 1_000_000,
+      executedAt,
+    });
+  };
   mountToolMediaResults(app, toolMedia);
-  const playground = mountConnectionPlayground(app, undefined, artifacts, toolMedia);
+  const playground = mountConnectionPlayground(app, undefined, artifacts, toolMedia, recordToolCallEntry);
   const cliProfile = (): ConnectionProfile | undefined => client && options.command ? {
     id: `cli-${path.basename(options.command)}`,
     name: path.basename(options.command),
@@ -171,6 +203,7 @@ async function main(): Promise<void> {
       ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? client : undefined),
     (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.profile.name
       ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? path.basename(options.command!) : undefined),
+    recordToolCallEntry,
   );
   mountResourceReader(app, currentClient);
   mountPromptTemplates(app, currentClient);
@@ -180,6 +213,7 @@ async function main(): Promise<void> {
     currentClient,
     () => playground.getProfileReference() ?? (client && options.command ? { name: path.basename(options.command) } : undefined),
     artifacts,
+    recordToolCallEntry,
   );
   mountRecipeDefinitions(app, path.resolve(process.cwd(), ".tmp"));
 
@@ -263,6 +297,7 @@ async function main(): Promise<void> {
     const profile = session?.profile ?? (serverId === commandProfile?.id ? commandProfile : undefined);
     const args = supplied ?? {};
     const jsonRpc = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+    const executedAt = new Date().toISOString();
     const start = process.hrtime.bigint();
     try {
       const result = sessionClient
@@ -274,6 +309,7 @@ async function main(): Promise<void> {
         response.status(404).json({ error: "That tool server is no longer connected." });
         return;
       }
+      await recordToolCall(serverId, profile?.name ?? (serverId === "openapi" ? importedOpenApi?.title : undefined) ?? serverId, name, args, executedAt, start, result);
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.json({
         result,
@@ -285,6 +321,7 @@ async function main(): Promise<void> {
       });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      await recordToolCall(serverId, profile?.name ?? serverId, name, args, executedAt, start, undefined, errorMessage(error));
       response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
     }
   });
@@ -297,12 +334,20 @@ async function main(): Promise<void> {
     }
     const connectedClient = currentClient();
     const connectedProfile = currentProfile();
+    const name = request.params.name;
+    const args = supplied ?? {};
+    const historyServerId = connectedProfile?.id ?? (importedOpenApi ? "openapi" : "unknown");
+    const historyServerName = connectedProfile?.name ?? (importedOpenApi?.title ?? historyServerId);
+    const executedAt = new Date().toISOString();
+    const startedAt = process.hrtime.bigint();
     if (!connectedClient) {
       if (importedOpenApi) {
         try {
-          const result = await importedOpenApi.callTool({ name: request.params.name, arguments: supplied ?? {} });
+          const result = await importedOpenApi.callTool({ name, arguments: args });
+          await recordToolCall(historyServerId, historyServerName, name, args, executedAt, startedAt, result);
           response.json({ ...result, media: toolMedia.capture(request.params.name, result) });
         } catch (error) {
+          await recordToolCall(historyServerId, historyServerName, name, args, executedAt, startedAt, undefined, errorMessage(error));
           response.status(502).json({ error: errorMessage(error) });
         }
         return;
@@ -311,7 +356,8 @@ async function main(): Promise<void> {
       return;
     }
     try {
-      const result = await connectedClient.callTool({ name: request.params.name, arguments: supplied ?? {} });
+      const result = await connectedClient.callTool({ name, arguments: args });
+      await recordToolCall(historyServerId, historyServerName, name, args, executedAt, startedAt, result);
       response.json({
         ...result,
         artifacts: artifacts.capture(request.params.name, result),
@@ -321,6 +367,7 @@ async function main(): Promise<void> {
           : {}),
       });
     } catch (error) {
+      await recordToolCall(historyServerId, historyServerName, name, args, executedAt, startedAt, undefined, errorMessage(error));
       response.status(502).json({ error: errorMessage(error) });
     }
   });
@@ -388,8 +435,12 @@ async function main(): Promise<void> {
       response.status(409).json({ error: "Connect an MCP server in the playground before running workflows." });
       return;
     }
+    const historyProfile = currentProfile();
+    const executedAt = new Date().toISOString();
+    const startedAt = process.hrtime.bigint();
     try {
       const result = await connectedClient.callTool({ name: step.tool, arguments: argumentsObject });
+      if (historyProfile) await recordToolCall(historyProfile.id, historyProfile.name, step.tool, argumentsObject, executedAt, startedAt, result);
       const callArtifacts = artifacts.capture(step.tool, result);
       response.json({
         arguments: argumentsObject,
@@ -398,6 +449,7 @@ async function main(): Promise<void> {
         workflowSummary: summarizeWorkflow(workflow),
       });
     } catch (error) {
+      if (historyProfile) await recordToolCall(historyProfile.id, historyProfile.name, step.tool, argumentsObject, executedAt, startedAt, undefined, errorMessage(error));
       response.status(502).json({ error: errorMessage(error) });
     }
   });
@@ -435,6 +487,8 @@ async function main(): Promise<void> {
       response.status(409).json({ error: "请先连接 MCP 服务器，再运行配方。" });
       return;
     }
+    const historyProfile = currentProfile();
+    const executedAt = new Date().toISOString();
     const requestExample = {
       jsonrpc: "2.0",
       id: 1,
@@ -444,6 +498,7 @@ async function main(): Promise<void> {
     const start = process.hrtime.bigint();
     try {
       const result = await connectedClient.callTool({ name: step.tool, arguments: argumentsObject });
+      if (historyProfile) await recordToolCall(historyProfile.id, historyProfile.name, step.tool, argumentsObject, executedAt, start, result);
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.json({
         arguments: argumentsObject,
@@ -453,6 +508,7 @@ async function main(): Promise<void> {
         artifacts: artifacts.capture(step.tool, result),
       });
     } catch (error) {
+      if (historyProfile) await recordToolCall(historyProfile.id, historyProfile.name, step.tool, argumentsObject, executedAt, start, undefined, errorMessage(error));
       response.status(502).json({ error: errorMessage(error), request: requestExample });
     }
   });
@@ -477,16 +533,23 @@ async function main(): Promise<void> {
       return connectedClient.listTools(incoming.params?.cursor ? { cursor: incoming.params.cursor } : undefined);
     });
     bridge.setRequestHandler(CallToolRequestSchema, async (incoming) => {
-      if (!connectedClient) {
-        if (!importedOpenApi) throw new Error("The OpenAPI bridge is no longer enabled.");
-        return importedOpenApi.callTool({ name: incoming.params.name, arguments: incoming.params.arguments ?? {} });
+      const args = incoming.params.arguments ?? {};
+      const profile = currentProfile();
+      const serverId = profile?.id ?? (importedOpenApi ? "openapi" : "unknown");
+      const serverName = profile?.name ?? importedOpenApi?.title ?? serverId;
+      const executedAt = new Date().toISOString();
+      const startedAt = process.hrtime.bigint();
+      try {
+        const result = connectedClient
+          ? await connectedClient.callTool({ name: incoming.params.name, arguments: args })
+          : await importedOpenApi!.callTool({ name: incoming.params.name, arguments: args });
+        await recordToolCall(serverId, serverName, incoming.params.name, args, executedAt, startedAt, result);
+        artifacts.capture(incoming.params.name, result);
+        return result;
+      } catch (error) {
+        await recordToolCall(serverId, serverName, incoming.params.name, args, executedAt, startedAt, undefined, errorMessage(error));
+        throw error;
       }
-      const result = await connectedClient.callTool({
-        name: incoming.params.name,
-        arguments: incoming.params.arguments ?? {},
-      });
-      artifacts.capture(incoming.params.name, result);
-      return result;
     });
 
     const cleanup = () => {

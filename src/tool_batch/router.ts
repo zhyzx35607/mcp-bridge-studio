@@ -1,14 +1,17 @@
 import express, { type Express, type Router } from "express";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ToolBatchStore, type ToolBatch, type ToolBatchRow } from "./store.js";
+import type { ToolCallHistoryInput } from "../tool_call_history/store.js";
 
 type GetClientForServer = (serverId: string) => Client | undefined;
 type GetServerName = (serverId: string) => string | undefined;
+export type ToolBatchCallLogger = (call: ToolCallHistoryInput) => void | Promise<void>;
 
 export function createToolBatchesRouter(
   storageDirectory: string,
   getClientForServer: GetClientForServer,
   getServerName: GetServerName,
+  onToolCall?: ToolBatchCallLogger,
 ): Router {
   const router = express.Router();
   const batches = new ToolBatchStore(storageDirectory);
@@ -142,6 +145,16 @@ export function createToolBatchesRouter(
           const result = await client.callTool({ name: batch.tool, arguments: row.arguments });
           const durationMs = roundedDuration(start);
           const textResult = textFromResult(result);
+          await logToolCall(onToolCall, {
+            serverId: batch.serverId,
+            serverName: batch.serverName,
+            toolName: batch.tool,
+            arguments: row.arguments,
+            result,
+            ...(isRecord(result) && result.isError === true ? { error: textResult || "MCP 工具执行失败。" } : {}),
+            durationMs,
+            executedAt,
+          });
           if (isRecord(result) && result.isError === true) {
             update = {
               status: "failed",
@@ -155,10 +168,20 @@ export function createToolBatchesRouter(
             update = { status: "success", textResult, result, durationMs, executedAt };
           }
         } catch (error) {
+          const durationMs = roundedDuration(start);
+          await logToolCall(onToolCall, {
+            serverId: batch.serverId,
+            serverName: batch.serverName,
+            toolName: batch.tool,
+            arguments: row.arguments,
+            error: errorMessage(error),
+            durationMs,
+            executedAt,
+          });
           update = {
             status: "failed",
             error: errorMessage(error),
-            durationMs: roundedDuration(start),
+            durationMs,
             executedAt,
           };
         }
@@ -200,8 +223,18 @@ export function mountToolBatches(
   storageDirectory: string,
   getClientForServer: GetClientForServer,
   getServerName: GetServerName,
+  onToolCall?: ToolBatchCallLogger,
 ): void {
-  app.use("/api/tool-batches", createToolBatchesRouter(storageDirectory, getClientForServer, getServerName));
+  app.use("/api/tool-batches", createToolBatchesRouter(storageDirectory, getClientForServer, getServerName, onToolCall));
+}
+
+async function logToolCall(onToolCall: ToolBatchCallLogger | undefined, call: ToolCallHistoryInput): Promise<void> {
+  if (!onToolCall) return;
+  try {
+    await onToolCall(call);
+  } catch (error) {
+    console.error("Failed to save tool call history:", errorMessage(error));
+  }
 }
 
 function selectRows(batch: ToolBatch, suppliedIndices: unknown): ToolBatchRow[] {

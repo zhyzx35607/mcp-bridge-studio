@@ -59,7 +59,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
           <section class="connect-panel panel" aria-label="MCP 服务器连接">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">服务器连接</div><h2>连接 MCP 服务器</h2></div>
@@ -94,10 +94,16 @@
               <div id="tool-catalog-filters" class="tool-catalog-filters" role="group" aria-label="筛选工具"><button type="button" class="active" data-filter="all">全部</button><button type="button" data-filter="favorites">收藏 <span id="tool-catalog-favorite-count">0</span></button><button type="button" data-filter="recent">最近</button></div>
             </div>
             <div id="tool-catalog-tags" class="tool-catalog-tags" aria-label="工具标签"></div>
-            <div class="tool-catalog-layout">
+            <div class="tool-catalog-layout" id="tool-catalog-layout">
               <div id="tool-catalog-list" class="tool-catalog-list" aria-live="polite"><div class="tool-catalog-empty">连接已保存的配置以发现其中的工具。</div></div>
               <article id="tool-catalog-detail" class="tool-catalog-detail"><div class="tool-catalog-detail-empty"><span class="tool-catalog-empty-mark">⌘</span><h3>选择一个工具</h3><p>这里会显示工具所属的服务器、输入参数、使用示例和调用代码片段。</p></div></article>
             </div>
+            <section id="tool-catalog-history-view" class="tool-catalog-history-view hidden" aria-labelledby="tool-catalog-history-title">
+              <header class="tool-catalog-heading">
+                <div><div class="section-kicker">MCP 工具</div><h2 id="tool-catalog-history-title">调用记录</h2><p>搜索并筛选所有服务器上的工具调用，查看输入、返回结果和执行时间。</p></div>
+              </header>
+              <div id="tool-catalog-history-content"></div>
+            </section>
           </section>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>

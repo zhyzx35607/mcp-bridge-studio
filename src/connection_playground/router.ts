@@ -8,6 +8,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ArtifactStore } from "../artifact_gallery/store.js";
 import { ToolMediaResultStore } from "../tool_media_results/store.js";
 import { generateToolSnippets } from "../tool_snippet_export/snippets.js";
+import type { ToolCallHistoryInput } from "../tool_call_history/store.js";
+
+type ToolCallHistoryLogger = (call: ToolCallHistoryInput) => void | Promise<void>;
 
 export type StdioProfile = {
   id: string;
@@ -39,7 +42,7 @@ type ActiveConnection = { client: Client; transport: StdioClientTransport | Stre
 
 const clientInfo = { name: "mcp-connection-playground", version: "1.0.0" };
 
-export function createConnectionPlayground(storageDirectory = path.resolve(process.cwd(), ".tmp"), artifacts = new ArtifactStore(), media = new ToolMediaResultStore()): {
+export function createConnectionPlayground(storageDirectory = path.resolve(process.cwd(), ".tmp"), artifacts = new ArtifactStore(), media = new ToolMediaResultStore(), onToolCall?: ToolCallHistoryLogger): {
   router: Router;
   close: () => Promise<void>;
   getClient: () => Client | undefined;
@@ -366,10 +369,20 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const name = request.params.name;
     const args = supplied ?? {};
     const jsonRpc = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+    const executedAt = new Date().toISOString();
     const start = process.hrtime.bigint();
     try {
       const result = await connection.client.callTool({ name, arguments: args });
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      await logToolCall(onToolCall, {
+        serverId: connection.profile.id,
+        serverName: connection.profile.name,
+        toolName: name,
+        arguments: args as Record<string, unknown>,
+        result,
+        durationMs,
+        executedAt,
+      });
       response.json({
         result,
         durationMs: Math.round(durationMs * 100) / 100,
@@ -382,6 +395,15 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      await logToolCall(onToolCall, {
+        serverId: connection.profile.id,
+        serverName: connection.profile.name,
+        toolName: name,
+        arguments: args as Record<string, unknown>,
+        error: errorMessage(error),
+        durationMs,
+        executedAt,
+      });
       response.status(502).json({ error: errorMessage(error), durationMs: Math.round(durationMs * 100) / 100, request: jsonRpc });
     }
   });
@@ -402,7 +424,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   };
 }
 
-export function mountConnectionPlayground(app: Express, storageDirectory?: string, artifacts = new ArtifactStore(), media = new ToolMediaResultStore()): {
+export function mountConnectionPlayground(app: Express, storageDirectory?: string, artifacts = new ArtifactStore(), media = new ToolMediaResultStore(), onToolCall?: ToolCallHistoryLogger): {
   close: () => Promise<void>;
   getClient: () => Client | undefined;
   getProfileName: () => string | undefined;
@@ -415,7 +437,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
 } {
-  const playground = createConnectionPlayground(storageDirectory, artifacts, media);
+  const playground = createConnectionPlayground(storageDirectory, artifacts, media, onToolCall);
   app.use("/api/playground", playground.router);
   return {
     close: playground.close,
@@ -430,6 +452,15 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     deleteProfile: playground.deleteProfile,
     connectProfile: playground.connectProfile,
   };
+}
+
+async function logToolCall(onToolCall: ToolCallHistoryLogger | undefined, call: ToolCallHistoryInput): Promise<void> {
+  if (!onToolCall) return;
+  try {
+    await onToolCall(call);
+  } catch (error) {
+    console.error("Failed to save tool call history:", errorMessage(error));
+  }
 }
 
 function parseProfile(value: unknown): ConnectionProfile {

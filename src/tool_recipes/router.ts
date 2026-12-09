@@ -3,14 +3,17 @@ import { ArtifactStore } from "../artifact_gallery/store.js";
 import { RecipeStore, resolveRecipeArguments, type NewToolRecipe, type ToolRecipe } from "./store.js";
 import { RecipeDefinitionStore } from "./definition_store.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { ToolCallHistoryInput } from "../tool_call_history/store.js";
 
 type ConnectionReference = { id?: string; name?: string } | undefined;
+export type ToolRecipeCallLogger = (call: ToolCallHistoryInput) => void | Promise<void>;
 
 export function createToolRecipesRouter(
   storageDirectory: string,
   getClient: () => Client | undefined,
   getConnection: () => ConnectionReference,
   artifacts = new ArtifactStore(),
+  onToolCall?: ToolRecipeCallLogger,
 ): Router {
   const router = express.Router();
   const recipes = new RecipeStore(storageDirectory);
@@ -108,6 +111,17 @@ export function createToolRecipesRouter(
     try {
       const result = await client.callTool({ name: recipe.tool, arguments: argumentsObject });
       const durationMs = Math.round(Number(process.hrtime.bigint() - start) / 1_000_000 * 100) / 100;
+      const connection = recipe.connection ?? getConnection();
+      await logToolCall(onToolCall, {
+        serverId: connection?.id ?? connection?.name ?? "current",
+        serverName: connection?.name ?? connection?.id ?? "MCP 服务器",
+        toolName: recipe.tool,
+        arguments: argumentsObject,
+        result,
+        ...(isRecord(result) && result.isError === true ? { error: "MCP 工具返回了错误结果。" } : {}),
+        durationMs,
+        executedAt,
+      });
       const updated = await recipes.recordRun(recipe.id, {
         executedAt,
         arguments: argumentsObject,
@@ -125,6 +139,16 @@ export function createToolRecipesRouter(
       });
     } catch (error) {
       const durationMs = Math.round(Number(process.hrtime.bigint() - start) / 1_000_000 * 100) / 100;
+      const connection = recipe.connection ?? getConnection();
+      await logToolCall(onToolCall, {
+        serverId: connection?.id ?? connection?.name ?? "current",
+        serverName: connection?.name ?? connection?.id ?? "MCP 服务器",
+        toolName: recipe.tool,
+        arguments: argumentsObject,
+        error: errorMessage(error),
+        durationMs,
+        executedAt,
+      });
       response.status(502).json({ error: errorMessage(error), request: requestExample, durationMs });
     }
   });
@@ -138,8 +162,18 @@ export function mountToolRecipes(
   getClient: () => Client | undefined,
   getConnection: () => ConnectionReference,
   artifacts = new ArtifactStore(),
+  onToolCall?: ToolRecipeCallLogger,
 ): void {
-  app.use("/api/recipes", createToolRecipesRouter(storageDirectory, getClient, getConnection, artifacts));
+  app.use("/api/recipes", createToolRecipesRouter(storageDirectory, getClient, getConnection, artifacts, onToolCall));
+}
+
+async function logToolCall(onToolCall: ToolRecipeCallLogger | undefined, call: ToolCallHistoryInput): Promise<void> {
+  if (!onToolCall) return;
+  try {
+    await onToolCall(call);
+  } catch (error) {
+    console.error("Failed to save tool call history:", errorMessage(error));
+  }
 }
 
 export function createRecipeDefinitionsRouter(storageDirectory: string): Router {

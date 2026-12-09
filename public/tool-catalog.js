@@ -31,6 +31,17 @@ let activeFilter = 'all';
 let activeTag = '';
 let favorites = readSet(FAVORITES_KEY);
 let recents = readArray(RECENTS_KEY);
+let historyQuery = '';
+let historyFrom = '';
+let historyTo = '';
+let historyToolId = '';
+let historyTimer;
+let historyOwnerId = '';
+let globalHistoryQuery = '';
+let globalHistoryFrom = '';
+let globalHistoryTo = '';
+let globalHistoryToolId = '';
+let globalHistoryTimer;
 
 function toolId(tool) {
   return tool.id || `${tool.serverId}/${tool.name}`;
@@ -47,12 +58,12 @@ function setNotice(message, error = false) {
   notice.classList.toggle('hidden', !message);
 }
 
-function setActiveTab() {
+function setActiveTab(showHistory = false) {
   document.querySelectorAll('.workspace-tab[role="tab"]').forEach((tab) => {
     tab.classList.remove('active');
     tab.setAttribute('aria-selected', 'false');
   });
-  const tab = byId('tool-catalog-tab');
+  const tab = byId(showHistory ? 'call-history-tab' : 'tool-catalog-tab');
   tab.classList.add('active');
   tab.setAttribute('aria-selected', 'true');
   for (const id of [
@@ -63,7 +74,13 @@ function setActiveTab() {
   byId('discovery-summary')?.classList.add('hidden');
   document.querySelector('.rail')?.classList.remove('recipes-mode', 'gallery-mode', 'workflows-mode');
   byId('tool-catalog-view').classList.remove('hidden');
-  byId('crumb-tool').textContent = '工具目录';
+  byId('tool-catalog-history-view').classList.toggle('hidden', !showHistory);
+  for (const id of ['tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags']) {
+    byId(id).classList.toggle('hidden', showHistory);
+  }
+  document.querySelector('.tool-catalog-view > .tool-catalog-heading').classList.toggle('hidden', showHistory);
+  byId('tool-catalog-layout').classList.toggle('hidden', showHistory);
+  byId('crumb-tool').textContent = showHistory ? '调用记录' : '工具目录';
 }
 
 function profileOptionLabel(profile) {
@@ -405,6 +422,10 @@ function renderDetail() {
     detail.append(empty);
     return;
   }
+  if (historyOwnerId !== selectedId) {
+    historyOwnerId = selectedId;
+    historyToolId = selectedId;
+  }
   const intro = document.createElement('header');
   intro.className = 'tool-catalog-detail-heading';
   const introCopy = document.createElement('div');
@@ -533,11 +554,335 @@ function renderDetail() {
   }
   fields.addEventListener('input', () => renderSnippets(tool, fields));
   fields.addEventListener('change', () => renderSnippets(tool, fields));
-  fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run); });
+  const history = renderCallHistory(tool, fields);
+  fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run, history); });
   result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('[data-raw-result]').textContent, event.currentTarget));
-  detail.append(intro, renderExamples(tool, fields), fields, previews);
+  detail.append(intro, renderExamples(tool, fields), fields, previews, history);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
+}
+
+function renderCallHistory(tool, form) {
+  const section = document.createElement('section');
+  section.className = 'tool-call-history';
+  section.dataset.callHistory = '';
+  const heading = document.createElement('div');
+  heading.className = 'tool-catalog-subheading';
+  const title = document.createElement('span');
+  title.className = 'section-kicker';
+  title.textContent = '调用记录';
+  const refresh = document.createElement('button');
+  refresh.type = 'button';
+  refresh.className = 'text-button';
+  refresh.dataset.historyRefresh = '';
+  refresh.textContent = '刷新';
+  heading.append(title, refresh);
+
+  const filters = document.createElement('div');
+  filters.className = 'tool-call-history-filters';
+  const toolLabel = document.createElement('label');
+  toolLabel.textContent = '工具';
+  const toolSelect = document.createElement('select');
+  toolSelect.className = 'tool-catalog-control';
+  toolSelect.dataset.historyTool = '';
+  toolSelect.append(new Option('全部工具', ''));
+  for (const entry of tools) {
+    const option = new Option(`${entry.name} · ${entry.server || entry.serverId}`, toolId(entry));
+    toolSelect.append(option);
+  }
+  if (historyToolId && !tools.some((entry) => toolId(entry) === historyToolId)) historyToolId = '';
+  toolSelect.value = historyToolId;
+  toolLabel.append(toolSelect);
+
+  const fromLabel = document.createElement('label');
+  fromLabel.textContent = '开始日期';
+  const from = document.createElement('input');
+  from.type = 'date';
+  from.className = 'tool-catalog-control';
+  from.dataset.historyFrom = '';
+  from.value = historyFrom;
+  fromLabel.append(from);
+
+  const toLabel = document.createElement('label');
+  toLabel.textContent = '结束日期';
+  const to = document.createElement('input');
+  to.type = 'date';
+  to.className = 'tool-catalog-control';
+  to.dataset.historyTo = '';
+  to.value = historyTo;
+  toLabel.append(to);
+
+  const searchLabel = document.createElement('label');
+  searchLabel.className = 'tool-call-history-search';
+  searchLabel.textContent = '搜索记录';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.className = 'tool-catalog-control';
+  search.placeholder = '搜索参数或返回结果…';
+  search.dataset.historyQuery = '';
+  search.value = historyQuery;
+  searchLabel.append(search);
+  filters.append(toolLabel, fromLabel, toLabel, searchLabel);
+
+  const status = document.createElement('p');
+  status.className = 'tool-call-history-status';
+  status.dataset.historyStatus = '';
+  status.setAttribute('role', 'status');
+  const list = document.createElement('div');
+  list.className = 'tool-call-history-list';
+  list.dataset.historyList = '';
+  section.append(heading, filters, status, list);
+
+  const applyFilters = () => {
+    historyToolId = toolSelect.value;
+    historyFrom = from.value;
+    historyTo = to.value;
+    historyQuery = search.value.trim();
+    void loadToolHistory(section, tool, form);
+  };
+  toolSelect.addEventListener('change', applyFilters);
+  from.addEventListener('change', applyFilters);
+  to.addEventListener('change', applyFilters);
+  search.addEventListener('input', () => {
+    historyQuery = search.value.trim();
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(applyFilters, 220);
+  });
+  refresh.addEventListener('click', applyFilters);
+  void loadToolHistory(section, tool, form);
+  return section;
+}
+
+async function loadToolHistory(section, currentTool, form) {
+  const list = section.querySelector('[data-history-list]');
+  const status = section.querySelector('[data-history-status]');
+  if (!list || !status) return;
+  status.textContent = '正在读取调用记录…';
+  list.replaceChildren();
+  const params = new URLSearchParams();
+  if (historyToolId) {
+    const filterTool = tools.find((entry) => toolId(entry) === historyToolId);
+    if (filterTool) {
+      params.set('serverId', filterTool.serverId);
+      params.set('toolName', filterTool.name);
+    }
+  }
+  if (historyFrom) params.set('from', new Date(`${historyFrom}T00:00:00`).toISOString());
+  if (historyTo) params.set('to', new Date(`${historyTo}T23:59:59.999`).toISOString());
+  if (historyQuery) params.set('q', historyQuery);
+  try {
+    const queryString = params.toString();
+    const payload = await catalogApi(`/api/tool-call-history${queryString ? `?${queryString}` : ''}`);
+    if (!section.isConnected) return;
+    const calls = Array.isArray(payload.calls) ? payload.calls : [];
+    status.textContent = calls.length ? `找到 ${calls.length} 条调用记录` : '没有符合条件的调用记录。';
+    for (const call of calls) list.append(renderHistoryEntry(call, currentTool, form));
+  } catch (error) {
+    if (!section.isConnected) return;
+    status.textContent = error instanceof Error ? `读取调用记录失败：${error.message}` : '读取调用记录失败。';
+  }
+}
+
+function ensureGlobalHistoryView() {
+  const content = byId('tool-catalog-history-content');
+  if (content.dataset.ready === 'true') return content;
+
+  const filters = document.createElement('div');
+  filters.className = 'tool-call-history-filters';
+  const toolLabel = document.createElement('label');
+  toolLabel.textContent = '工具';
+  const toolSelect = document.createElement('select');
+  toolSelect.className = 'tool-catalog-control';
+  toolSelect.dataset.globalHistoryTool = '';
+  toolLabel.append(toolSelect);
+
+  const fromLabel = document.createElement('label');
+  fromLabel.textContent = '开始日期';
+  const from = document.createElement('input');
+  from.type = 'date';
+  from.className = 'tool-catalog-control';
+  from.dataset.globalHistoryFrom = '';
+  from.value = globalHistoryFrom;
+  fromLabel.append(from);
+
+  const toLabel = document.createElement('label');
+  toLabel.textContent = '结束日期';
+  const to = document.createElement('input');
+  to.type = 'date';
+  to.className = 'tool-catalog-control';
+  to.dataset.globalHistoryTo = '';
+  to.value = globalHistoryTo;
+  toLabel.append(to);
+
+  const searchLabel = document.createElement('label');
+  searchLabel.className = 'tool-call-history-search';
+  searchLabel.textContent = '搜索记录';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.className = 'tool-catalog-control';
+  search.placeholder = '搜索参数或返回结果…';
+  search.dataset.globalHistoryQuery = '';
+  search.value = globalHistoryQuery;
+  searchLabel.append(search);
+  filters.append(toolLabel, fromLabel, toLabel, searchLabel);
+
+  const controls = document.createElement('div');
+  controls.className = 'tool-call-history-global-controls';
+  const refresh = document.createElement('button');
+  refresh.type = 'button';
+  refresh.className = 'text-button';
+  refresh.textContent = '刷新';
+  controls.append(refresh);
+  const status = document.createElement('p');
+  status.className = 'tool-call-history-status';
+  status.dataset.globalHistoryStatus = '';
+  status.setAttribute('role', 'status');
+  const list = document.createElement('div');
+  list.className = 'tool-call-history-list';
+  list.dataset.globalHistoryList = '';
+  content.append(filters, controls, status, list);
+
+  const applyFilters = () => {
+    globalHistoryToolId = toolSelect.value;
+    globalHistoryFrom = from.value;
+    globalHistoryTo = to.value;
+    globalHistoryQuery = search.value.trim();
+    void loadGlobalCallHistory();
+  };
+  toolSelect.addEventListener('change', applyFilters);
+  from.addEventListener('change', applyFilters);
+  to.addEventListener('change', applyFilters);
+  search.addEventListener('input', () => {
+    globalHistoryQuery = search.value.trim();
+    clearTimeout(globalHistoryTimer);
+    globalHistoryTimer = setTimeout(applyFilters, 220);
+  });
+  refresh.addEventListener('click', applyFilters);
+  content.dataset.ready = 'true';
+  return content;
+}
+
+function updateGlobalHistoryToolOptions() {
+  const select = byId('tool-catalog-history-content').querySelector('[data-global-history-tool]');
+  if (!select) return;
+  select.replaceChildren(new Option('全部工具', ''));
+  for (const tool of tools) select.append(new Option(`${tool.name} · ${tool.server || tool.serverId}`, toolId(tool)));
+  if (globalHistoryToolId && tools.some((tool) => toolId(tool) === globalHistoryToolId)) select.value = globalHistoryToolId;
+  else {
+    globalHistoryToolId = '';
+    select.value = '';
+  }
+}
+
+async function loadGlobalCallHistory() {
+  const content = ensureGlobalHistoryView();
+  updateGlobalHistoryToolOptions();
+  const list = content.querySelector('[data-global-history-list]');
+  const status = content.querySelector('[data-global-history-status]');
+  status.textContent = '正在读取调用记录…';
+  list.replaceChildren();
+  const params = new URLSearchParams();
+  if (globalHistoryToolId) {
+    const filterTool = tools.find((entry) => toolId(entry) === globalHistoryToolId);
+    if (filterTool) {
+      params.set('serverId', filterTool.serverId);
+      params.set('toolName', filterTool.name);
+    }
+  }
+  if (globalHistoryFrom) params.set('from', new Date(`${globalHistoryFrom}T00:00:00`).toISOString());
+  if (globalHistoryTo) params.set('to', new Date(`${globalHistoryTo}T23:59:59.999`).toISOString());
+  if (globalHistoryQuery) params.set('q', globalHistoryQuery);
+  try {
+    const queryString = params.toString();
+    const payload = await catalogApi(`/api/tool-call-history${queryString ? `?${queryString}` : ''}`);
+    if (!content.isConnected) return;
+    const calls = Array.isArray(payload.calls) ? payload.calls : [];
+    status.textContent = calls.length ? `找到 ${calls.length} 条调用记录` : '还没有符合条件的调用记录。';
+    for (const call of calls) list.append(renderHistoryEntry(call));
+  } catch (error) {
+    if (!content.isConnected) return;
+    status.textContent = error instanceof Error ? `读取调用记录失败：${error.message}` : '读取调用记录失败。';
+  }
+}
+
+function loadHistoryArguments(call, tool, form) {
+  if (!form) return;
+  setInputValues(form, call.arguments || {});
+  renderSnippets(tool, form);
+  form.querySelector('[data-field]')?.focus({ preventScroll: true });
+  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  form.querySelector('[data-field]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setNotice(`已载入 ${call.toolName} 的历史参数，可编辑后重新运行。`);
+}
+
+function openHistoryTool(call, tool) {
+  selectedId = toolId(tool);
+  setActiveTab();
+  render();
+  loadHistoryArguments(call, tool, byId('tool-catalog-detail').querySelector('.tool-catalog-input-form'));
+}
+
+function renderHistoryEntry(call, currentTool, form) {
+  const card = document.createElement('article');
+  card.className = 'tool-call-history-entry';
+  card.dataset.historyEntry = '';
+  card.dataset.toolName = call.toolName || '';
+  const top = document.createElement('div');
+  top.className = 'tool-call-history-entry-heading';
+  const meta = document.createElement('div');
+  const name = document.createElement('strong');
+  name.textContent = call.toolName || '未知工具';
+  const time = document.createElement('time');
+  time.dateTime = call.executedAt || '';
+  time.textContent = call.executedAt ? new Date(call.executedAt).toLocaleString('zh-CN') : '时间未知';
+  meta.append(name, time);
+  const duration = document.createElement('span');
+  duration.className = `tool-call-history-duration${call.error ? ' error' : ''}`;
+  duration.textContent = call.error ? '调用失败' : `${call.durationMs} 毫秒`;
+  top.append(meta, duration);
+  card.append(top);
+
+  const server = document.createElement('div');
+  server.className = 'tool-call-history-server';
+  server.textContent = call.serverName || call.serverId || '';
+  card.append(server);
+  card.append(historyValue('输入参数', call.arguments));
+  card.append(historyValue(call.error ? '错误信息' : '返回结果', call.error || call.result));
+
+  const actions = document.createElement('div');
+  actions.className = 'tool-call-history-actions';
+  const openTool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
+  if (currentTool && call.serverId === currentTool.serverId && call.toolName === currentTool.name && form) {
+    const replay = document.createElement('button');
+    replay.type = 'button';
+    replay.className = 'workflow-button secondary';
+    replay.dataset.historyReplay = '';
+    replay.textContent = '载入参数并编辑';
+    replay.addEventListener('click', () => {
+      loadHistoryArguments(call, currentTool, form);
+    });
+    actions.append(replay);
+  } else if (openTool) {
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'workflow-button secondary';
+    open.textContent = '打开并载入参数';
+    open.addEventListener('click', () => openHistoryTool(call, openTool));
+    actions.append(open);
+  }
+  if (actions.childElementCount) card.append(actions);
+  return card;
+}
+
+function historyValue(label, value) {
+  const block = document.createElement('details');
+  block.className = 'tool-call-history-value';
+  const summary = document.createElement('summary');
+  summary.textContent = label;
+  const pre = document.createElement('pre');
+  pre.textContent = value === undefined ? '（无数据）' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  block.append(summary, pre);
+  return block;
 }
 
 function toggleFavorite(tool) {
@@ -548,7 +893,7 @@ function toggleFavorite(tool) {
   render();
 }
 
-async function runCatalogTool(tool, form, result, button) {
+async function runCatalogTool(tool, form, result, button, history) {
   if (!form.reportValidity()) return;
   let args;
   try { args = readArguments(form, tool); }
@@ -589,6 +934,7 @@ async function runCatalogTool(tool, form, result, button) {
   } finally {
     button.disabled = false;
     button.innerHTML = '<span aria-hidden="true">▶</span> 运行工具';
+    await loadToolHistory(history, tool, form);
   }
 }
 
@@ -765,6 +1111,11 @@ byId('tool-catalog-tab').addEventListener('click', () => {
   setActiveTab();
   void refreshCatalog();
 });
+byId('call-history-tab').addEventListener('click', async () => {
+  setActiveTab(true);
+  await refreshCatalog();
+  await loadGlobalCallHistory();
+});
 window.addEventListener('tool-catalog:recents-updated', () => {
   recents = readArray(RECENTS_KEY);
   renderList();
@@ -774,6 +1125,8 @@ for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-
     byId('tool-catalog-view').classList.add('hidden');
     byId('tool-catalog-tab').classList.remove('active');
     byId('tool-catalog-tab').setAttribute('aria-selected', 'false');
+    byId('call-history-tab').classList.remove('active');
+    byId('call-history-tab').setAttribute('aria-selected', 'false');
   });
 }
 byId('tool-catalog-refresh').addEventListener('click', refreshCatalog);
