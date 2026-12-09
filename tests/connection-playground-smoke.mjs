@@ -68,7 +68,7 @@ try {
   }
   assert.ok(ready, `Connection playground did not become ready:\n${output}`);
   const page = await fetch(baseUrl);
-  assert.ok(page.ok && (await page.text()).includes("试用提示词示例"), "浏览器连接页由 Node 应用提供");
+  assert.ok(page.ok && (await page.text()).includes("填入提示词示例"), "浏览器连接页由 Node 应用提供");
 
   const profile = {
     id: "connection-playground-smoke",
