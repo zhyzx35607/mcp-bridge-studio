@@ -87,7 +87,7 @@ try {
   await page.locator("#example-profile").click();
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
-  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "Connected", undefined, { timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent === "已连接", undefined, { timeout: 15_000 });
   assert.equal(await page.locator("#prompt-count").textContent(), "3", "真实 prompts/list 返回三个模板");
 
   await page.locator("#tab-prompts").click();
@@ -186,7 +186,7 @@ try {
   const unsupported = page.locator('.catalog-empty[role="alert"]');
   await unsupported.waitFor({ state: "visible" });
   assert.match(await unsupported.textContent(), /无法列举此服务器的提示词模板/);
-  assert.equal(await page.locator("#connection-label").textContent(), "Connected", "提示词能力缺失不会误报为连接失败");
+  assert.equal(await page.locator("#connection-label").textContent(), "已连接", "提示词能力缺失不会误报为连接失败");
 
   console.log("提示词模板浏览器冒烟通过：真实 MCP 连接、参数提交、复制、Markdown 下载及无 prompts 能力提示均已验证。");
 } finally {

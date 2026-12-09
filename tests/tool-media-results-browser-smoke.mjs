@@ -49,7 +49,7 @@ try {
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
   try {
-    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("Connected"), undefined, { timeout: 45_000 });
+    await page.waitForFunction(() => document.querySelector("#connection-label")?.textContent?.includes("已连接"), undefined, { timeout: 45_000 });
   } catch (error) {
     const label = await page.locator("#connection-label").textContent().catch(() => "");
     const hint = await page.locator("#connection-hint").textContent().catch(() => "");
