@@ -64,7 +64,7 @@ try {
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
   await page.locator("#tool-catalog-profile").selectOption(secondProfile.id);
   await page.locator("#tool-catalog-connect-button").click();
-  await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("2 connected servers"), undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("2 个已连接服务器"), undefined, { timeout: 60_000 });
 
   const catalogResponse = await fetch(`${baseUrl}/api/tool-catalog`);
   const catalog = await catalogResponse.json();
@@ -75,7 +75,7 @@ try {
   const readTool = page.locator(".tool-catalog-item").filter({ hasText: "read_notes_directory" });
   await readTool.locator(".tool-catalog-item-main").click();
   await page.locator("#tool-catalog-detail h3").getByText("read_notes_directory", { exact: true }).waitFor();
-  assert.match(await page.locator("#tool-catalog-detail").textContent(), /required/);
+  assert.match(await page.locator("#tool-catalog-detail").textContent(), /必填/);
   assert.ok(await page.locator(".tool-catalog-example").count(), "the detail view provides practical argument examples");
   assert.match(await page.locator("#tool-catalog-ts-snippet").textContent(), /fetch\(/, "the detail view provides a TypeScript call snippet");
   assert.match(await page.locator("#tool-catalog-json-snippet").textContent(), /\"arguments\"/, "the detail view provides a JSON call snippet");
