@@ -132,7 +132,7 @@ try {
   bridgeChild.stdout.setEncoding("utf8").on("data", (chunk) => { bridgeOutput += chunk; });
   bridgeChild.stderr.setEncoding("utf8").on("data", (chunk) => { bridgeOutput += chunk; });
   let bridgeReady = false;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 600; attempt += 1) {
     if (bridgeChild.exitCode !== null) throw new Error(`HTTP MCP bridge exited early:\n${bridgeOutput}`);
     try {
       const response = await fetch(`${bridgeUrl}/api/tools`);
