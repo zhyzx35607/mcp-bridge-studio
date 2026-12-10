@@ -46,11 +46,18 @@ try {
   await page.locator("#profile-command").fill(process.execPath);
   await page.locator("#profile-args").fill(exampleServer);
   await page.locator("#profile-cwd").fill(projectRoot);
+  const connectResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/playground/connect") && response.request().method() === "POST");
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
+  const connectResponse = await connectResponsePromise;
+  const connectPayload = await connectResponse.json().catch(() => ({}));
+  assert.ok(connectResponse.ok(), `connecting the local MCP server returned HTTP ${connectResponse.status()}${connectPayload.error ? `: ${connectPayload.error}` : ""}`);
   await page.locator(".connection.connected").waitFor({ timeout: 15_000 });
 
   await page.locator("#tool-chains-tab").click();
   await page.locator("#tool-chains-view").waitFor({ state: "visible" });
+  await page.waitForFunction((name) => Array.from(document.querySelectorAll("#tool-chains-server option"))
+    .some((option) => option.textContent.trim() === name), "本地笔记服务器", { timeout: 15_000 });
   await page.locator("#tool-chains-new").click();
   await page.locator("#tool-chains-name").fill("读取并生成笔记索引");
   const serverSelect = page.locator("#tool-chains-server");
@@ -63,6 +70,7 @@ try {
   if (await stepRows.count() === 0) await page.locator("#tool-chains-add-step").click();
   await stepRows.first().locator("[data-step-tool]").selectOption("read_notes_directory");
   await stepRows.first().locator("[data-step-arguments]").fill(JSON.stringify({ directory: notesDirectory }, null, 2));
+  assert.deepEqual(JSON.parse(await stepRows.first().locator("[data-step-arguments]").inputValue()), { directory: notesDirectory });
   await page.locator("#tool-chains-add-step").click();
   await page.waitForFunction(() => document.querySelectorAll(".tool-chain-step").length === 2);
   const secondStep = stepRows.nth(1);
@@ -84,6 +92,7 @@ try {
   const savedChain = (await saveResponse.json()).chain;
   assert.equal(savedChain.name, "读取并生成笔记索引");
   assert.equal(savedChain.steps.length, 2);
+  assert.deepEqual(savedChain.steps[0].arguments, { directory: notesDirectory });
 
   await page.reload();
   await page.locator("#tool-chains-tab").click();
@@ -91,6 +100,15 @@ try {
   await page.waitForFunction((id) => Array.from(document.querySelectorAll("#tool-chains-saved option"))
     .some((option) => option.value === id), savedChain.id);
   await savedSelector.selectOption(savedChain.id);
+  await page.waitForFunction((name) => document.querySelector("#tool-chains-name").value === name,
+    "读取并生成笔记索引", { timeout: 15_000 });
+  await page.waitForFunction(() => {
+    const runButton = document.querySelector("#tool-chains-run");
+    const firstTool = document.querySelector(".tool-chain-step [data-step-tool]");
+    return runButton && !runButton.disabled && firstTool
+      && Array.from(firstTool.options).some((option) => option.value === "read_notes_directory"
+        && option.textContent.trim() === "read_notes_directory");
+  }, undefined, { timeout: 15_000 });
   assert.equal(await page.locator("#tool-chains-name").inputValue(), "读取并生成笔记索引", "the saved chain reopens after reload");
   assert.equal(await stepRows.count(), 2, "the saved two-step definition reopens");
 
@@ -111,7 +129,7 @@ try {
   assert.ok(firstRunResponse.ok(), `running the chain returned HTTP ${firstRunResponse.status()}`);
   const firstRunChain = (await firstRunResponse.json()).chain;
   const firstRun = firstRunChain.lastRun;
-  assert.equal(firstRun.status, "success");
+  assert.equal(firstRun.status, "success", JSON.stringify(firstRun, null, 2));
   assert.deepEqual(firstRun.steps.map((step) => step.status), ["success", "success"]);
   assert.deepEqual(firstRun.steps[0].arguments, { directory: notesDirectory });
   assert.equal(firstRun.steps[0].result.structuredContent.notes.length, 2);

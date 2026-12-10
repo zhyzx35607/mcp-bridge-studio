@@ -248,6 +248,14 @@ function addStep() {
     setNotice('当前服务器没有可用工具。', true);
     return;
   }
+  if (state.chain.steps.length) {
+    try {
+      readForm();
+    } catch (error) {
+      setNotice(error.message, true);
+      return;
+    }
+  }
   const tool = tools[0];
   const step = { id: makeId('step'), tool: tool.name, arguments: defaultArguments(tool) };
   state.chain.steps.push(step);
