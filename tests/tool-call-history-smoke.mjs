@@ -13,6 +13,8 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-call-history-smoke-"));
+const previousTmpDirectory = process.env.TMPDIR;
+process.env.TMPDIR = workDirectory;
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
 const { chromium } = await import("playwright");
 const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
@@ -84,6 +86,9 @@ try {
   assert.equal(savedCall.result.structuredContent.greeting, "Good day, Ada!");
   assert.ok(Number.isFinite(savedCall.durationMs) && savedCall.durationMs >= 0, "历史记录保留执行耗时");
   assert.ok(Number.isFinite(Date.parse(savedCall.executedAt)), "历史记录保留执行时间");
+  const callDetail = await request(`/api/tool-call-history/${encodeURIComponent(savedCall.id)}`);
+  assert.deepEqual(callDetail.call.arguments, savedCall.arguments, "单条历史详情可重新读取原始参数");
+  assert.deepEqual(callDetail.call.result, savedCall.result, "单条历史详情保留工具返回结果");
   const timeRange = await request(`/api/tool-call-history?toolName=greet&from=${encodeURIComponent(savedCall.executedAt)}&to=${encodeURIComponent(savedCall.executedAt)}`);
   assert.equal(timeRange.calls.length, 1, "历史记录支持按时间范围筛选");
   const noMatches = await request("/api/tool-call-history?toolName=read_file");
@@ -94,7 +99,7 @@ try {
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
   const globalHistory = page.locator("#tool-catalog-history-content");
   assert.equal(await globalHistory.locator("[data-history-entry]").count(), 1, "全局调用记录入口展示真实历史");
-  await globalHistory.locator("[data-global-history-tool]").selectOption("tool-call-history-smoke/greet");
+  await globalHistory.locator("[data-global-history-tool]").selectOption("tool-call-history-smoke:greet");
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
   await globalHistory.locator("[data-global-history-query]").fill("Ada");
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
@@ -105,7 +110,7 @@ try {
   await historyPanel.waitFor({ state: "visible" });
   const historyStatus = historyPanel.locator("[data-history-status]");
   await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  await historyPanel.locator("[data-history-tool]").selectOption("tool-call-history-smoke/greet");
+  await historyPanel.locator("[data-history-tool]").selectOption("tool-call-history-smoke:greet");
   await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
   await historyPanel.locator("[data-history-from]").fill(savedCall.executedAt.slice(0, 10));
   await historyPanel.locator("[data-history-to]").fill(savedCall.executedAt.slice(0, 10));
@@ -143,6 +148,8 @@ try {
     await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_000)]);
     signalProcessTree(child, "SIGKILL");
   }
+  if (previousTmpDirectory === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = previousTmpDirectory;
   await rm(workDirectory, { recursive: true, force: true });
   await rmdir(scratchRoot).catch(() => {});
 }

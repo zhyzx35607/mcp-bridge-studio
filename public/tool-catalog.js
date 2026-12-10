@@ -807,7 +807,13 @@ async function loadGlobalCallHistory() {
 
 function loadHistoryArguments(call, tool, form) {
   if (!form) return;
-  setInputValues(form, call.arguments || {});
+  const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
+  for (const control of form.querySelectorAll('[data-field]')) {
+    if (Object.prototype.hasOwnProperty.call(args, control.dataset.field)) continue;
+    if (control.type === 'checkbox') control.checked = false;
+    else control.value = '';
+  }
+  setInputValues(form, args);
   renderSnippets(tool, form);
   form.querySelector('[data-field]')?.focus({ preventScroll: true });
   form.scrollIntoView({ behavior: 'smooth', block: 'center' });
