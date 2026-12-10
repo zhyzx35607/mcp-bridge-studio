@@ -7,6 +7,8 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/playwright
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,54 +16,27 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium
+      - run: node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
       - run: npm run test:resource-packs-exports
       - run: npm run test:tool-recipes
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs
       - run: npm run test:tool-catalog
       - run: npm run smoke:tool-catalog
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-favorites
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-forms
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-call-history
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-chains
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-batch
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-media-results
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-snippet-export
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run typecheck
       - run: node scripts/smoke-tool-recipes.mjs
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:resource-packs
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:prompt-templates
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-recipes
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:resource-reader
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:resource-browser
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run test:playground
