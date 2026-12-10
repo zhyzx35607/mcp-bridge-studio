@@ -43,6 +43,7 @@ let globalHistoryFrom = '';
 let globalHistoryTo = '';
 let globalHistoryToolId = '';
 let globalHistoryTimer;
+const toolCallRuns = new WeakMap();
 
 function favoriteId(serverId, toolName) {
   return `${serverId}:${toolName}`;
@@ -890,7 +891,12 @@ function renderDetail() {
   fields.addEventListener('input', () => renderSnippets(tool, fields));
   fields.addEventListener('change', () => renderSnippets(tool, fields));
   const history = renderCallHistory(tool, fields);
-  fields.addEventListener('submit', (event) => { event.preventDefault(); void runCatalogTool(tool, fields, result, run, history); });
+  fields.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const pendingRun = runCatalogTool(tool, fields, result, run, history);
+    toolCallRuns.set(fields, pendingRun);
+    void pendingRun;
+  });
   result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('[data-raw-result]').textContent, event.currentTarget));
   detail.append(intro, renderExamples(tool, fields), fields, previews, history);
   renderToolBatch(detail, tool);
@@ -1011,7 +1017,7 @@ async function loadToolHistory(section, currentTool, form) {
     if (!section.isConnected) return;
     const calls = Array.isArray(payload.calls) ? payload.calls : [];
     status.textContent = calls.length ? `找到 ${calls.length} 条调用记录` : '没有符合条件的调用记录。';
-    for (const call of calls) list.append(renderHistoryEntry(call, currentTool, form));
+    for (const call of calls) list.append(renderHistoryEntry(call));
   } catch (error) {
     if (!section.isConnected) return;
     status.textContent = error instanceof Error ? `读取调用记录失败：${error.message}` : '读取调用记录失败。';
@@ -1173,14 +1179,47 @@ async function loadLastToolArguments(tool, form) {
   }
 }
 
-function openHistoryTool(call, tool) {
+async function openHistoryCall(call, shouldRun, status) {
+  let tool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
+  if (!tool) {
+    const profile = profiles.find((entry) => entry.id === call.serverId);
+    if (!profile) {
+      status.textContent = '对应服务器未连接，也没有已保存的连接配置。';
+      return;
+    }
+    status.textContent = `正在连接「${profile.name}」…`;
+    await catalogApi('/api/playground/connect/add', { method: 'POST', body: JSON.stringify({ profile }) });
+    await refreshCatalog();
+    tool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
+  }
+  if (!tool) {
+    status.textContent = '服务器已连接，但当前目录中找不到这项工具。';
+    return;
+  }
+
   selectedId = toolId(tool);
   setActiveTab();
   render();
-  loadHistoryArguments(call, tool, byId('tool-catalog-detail').querySelector('.tool-catalog-input-form'));
+  const form = byId('tool-catalog-detail').querySelector('.tool-catalog-input-form');
+  if (!form) {
+    status.textContent = '无法打开工具表单。';
+    return;
+  }
+  loadHistoryArguments(call, tool, form);
+  if (shouldRun) {
+    if (!form.reportValidity()) {
+      status.textContent = '历史参数未通过当前表单校验，请修正参数后重试。';
+      return;
+    }
+    status.textContent = '已载入原参数，正在通过工具表单重新运行…';
+    form.requestSubmit();
+    await toolCallRuns.get(form);
+  } else {
+    status.textContent = '已打开工具并载入原参数。';
+  }
 }
 
-function renderHistoryEntry(call, currentTool, form) {
+function renderHistoryEntry(call) {
   const card = document.createElement('article');
   card.className = 'tool-call-history-entry';
   card.dataset.historyEntry = '';
@@ -1195,8 +1234,10 @@ function renderHistoryEntry(call, currentTool, form) {
   time.textContent = call.executedAt ? new Date(call.executedAt).toLocaleString('zh-CN') : '时间未知';
   meta.append(name, time);
   const duration = document.createElement('span');
-  duration.className = `tool-call-history-duration${call.error ? ' error' : ''}`;
-  duration.textContent = call.error ? '调用失败' : `${call.durationMs} 毫秒`;
+  const callFailed = call.status === 'failed'
+    || (call.status !== 'success' && Boolean(call.error || call.result?.isError === true));
+  duration.className = `tool-call-history-duration${callFailed ? ' error' : ''}`;
+  duration.textContent = callFailed ? '调用失败' : `调用成功 · ${call.durationMs} 毫秒`;
   top.append(meta, duration);
   card.append(top);
 
@@ -1204,39 +1245,69 @@ function renderHistoryEntry(call, currentTool, form) {
   server.className = 'tool-call-history-server';
   server.textContent = call.serverName || call.serverId || '';
   card.append(server);
-  card.append(historyValue('输入参数', call.arguments));
-  card.append(historyValue(call.error ? '错误信息' : '返回结果', call.error || call.result));
+  card.append(historyValue('输入参数', call.arguments, compactHistoryValue(call.arguments)));
+  if (call.error) {
+    card.append(historyValue('错误信息', call.error));
+    if (call.result !== undefined) card.append(historyValue('原始返回结果', call.result));
+  } else {
+    card.append(historyValue('返回结果', call.result));
+  }
 
   const actions = document.createElement('div');
   actions.className = 'tool-call-history-actions';
   const openTool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
-  if (currentTool && call.serverId === currentTool.serverId && call.toolName === currentTool.name && form) {
-    const replay = document.createElement('button');
-    replay.type = 'button';
-    replay.className = 'workflow-button secondary';
-    replay.dataset.historyReplay = '';
-    replay.textContent = '载入参数并编辑';
-    replay.addEventListener('click', () => {
-      loadHistoryArguments(call, currentTool, form);
-    });
-    actions.append(replay);
-  } else if (openTool) {
+  const savedProfile = profiles.find((entry) => entry.id === call.serverId);
+  if (openTool || savedProfile) {
+    const status = document.createElement('span');
+    status.className = 'tool-call-history-action-status';
+    status.setAttribute('role', 'status');
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'workflow-button secondary';
-    open.textContent = '打开并载入参数';
-    open.addEventListener('click', () => openHistoryTool(call, openTool));
-    actions.append(open);
+    open.textContent = openTool ? '打开并载入参数' : '连接并载入参数';
+    open.addEventListener('click', async () => {
+      open.disabled = true;
+      try {
+        await openHistoryCall(call, false, status);
+      } catch (error) {
+        status.textContent = error instanceof Error ? `打开失败：${error.message}` : '打开历史工具失败。';
+      } finally {
+        open.disabled = false;
+      }
+    });
+    const replay = document.createElement('button');
+    replay.type = 'button';
+    replay.className = 'workflow-button';
+    replay.textContent = openTool ? '重新运行' : '连接并重跑';
+    replay.addEventListener('click', async () => {
+      replay.disabled = true;
+      open.disabled = true;
+      try {
+        await openHistoryCall(call, true, status);
+      } catch (error) {
+        status.textContent = error instanceof Error ? `重跑失败：${error.message}` : '重跑历史调用失败。';
+      } finally {
+        replay.disabled = false;
+        open.disabled = false;
+      }
+    });
+    actions.append(open, replay);
+    card.append(actions, status);
   }
-  if (actions.childElementCount) card.append(actions);
   return card;
 }
 
-function historyValue(label, value) {
+function compactHistoryValue(value) {
+  const serialized = JSON.stringify(value);
+  if (!serialized) return '';
+  return serialized.length > 120 ? `${serialized.slice(0, 117)}…` : serialized;
+}
+
+function historyValue(label, value, summaryText = '') {
   const block = document.createElement('details');
   block.className = 'tool-call-history-value';
   const summary = document.createElement('summary');
-  summary.textContent = label;
+  summary.textContent = summaryText ? `${label} · ${summaryText}` : label;
   const pre = document.createElement('pre');
   pre.textContent = value === undefined ? '（无数据）' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
   block.append(summary, pre);

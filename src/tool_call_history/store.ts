@@ -1,6 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+
+export type ToolCallHistoryStatus = "success" | "failed";
 
 export type ToolCallHistoryEntry = {
   id: string;
@@ -10,11 +12,12 @@ export type ToolCallHistoryEntry = {
   arguments: Record<string, unknown>;
   result?: unknown;
   error?: string;
+  status: ToolCallHistoryStatus;
   durationMs: number;
   executedAt: string;
 };
 
-export type ToolCallHistoryInput = Omit<ToolCallHistoryEntry, "id" | "executedAt"> & {
+export type ToolCallHistoryInput = Omit<ToolCallHistoryEntry, "id" | "executedAt" | "status"> & {
   executedAt?: string;
 };
 
@@ -36,6 +39,28 @@ function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+function resultError(value: unknown): string | undefined {
+  if (!isRecord(value) || value.isError !== true) return undefined;
+  if (Array.isArray(value.content)) {
+    const text = value.content
+      .filter(isRecord)
+      .map((item) => item.text)
+      .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .join("\n");
+    if (text) return text;
+  }
+  return "MCP 工具返回错误结果。";
+}
+
+function normalizeEntry(entry: ToolCallHistoryEntry): ToolCallHistoryEntry {
+  const error = entry.error || resultError(entry.result);
+  return {
+    ...entry,
+    ...(error ? { error } : {}),
+    status: error || entry.status === "failed" ? "failed" : "success",
+  };
+}
+
 export class ToolCallHistoryStore {
   private readonly filePath: string;
   private calls: ToolCallHistoryEntry[] = [];
@@ -51,6 +76,7 @@ export class ToolCallHistoryStore {
     if (!input.serverId || !input.toolName || !isRecord(input.arguments)) {
       throw new Error("工具调用记录需要服务器、工具名称和 JSON 对象参数。");
     }
+    const error = input.error || resultError(input.result);
     const entry: ToolCallHistoryEntry = {
       id: randomUUID(),
       serverId: input.serverId,
@@ -58,7 +84,8 @@ export class ToolCallHistoryStore {
       toolName: input.toolName,
       arguments: cloneJson(input.arguments),
       ...(input.result !== undefined ? { result: cloneJson(input.result) } : {}),
-      ...(input.error ? { error: input.error } : {}),
+      ...(error ? { error } : {}),
+      status: error ? "failed" : "success",
       durationMs: Math.round(input.durationMs * 100) / 100,
       executedAt: input.executedAt ?? new Date().toISOString(),
     };
@@ -93,7 +120,7 @@ export class ToolCallHistoryStore {
       this.loaded = (async () => {
         try {
           const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as StoredHistory;
-          this.calls = Array.isArray(parsed.calls) ? parsed.calls : [];
+          this.calls = Array.isArray(parsed.calls) ? parsed.calls.map(normalizeEntry) : [];
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
@@ -105,7 +132,9 @@ export class ToolCallHistoryStore {
   private async persist(): Promise<void> {
     this.writes = this.writes.catch(() => undefined).then(async () => {
       await mkdir(path.dirname(this.filePath), { recursive: true });
-      await writeFile(this.filePath, `${JSON.stringify({ calls: this.calls }, null, 2)}\n`, { mode: 0o600 });
+      const temporaryFile = `${this.filePath}.${randomUUID()}.tmp`;
+      await writeFile(temporaryFile, `${JSON.stringify({ calls: this.calls }, null, 2)}\n`, { mode: 0o600 });
+      await rename(temporaryFile, this.filePath);
     });
     await this.writes;
   }

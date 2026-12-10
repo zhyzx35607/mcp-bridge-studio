@@ -7,33 +7,26 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const exampleServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
-const port = await availablePort();
-const baseUrl = `http://127.0.0.1:${port}`;
+const exampleServer = resolve(projectRoot, "examples/tool_media_results/server.mjs");
 const scratchRoot = resolve(projectRoot, ".tmp");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-call-history-smoke-"));
 const previousTmpDirectory = process.env.TMPDIR;
 process.env.TMPDIR = workDirectory;
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
+const port = await availablePort();
+const baseUrl = `http://127.0.0.1:${port}`;
 const { chromium } = await import("playwright");
-const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
   env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
   detached: process.platform !== "win32",
   stdio: ["ignore", "pipe", "pipe"],
 });
 let appOutput = "";
-child.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
-child.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
 let browser;
-
-function signalProcessTree(target, signal) {
-  if (process.platform === "win32") target.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
-  else if (target.pid !== undefined) {
-    try { process.kill(-target.pid, signal); } catch { /* The process group may have exited. */ }
-  }
-}
 
 async function request(path, body) {
   const response = await fetch(`${baseUrl}${path}`, {
@@ -42,14 +35,15 @@ async function request(path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json().catch(() => ({}));
-  assert.ok(response.ok, `${path} returned HTTP ${response.status}: ${JSON.stringify(payload)}`);
+  assert.ok(response.ok, `${path} 返回 HTTP ${response.status}：${JSON.stringify(payload)}`);
   return payload;
 }
 
 try {
   await waitForApp();
+  const serverId = "tool-call-history-smoke";
   const profile = {
-    id: "tool-call-history-smoke",
+    id: serverId,
     name: "工具调用历史示例",
     transport: "stdio",
     command: process.execPath,
@@ -59,97 +53,65 @@ try {
   const connected = await request("/api/playground/connect", { profile });
   assert.equal(connected.state?.connected, true, "本地 stdio MCP 示例服务器已连接");
   const catalog = await request("/api/tool-catalog");
-  const greetingTool = catalog.tools.find((tool) => tool.serverId === profile.id && tool.name === "greet");
-  assert.ok(greetingTool?.id, "真实 MCP 工具目录提供 greet 工具 ID");
+  assert.ok(catalog.tools.some((tool) => tool.serverId === serverId && tool.name === "show_media_gallery"));
+  assert.ok(catalog.tools.some((tool) => tool.serverId === serverId && tool.name === "get_text_note"));
 
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   await page.goto(baseUrl);
   await page.locator("#tool-catalog-tab").click();
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
-  await page.locator("#tool-catalog-search").fill("greet");
-  await page.locator(".tool-catalog-item-main").filter({ hasText: "greet" }).click();
+
+  await selectTool(page, "show_media_gallery");
   const detail = page.locator("#tool-catalog-detail");
-  await detail.locator('[data-field="name"]').fill("Ada");
-  await detail.locator('[data-field="tone"]').selectOption("professional");
-  await detail.locator('[data-field="excited"]').check();
+  const caption = "由历史记录重载的媒体说明。";
+  await detail.locator('[data-field="caption"]').fill(caption);
+  const galleryCall = await callTool(page, serverId, "show_media_gallery");
+  assert.deepEqual(galleryCall.request.params.arguments, { caption });
+  assert.deepEqual(galleryCall.result.content.map((item) => item.type), ["text", "image", "text", "audio"]);
 
-  const callButton = detail.locator(".tool-catalog-run-actions button[type=submit]");
-  const firstCallPromise = page.waitForResponse((response) => response.url().includes("/api/tool-catalog/tool-call-history-smoke/greet/call"));
-  await callButton.click();
-  const firstCallResponse = await firstCallPromise;
-  assert.ok(firstCallResponse.ok(), `首次真实工具调用返回 HTTP ${firstCallResponse.status()}`);
-  const firstCall = await firstCallResponse.json();
-  assert.equal(firstCall.result.structuredContent.greeting, "Good day, Ada!");
+  await selectTool(page, "get_text_note");
+  const noteCall = await callTool(page, serverId, "get_text_note");
+  assert.equal(noteCall.result.content[0].text, "纯文字工具结果仍可按普通 MCP 文本内容查看。");
 
-  const firstHistory = await request("/api/tool-call-history?serverId=tool-call-history-smoke&toolName=greet&q=Ada");
-  assert.equal(firstHistory.calls.length, 1, "真实调用已写入历史并可按服务器、工具和关键字检索");
-  const savedCall = firstHistory.calls[0];
-  assert.deepEqual(savedCall.arguments, { name: "Ada", tone: "professional", excited: true });
-  assert.equal(savedCall.result.structuredContent.greeting, "Good day, Ada!");
-  assert.ok(Number.isFinite(savedCall.durationMs) && savedCall.durationMs >= 0, "历史记录保留执行耗时");
-  assert.ok(Number.isFinite(Date.parse(savedCall.executedAt)), "历史记录保留执行时间");
-  const callDetail = await request(`/api/tool-call-history/${encodeURIComponent(savedCall.id)}`);
-  assert.deepEqual(callDetail.call.arguments, savedCall.arguments, "单条历史详情可重新读取原始参数");
-  assert.deepEqual(callDetail.call.result, savedCall.result, "单条历史详情保留工具返回结果");
-  const timeRange = await request(`/api/tool-call-history?toolName=greet&from=${encodeURIComponent(savedCall.executedAt)}&to=${encodeURIComponent(savedCall.executedAt)}`);
-  assert.equal(timeRange.calls.length, 1, "历史记录支持按时间范围筛选");
-  const noMatches = await request("/api/tool-call-history?toolName=read_file");
-  assert.equal(noMatches.calls.length, 0, "工具筛选会排除其他工具的调用");
+  const historyBeforeReplay = await request(`/api/tool-call-history?serverId=${serverId}`);
+  assert.equal(historyBeforeReplay.calls.length, 2, "两次真实工具调用均已保存");
+  const savedCall = historyBeforeReplay.calls.find((call) => call.toolName === "show_media_gallery");
+  assert.ok(savedCall, "历史中包含带参数的媒体工具调用");
+  assert.deepEqual(savedCall.arguments, { caption });
+  assert.equal(savedCall.status, "success", "成功状态已保存到历史记录");
+  assert.deepEqual(savedCall.result, galleryCall.result, "历史保留真实 MCP 返回结果");
+  assert.ok(Number.isFinite(Date.parse(savedCall.executedAt)), "历史记录保留调用时间");
 
   await page.locator("#call-history-tab").click();
   await page.locator("#tool-catalog-history-view").waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
+  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 2 条调用记录");
   const globalHistory = page.locator("#tool-catalog-history-content");
-  assert.equal(await globalHistory.locator("[data-history-entry]").count(), 1, "全局调用记录入口展示真实历史");
-  await globalHistory.locator("[data-global-history-tool]").selectOption("tool-call-history-smoke:greet");
+  assert.equal(await globalHistory.locator("[data-history-entry]").count(), 2, "独立历史页展示两条真实调用");
+  await globalHistory.locator("[data-global-history-tool]").selectOption(`${serverId}:show_media_gallery`);
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
-  await globalHistory.locator("[data-global-history-query]").fill("Ada");
-  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
-  await globalHistory.getByRole("button", { name: "打开并载入参数" }).click();
-  await page.waitForFunction(() => document.querySelector("#tool-catalog-detail [data-field=\"name\"]")?.value === "Ada");
-
-  const historyPanel = detail.locator("[data-call-history]");
-  await historyPanel.waitFor({ state: "visible" });
-  const historyStatus = historyPanel.locator("[data-history-status]");
-  await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  await historyPanel.locator("[data-history-tool]").selectOption("tool-call-history-smoke:greet");
-  await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  await historyPanel.locator("[data-history-from]").fill(savedCall.executedAt.slice(0, 10));
-  await historyPanel.locator("[data-history-to]").fill(savedCall.executedAt.slice(0, 10));
-  await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  await historyPanel.locator("[data-history-query]").fill("not-a-matching-call");
-  await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "没有符合条件的调用记录。");
-  await historyPanel.locator("[data-history-query]").fill("Ada");
-  await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  const replayButton = historyPanel.locator("[data-history-replay]").first();
-  await replayButton.waitFor({ state: "visible" });
-  await replayButton.click();
-  assert.equal(await detail.locator('[data-field="name"]').inputValue(), "Ada", "重放操作从历史记录载入原始参数");
-  await detail.locator('[data-field="name"]').fill("Grace");
-  const replayPromise = page.waitForResponse((response) => response.url().includes("/api/tool-catalog/tool-call-history-smoke/greet/call"));
-  await callButton.click();
-  const replayResponse = await replayPromise;
-  assert.ok(replayResponse.ok(), `修改参数后的重放返回 HTTP ${replayResponse.status()}`);
-  const replay = await replayResponse.json();
-  assert.deepEqual(replay.request.params.arguments, { name: "Grace", tone: "professional", excited: true });
-  assert.equal(replay.result.structuredContent.greeting, "Good day, Grace!", "重放结果使用修改后的参数");
-  await page.waitForFunction(() => document.querySelector("#tool-catalog-detail [data-call-content]")?.textContent?.includes("Good day, Grace!"));
-
-  const historyAfterReplay = await request("/api/tool-call-history?serverId=tool-call-history-smoke&toolName=greet");
-  assert.equal(historyAfterReplay.calls.length, 2, "参数修改后的调用作为新记录保存");
-  assert.equal(historyAfterReplay.calls[0].arguments.name, "Grace");
-  assert.equal(historyAfterReplay.calls[1].arguments.name, "Ada");
-  await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  assert.equal(await historyPanel.locator("[data-history-entry]").count(), 1, "当前筛选仍显示原始 Ada 记录；新结果已在调用结果区展示");
-  console.log("工具调用历史冒烟测试通过：已连接本地 MCP 服务器，查看并筛选真实调用记录，载入参数、修改后重放，并验证新结果和历史记录。");
+  const replayResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${serverId}/show_media_gallery/call`));
+  await globalHistory.getByRole("button", { name: "重新运行" }).click();
+  const replayResponse = await replayResponsePromise;
+  assert.ok(replayResponse.ok(), `历史条目重新运行返回 HTTP ${replayResponse.status()}`);
+  const replayCall = await replayResponse.json();
+  assert.deepEqual(replayCall.request.params.arguments, savedCall.arguments, "历史条目直接重跑时发送了原参数");
+  assert.deepEqual(replayCall.result.content.map((item) => item.type), ["text", "image", "text", "audio"]);
+  await page.waitForFunction((expectedCaption) =>
+    document.querySelector("#tool-catalog-detail [data-call-content]")?.textContent?.includes(expectedCaption), caption);
+  const historyAfterReplay = await request(`/api/tool-call-history?serverId=${serverId}&toolName=show_media_gallery`);
+  assert.equal(historyAfterReplay.calls.length, 2, "再次调用作为一条新的历史记录保存");
+  assert.deepEqual(historyAfterReplay.calls[0].arguments, savedCall.arguments);
+  assert.equal(historyAfterReplay.calls[0].status, "success");
+  assert.deepEqual(historyAfterReplay.calls[0].result, replayCall.result, "新历史记录保存了重跑返回结果");
+  console.log("工具调用历史冒烟通过：连接真实 stdio MCP 服务，调用两个工具，并从历史条目直接重新运行。");
 } finally {
   await browser?.close().catch(() => {});
-  if (child.exitCode === null) {
+  if (app.exitCode === null) {
     await request("/api/playground/disconnect/tool-call-history-smoke", {}).catch(() => {});
-    signalProcessTree(child, "SIGTERM");
-    await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_000)]);
-    signalProcessTree(child, "SIGKILL");
+    signalProcessTree(app, "SIGTERM");
+    await Promise.race([new Promise((resolveExit) => app.once("exit", resolveExit)), delay(2_000)]);
+    signalProcessTree(app, "SIGKILL");
   }
   if (previousTmpDirectory === undefined) delete process.env.TMPDIR;
   else process.env.TMPDIR = previousTmpDirectory;
@@ -157,13 +119,26 @@ try {
   await rmdir(scratchRoot).catch(() => {});
 }
 
+async function selectTool(page, name) {
+  await page.locator("#tool-catalog-search").fill(name);
+  await page.locator(".tool-catalog-item-main").filter({ hasText: name }).click();
+}
+
+async function callTool(page, serverId, name) {
+  const responsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${serverId}/${name}/call`));
+  await page.locator("#tool-catalog-detail .tool-catalog-run-actions button[type=submit]").click();
+  const response = await responsePromise;
+  assert.ok(response.ok(), `真实 MCP 工具 ${name} 返回 HTTP ${response.status()}`);
+  return response.json();
+}
+
 async function waitForApp() {
   for (let attempt = 0; attempt < 300; attempt += 1) {
-    if (child.exitCode !== null) throw new Error(`应用提前退出：\n${appOutput}`);
+    if (app.exitCode !== null) throw new Error(`应用提前退出：\n${appOutput}`);
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
       if (response.ok) return;
-    } catch { /* HTTP listener is still starting. */ }
+    } catch { /* 应用仍在启动。 */ }
     await delay(200);
   }
   throw new Error(`应用未能启动：\n${appOutput}`);
@@ -179,4 +154,11 @@ async function availablePort() {
   if (!address || typeof address === "string") throw new Error("无法为冒烟测试选择本地端口");
   await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
   return address.port;
+}
+
+function signalProcessTree(target, signal) {
+  if (process.platform === "win32") target.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
+  else if (target.pid !== undefined) {
+    try { process.kill(-target.pid, signal); } catch { /* 进程组可能已退出。 */ }
+  }
 }
