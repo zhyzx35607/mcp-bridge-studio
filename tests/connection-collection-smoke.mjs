@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const exampleServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
+const tsxLoader = fileURLToPath(import.meta.resolve("tsx"));
 const tempRoot = resolve(projectRoot, ".tmp");
 await mkdir(tempRoot, { recursive: true });
 const storageDirectory = await mkdtemp(resolve(tempRoot, "connection-collection-smoke-"));
@@ -38,6 +39,26 @@ try {
   assert.equal(connected.state?.connections.find((item) => item.id === connection.id)?.status, "connected");
   const firstTools = await request(first.baseUrl, "/api/tools");
   assert.ok((firstTools.tools ?? firstTools).some((tool) => tool.name === "greet"), "the live server's tool list is available");
+
+  const brokenConnection = {
+    id: "connection-collection-failure-probe",
+    name: "无法启动的服务",
+    transport: "stdio",
+    command: resolve(projectRoot, "missing-mcp-server-command"),
+    args: [],
+    cwd: projectRoot,
+  };
+  await request(first.baseUrl, "/api/connections", { connection: brokenConnection });
+  const failureResponse = await fetch(`${first.baseUrl}/api/connections/${brokenConnection.id}/connect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  const failure = await failureResponse.json();
+  assert.equal(failureResponse.status, 502);
+  assert.match(failure.error, /^连接失败：.+请检查 MCP 服务器是否可启动/);
+  assert.equal(failure.state.connections.find((item) => item.id === brokenConnection.id)?.status, "disconnected");
+  await request(first.baseUrl, `/api/connections/${brokenConnection.id}`, undefined, "DELETE");
 
   const deletionProbe = { ...connection, id: "connection-collection-delete-probe", name: "待删除连接" };
   await request(first.baseUrl, "/api/connections", { connection: deletionProbe });
@@ -70,7 +91,7 @@ try {
 async function startApp(cwd) {
   const port = await availablePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const processChild = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+  const processChild = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
     cwd,
     env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
     detached: process.platform !== "win32",
