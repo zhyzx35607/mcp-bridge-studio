@@ -216,6 +216,23 @@ function humanType(schema = {}) {
   return schema.type || (schema.properties ? 'object' : schema.items ? 'array' : 'value');
 }
 
+function fieldPath(path) {
+  return path.join('.');
+}
+
+function fieldPathKey(path) {
+  return JSON.stringify(path);
+}
+
+function schemaProperties(schema) {
+  return schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)
+    ? Object.entries(schema.properties) : [];
+}
+
+function schemaRequired(schema) {
+  return new Set(Array.isArray(schema.required) ? schema.required : []);
+}
+
 function humanTypeLabel(type) {
   return ({
     choice: '选项',
@@ -255,44 +272,97 @@ function exampleValue(tool, name, schema) {
   return '示例';
 }
 
-function createInput(tool, name, schema, required, initialValue) {
-  const field = document.createElement('label');
-  field.className = 'tool-catalog-field';
+function createInput(tool, name, schema, required, initialValue, path = [name], includeDefaults = true) {
   const heading = document.createElement('span');
   heading.className = 'tool-catalog-field-heading';
   const title = document.createElement('strong');
-  title.textContent = name;
+  title.textContent = schema.title || name;
   const state = document.createElement('span');
   state.className = required ? 'required' : 'optional';
   state.textContent = required ? '必填' : '选填';
   heading.append(title, state);
   const type = humanType(schema);
+  const value = initialValue === undefined && includeDefaults ? schema.default : initialValue;
+  if (type === 'object' && schemaProperties(schema).length) {
+    const field = document.createElement('fieldset');
+    field.className = 'tool-catalog-field tool-catalog-object-field';
+    field.dataset.objectContainer = '';
+    field.dataset.required = String(required);
+    field.dataset.present = String(required || value !== undefined);
+    field.append(heading);
+    const children = document.createElement('div');
+    children.className = 'tool-catalog-object-children';
+    const childRequired = schemaRequired(schema);
+    for (const [childName, childSchema] of schemaProperties(schema)) {
+      const childValue = value && typeof value === 'object' ? value[childName] : undefined;
+      children.append(createInput(tool, childName, childSchema || {}, childRequired.has(childName), childValue, [...path, childName], includeDefaults));
+    }
+    field.append(children);
+    field.dataset.path = fieldPathKey(path);
+    addFieldHelp(field, schema, tool, name);
+    return field;
+  }
+  if (type === 'array' && schema.items && !schema.items.$ref && !schema.items.oneOf && !schema.items.anyOf) {
+    const field = document.createElement('fieldset');
+    field.className = 'tool-catalog-field tool-catalog-array-field';
+    field.dataset.arrayContainer = '';
+    field.dataset.required = String(required);
+    field.dataset.present = String(required || value !== undefined);
+    field.dataset.path = fieldPathKey(path);
+    field.append(heading);
+    const rows = document.createElement('div');
+    rows.className = 'tool-catalog-array-rows';
+    rows.dataset.arrayRows = '';
+    rows.dataset.path = fieldPathKey(path);
+    const values = Array.isArray(value) ? value : [];
+    values.forEach((itemValue, index) => rows.append(createArrayRow(tool, name, schema.items, itemValue, [...path, index], includeDefaults)));
+    field.append(rows);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'tool-catalog-array-add workflow-button secondary';
+    add.dataset.arrayAdd = fieldPath(path);
+    add.dataset.path = fieldPathKey(path);
+    add.textContent = '添加一项';
+    add.addEventListener('click', () => {
+      const index = rows.children.length;
+      const row = createArrayRow(tool, name, schema.items, undefined, [...path, index], includeDefaults);
+      markSubtreePresent(row);
+      rows.append(row);
+      field.dataset.present = 'true';
+      updateRequiredControls(field.closest('form'));
+    });
+    field.append(add);
+    addFieldHelp(field, schema, tool, name);
+    return field;
+  }
+
+  const field = document.createElement('label');
+  field.className = 'tool-catalog-field';
+  field.dataset.path = fieldPathKey(path);
   let control;
-  if (schema.type === 'boolean') {
+  if (type === 'boolean') {
     const wrap = document.createElement('span');
     wrap.className = 'tool-catalog-checkbox';
     control = document.createElement('input');
     control.type = 'checkbox';
-    control.checked = initialValue === true || (initialValue === undefined && schema.default === true);
+    control.checked = value === true;
     wrap.append(control);
     wrap.append(document.createTextNode('启用'));
-    control.dataset.field = name;
     field.append(heading, wrap);
   } else if (Array.isArray(schema.enum)) {
     control = document.createElement('select');
     control.className = 'tool-catalog-control';
-    control.dataset.field = name;
+    if (!required && value === undefined) control.append(new Option('请选择…', ''));
     for (const value of schema.enum) control.append(new Option(String(value), String(value)));
-    const selection = initialValue ?? schema.default ?? schema.enum[0];
-    control.value = String(selection);
+    if (value !== undefined) control.value = String(value);
+    else if (required) control.value = String(schema.enum[0]);
     field.append(heading, control);
   } else if (type === 'object' || type === 'array' || type === 'JSON') {
     control = document.createElement('textarea');
     control.className = 'tool-catalog-control tool-catalog-json-control';
     control.rows = 3;
     control.placeholder = type === 'array' ? '[]' : '{}';
-    control.value = valueText(initialValue ?? schema.default ?? '');
-    control.dataset.field = name;
+    control.value = value === undefined ? '' : valueText(value);
     field.append(heading, control);
   } else {
     control = document.createElement('input');
@@ -302,14 +372,79 @@ function createInput(tool, name, schema, required, initialValue) {
     if (type === 'integer') control.step = '1';
     if (schema.minimum !== undefined) control.min = String(schema.minimum);
     if (schema.maximum !== undefined) control.max = String(schema.maximum);
-    control.value = initialValue === undefined ? (schema.default === undefined ? '' : String(schema.default)) : String(initialValue);
-    control.dataset.field = name;
+    control.value = value === undefined ? '' : String(value);
     field.append(heading, control);
   }
   if (required && control.type !== 'checkbox') control.required = true;
   control.dataset.kind = type;
+  control.dataset.path = fieldPathKey(path);
+  control.dataset.field = fieldPath(path);
+  control.dataset.required = String(required);
+  control.dataset.present = String(required || initialValue !== undefined || (includeDefaults && schema.default !== undefined));
+  const markEdited = () => {
+    control.dataset.present = 'true';
+    markAncestorsPresent(control);
+    updateRequiredControls(control.form);
+  };
+  control.addEventListener('input', markEdited);
+  control.addEventListener('change', markEdited);
+  if (Array.isArray(schema.enum) && !required && value === undefined) control.value = '';
+  if (required && control.type !== 'checkbox' && !control.value) control.required = true;
+  addFieldHelp(field, schema, tool, name);
+  return field;
+}
+
+function createArrayRow(tool, name, itemSchema, initialValue, path, includeDefaults) {
+  const row = document.createElement('div');
+  row.className = 'tool-catalog-array-row';
+  row.dataset.arrayIndex = String(path[path.length - 1]);
+  const itemName = `${name}.${path[path.length - 1]}`;
+  const field = createInput(tool, itemName, itemSchema || {}, false, initialValue, path, includeDefaults);
+  field.dataset.arrayItem = '';
+  field.dataset.arrayItemName = name;
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'tool-catalog-array-remove text-button';
+  remove.dataset.arrayRemove = '';
+  remove.textContent = '移除';
+  remove.addEventListener('click', () => {
+    const rows = row.parentElement;
+    const arrayField = rows.closest('[data-array-container]');
+    const form = row.closest('form');
+    const parentPath = JSON.parse(rows.dataset.path);
+    row.remove();
+    [...rows.children].forEach((entry, index) => updateFieldPath(entry, [...parentPath, Number(entry.dataset.arrayIndex)], [...parentPath, index]));
+    if (arrayField) arrayField.dataset.present = 'true';
+    updateRequiredControls(form);
+  });
+  row.append(field, remove);
+  return row;
+}
+
+function updateFieldPath(root, oldPrefix, newPrefix) {
+  const update = (element, attribute) => {
+    const value = element.dataset[attribute];
+    if (!value) return;
+    const path = attribute === 'path' ? JSON.parse(value) : value.split('.');
+    if (path.length < oldPrefix.length || !oldPrefix.every((segment, index) => String(path[index]) === String(segment))) return;
+    const next = [...newPrefix, ...path.slice(oldPrefix.length)];
+    element.dataset[attribute] = attribute === 'path' ? JSON.stringify(next) : fieldPath(next);
+  };
+  for (const element of [root, ...root.querySelectorAll('[data-path], [data-field], [data-array-add]')]) {
+    update(element, 'path');
+    update(element, 'field');
+    if (element.dataset.arrayAdd) element.dataset.arrayAdd = fieldPath(JSON.parse(element.dataset.path));
+  }
+  root.dataset.arrayIndex = String(newPrefix[newPrefix.length - 1]);
+  const itemName = root.firstElementChild?.dataset.arrayItemName;
+  const heading = root.firstElementChild?.querySelector('.tool-catalog-field-heading strong');
+  if (itemName && heading) heading.textContent = `${itemName}.${newPrefix[newPrefix.length - 1]}`;
+}
+
+function addFieldHelp(field, schema, tool, name) {
   const help = document.createElement('span');
   help.className = 'tool-catalog-field-help';
+  const type = humanType(schema);
   help.textContent = schema.description || `${humanTypeLabel(type)}${schema.format ? ` · ${schema.format}` : ''}`;
   field.append(help);
   const example = exampleValue(tool, name, schema);
@@ -320,47 +455,140 @@ function createInput(tool, name, schema, required, initialValue) {
   return field;
 }
 
+function markSubtreePresent(root) {
+  for (const element of [root, ...root.querySelectorAll('[data-kind], [data-object-container], [data-array-container]')]) {
+    element.dataset.present = 'true';
+  }
+}
+
+function markAncestorsPresent(element) {
+  let parent = element.parentElement;
+  while (parent && !parent.matches('form')) {
+    if (parent.matches('[data-object-container], [data-array-container]')) parent.dataset.present = 'true';
+    parent = parent.parentElement;
+  }
+}
+
+function updateRequiredControls(form) {
+  if (!form) return;
+  for (const control of form.querySelectorAll('[data-kind]')) {
+    let parent = control.parentElement;
+    let active = true;
+    while (parent && parent !== form) {
+      if (parent.matches('[data-object-container], [data-array-container]') && parent.dataset.present !== 'true') {
+        active = false;
+        break;
+      }
+      parent = parent.parentElement;
+    }
+    control.required = control.dataset.required === 'true' && active && control.type !== 'checkbox';
+  }
+}
+
+function valueAtPath(root, path) {
+  let value = root;
+  for (const segment of path) {
+    if (value === null || typeof value !== 'object' || !Object.hasOwn(value, segment)) return undefined;
+    value = value[segment];
+  }
+  return value;
+}
+
+function schemaAtPath(rootSchema, path) {
+  let schema = rootSchema || {};
+  for (const segment of path) {
+    schema = humanType(schema) === 'array' ? schema.items || {} : schema.properties?.[segment] || {};
+  }
+  return schema;
+}
+
+function setValueAtPath(root, rootSchema, path, value) {
+  let current = root;
+  let schema = rootSchema || {};
+  for (let index = 0; index < path.length; index += 1) {
+    const segment = path[index];
+    const key = humanType(schema) === 'array' ? Number(segment) : segment;
+    if (index === path.length - 1) {
+      current[key] = value;
+      return;
+    }
+    schema = humanType(schema) === 'array' ? schema.items || {} : schema.properties?.[segment] || {};
+    if (current[key] === undefined || current[key] === null || typeof current[key] !== 'object') {
+      current[key] = humanType(schema) === 'array' ? [] : {};
+    }
+    current = current[key];
+  }
+}
+
 function readArguments(form, tool) {
   const args = {};
-  const properties = tool.inputSchema?.properties && typeof tool.inputSchema.properties === 'object'
-    ? tool.inputSchema.properties : {};
-  const required = new Set(tool.inputSchema?.required || []);
-  for (const control of form.querySelectorAll('[data-field]')) {
-    const name = control.dataset.field;
-    const schema = properties[name] || {};
+  const rootSchema = tool.inputSchema || {};
+  for (const container of form.querySelectorAll('[data-object-container], [data-array-container]')) {
+    if (container.dataset.present !== 'true' && container.dataset.required !== 'true') continue;
+    const path = JSON.parse(container.dataset.path);
+    setValueAtPath(args, rootSchema, path, container.matches('[data-array-container]') ? [] : {});
+  }
+  for (const control of form.querySelectorAll('[data-kind][data-path]')) {
+    if (control.dataset.present !== 'true' && control.dataset.required !== 'true') continue;
+    const path = JSON.parse(control.dataset.path);
+    const name = control.dataset.field || fieldPath(path);
+    const schema = schemaAtPath(rootSchema, path);
     const kind = control.dataset.kind;
+    let value;
     if (control.type === 'checkbox') {
-      args[name] = control.checked;
+      value = control.checked;
+    } else if (control.value === '' && control.dataset.required !== 'true') {
       continue;
-    }
-    const value = control.value;
-    if (value === '' && !required.has(name)) continue;
-    if (kind === 'number' || kind === 'integer') {
-      const number = Number(value);
+    } else if (kind === 'number' || kind === 'integer') {
+      const number = Number(control.value);
       if (!Number.isFinite(number)) throw new Error(`${name} 必须是数字。`);
       if (kind === 'integer' && !Number.isInteger(number)) throw new Error(`${name} 必须是整数。`);
-      args[name] = number;
+      value = number;
     } else if (kind === 'object' || kind === 'array' || kind === 'JSON') {
       let parsed;
-      try { parsed = JSON.parse(value); } catch { throw new Error(`${name} 必须包含有效的 JSON。`); }
+      try { parsed = JSON.parse(control.value); } catch { throw new Error(`${name} 必须包含有效的 JSON。`); }
       if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error(`${name} 必须是 JSON 对象。`);
       if (kind === 'array' && !Array.isArray(parsed)) throw new Error(`${name} 必须是 JSON 数组。`);
-      args[name] = parsed;
+      value = parsed;
     } else {
-      args[name] = Array.isArray(schema.enum) ? schema.enum.find((entry) => String(entry) === value) : value;
+      value = Array.isArray(schema.enum) ? schema.enum.find((entry) => String(entry) === control.value) : control.value;
     }
-    if (schema.enum && !schema.enum.map(String).includes(String(args[name]))) throw new Error(`${name} 必须是以下选项之一：${schema.enum.join('、')}。`);
+    if (schema.enum && !schema.enum.map(String).includes(String(value))) throw new Error(`${name} 必须是以下选项之一：${schema.enum.join('、')}。`);
+    setValueAtPath(args, rootSchema, path, value);
   }
   return args;
 }
 
-function setInputValues(form, args) {
-  for (const control of form.querySelectorAll('[data-field]')) {
-    const value = args[control.dataset.field];
-    if (value === undefined) continue;
-    if (control.type === 'checkbox') control.checked = value === true;
-    else control.value = value !== null && typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
+function setInputValues(form, args, tool) {
+  const rootSchema = tool.inputSchema || {};
+  const arrayContainers = [...form.querySelectorAll('[data-array-container]')];
+  for (const container of arrayContainers) {
+    if (!container.isConnected) continue;
+    const path = JSON.parse(container.dataset.path);
+    const values = valueAtPath(args, path);
+    const rows = container.querySelector('[data-array-rows]');
+    const add = container.querySelector('[data-array-add]');
+    if (!rows || !add) continue;
+    rows.replaceChildren();
+    if (Array.isArray(values)) {
+      const schema = schemaAtPath(rootSchema, path);
+      const name = path[path.length - 1];
+      values.forEach((item, index) => rows.append(createArrayRow(tool, name, schema.items || {}, item, [...path, index], false)));
+    }
+    container.dataset.present = String(container.dataset.required === 'true' || values !== undefined);
   }
+
+  for (const container of form.querySelectorAll('[data-object-container]')) {
+    const value = valueAtPath(args, JSON.parse(container.dataset.path));
+    container.dataset.present = String(container.dataset.required === 'true' || value !== undefined);
+  }
+  for (const control of form.querySelectorAll('[data-kind][data-path]')) {
+    const value = valueAtPath(args, JSON.parse(control.dataset.path));
+    control.dataset.present = String(control.dataset.required === 'true' || value !== undefined);
+    if (control.type === 'checkbox') control.checked = value === true;
+    else control.value = value === undefined || value === null ? '' : value !== null && typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
+  }
+  updateRequiredControls(form);
 }
 
 function buildSnippet(tool, args, typescript = false) {
@@ -396,7 +624,7 @@ function renderExamples(tool, form) {
       const json = document.createElement('code');
       json.textContent = JSON.stringify(example.arguments || {}, null, 2);
       item.append(label, json);
-      item.addEventListener('click', () => { setInputValues(form, example.arguments || {}); renderSnippets(tool, form); });
+      item.addEventListener('click', () => { setInputValues(form, example.arguments || {}, tool); renderSnippets(tool, form); });
       container.append(item);
     }
     return container;
@@ -452,6 +680,7 @@ function renderDetail() {
   const required = new Set(Array.isArray(tool.inputFields) ? tool.inputFields.filter((field) => field.required).map((field) => field.name) : schema.required || []);
   const fields = document.createElement('form');
   fields.className = 'tool-catalog-input-form';
+  fields.dataset.toolForm = '';
   const argsHeader = document.createElement('div');
   argsHeader.className = 'tool-catalog-subheading';
   const label = document.createElement('span');
@@ -473,11 +702,28 @@ function renderDetail() {
   actions.className = 'tool-catalog-run-actions';
   const hint = document.createElement('span');
   hint.textContent = `${required.size} 个必填 · ${Math.max(0, properties.length - required.size)} 个选填`;
+  const loadLastArguments = document.createElement('button');
+  loadLastArguments.type = 'button';
+  loadLastArguments.className = 'workflow-button secondary';
+  loadLastArguments.dataset.loadLastArguments = '';
+  loadLastArguments.textContent = '载入上次参数';
+  loadLastArguments.addEventListener('click', () => { void loadLastToolArguments(tool, fields); });
+  const clearArguments = document.createElement('button');
+  clearArguments.type = 'button';
+  clearArguments.className = 'workflow-button secondary';
+  clearArguments.dataset.clearArguments = '';
+  clearArguments.textContent = '清空参数';
+  clearArguments.addEventListener('click', () => {
+    setInputValues(fields, {}, tool);
+    updateRequiredControls(fields);
+    renderSnippets(tool, fields);
+    setNotice('已清空工具参数。');
+  });
   const run = document.createElement('button');
   run.type = 'submit';
   run.className = 'workflow-button';
   run.innerHTML = '<span aria-hidden="true">▶</span> 运行工具';
-  actions.append(hint);
+  actions.append(hint, loadLastArguments, clearArguments);
   if (sessions.some((session) => session.id === tool.serverId)) {
     const openInExplorer = document.createElement('button');
     openInExplorer.type = 'button';
@@ -813,12 +1059,29 @@ function loadHistoryArguments(call, tool, form) {
     if (control.type === 'checkbox') control.checked = false;
     else control.value = '';
   }
-  setInputValues(form, args);
+  setInputValues(form, args, tool);
   renderSnippets(tool, form);
   form.querySelector('[data-field]')?.focus({ preventScroll: true });
   form.scrollIntoView({ behavior: 'smooth', block: 'center' });
   form.querySelector('[data-field]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setNotice(`已载入 ${call.toolName} 的历史参数，可编辑后重新运行。`);
+}
+
+async function loadLastToolArguments(tool, form) {
+  try {
+    const payload = await catalogApi(`/api/tool-forms/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/last-arguments`);
+    if (!form.isConnected) return;
+    const args = payload.arguments && typeof payload.arguments === 'object' && !Array.isArray(payload.arguments)
+      ? payload.arguments
+      : {};
+    setInputValues(form, args, tool);
+    updateRequiredControls(form);
+    renderSnippets(tool, form);
+    setNotice(payload.executedAt ? '已载入上次调用参数，可编辑后重新运行。' : '此工具还没有调用记录，表单已清空。');
+  } catch (error) {
+    if (!form.isConnected) return;
+    setNotice(error instanceof Error ? `载入上次参数失败：${error.message}` : '载入上次参数失败。', true);
+  }
 }
 
 function openHistoryTool(call, tool) {
@@ -908,7 +1171,10 @@ async function runCatalogTool(tool, form, result, button, history) {
   button.disabled = true;
   button.textContent = '正在调用…';
   result.classList.remove('hidden');
-  result.querySelector('[data-call-content]').textContent = '正在调用已连接的服务器…';
+  result.classList.remove('is-error');
+  const callContent = result.querySelector('[data-call-content]');
+  callContent.removeAttribute('data-call-error');
+  callContent.textContent = '正在调用已连接的服务器…';
   result.querySelector('[data-raw-result]').textContent = '';
   result.querySelector('.tool-catalog-raw-result').open = false;
   const snippets = result.querySelector('[data-call-snippets]');
@@ -919,6 +1185,9 @@ async function runCatalogTool(tool, form, result, button, history) {
       method: 'POST', body: JSON.stringify({ arguments: args }),
     });
     const output = payload.result ?? payload;
+    const toolReturnedError = output?.isError === true;
+    result.classList.toggle('is-error', toolReturnedError);
+    if (toolReturnedError) callContent.dataset.callError = '';
     result.querySelector('[data-raw-result]').textContent = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
     renderCatalogCallResult(output, payload.media, result.querySelector('[data-call-content]'));
     if (output?.isError !== true && typeof payload.snippets?.python === 'string' && typeof payload.snippets?.typescript === 'string') {
@@ -931,10 +1200,14 @@ async function runCatalogTool(tool, form, result, button, history) {
     recents = [id, ...recents.filter((entry) => entry !== id)].slice(0, 12);
     localStorage.setItem(RECENTS_KEY, JSON.stringify(recents));
     renderList();
-    setNotice(`已在 ${tool.server || '已连接的服务器'} 上完成工具 ${tool.name}。`);
+    setNotice(toolReturnedError
+      ? `工具 ${tool.name} 已返回错误，请查看调用结果。`
+      : `已在 ${tool.server || '已连接的服务器'} 上完成工具 ${tool.name}。`, toolReturnedError);
   } catch (error) {
+    result.classList.add('is-error');
     const message = error instanceof Error ? error.message : '工具调用失败。';
-    result.querySelector('[data-call-content]').textContent = message;
+    callContent.dataset.callError = '';
+    callContent.textContent = message;
     result.querySelector('[data-raw-result]').textContent = message;
     setNotice('工具调用失败，请查看结果详情后重试。', true);
   } finally {

@@ -27,6 +27,7 @@
     "smoke:tool-call-history": "node --import tsx tests/tool-call-history-smoke.mjs",
     "smoke:tool-chains": "node scripts/smoke-tool-chains.mjs",
     "smoke:tool-batch": "node tests/tool-batch-browser-smoke.mjs",
+    "smoke:tool-forms": "node tests/tool-forms-browser-smoke.mjs",
     "smoke:tool-media-results": "node tests/tool-media-results-browser-smoke.mjs",
     "smoke:tool-snippet-export": "node --import tsx tests/tool-snippet-export-browser-smoke.mjs",
     "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",

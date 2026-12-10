@@ -39,6 +39,7 @@ import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
 import { ToolCallHistoryStore, type ToolCallHistoryInput } from "./tool_call_history/store.js";
 import { mountToolCallHistory } from "./tool_call_history/router.js";
 import { mountToolChains } from "./tool_chains/router.js";
+import { mountToolForms } from "./tool_forms/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
@@ -172,6 +173,16 @@ async function main(): Promise<void> {
   const currentProfile = (): ConnectionProfile | undefined => client && options.command
     ? cliProfile()
     : playground.getActiveProfile();
+  mountToolForms(
+    app,
+    (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.client
+      ?? (client && serverId === cliProfile()?.id ? client : undefined),
+    (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.profile.name
+      ?? (serverId === cliProfile()?.id && options.command ? path.basename(options.command) : undefined)
+      ?? (serverId === "openapi" ? importedOpenApi?.title : undefined),
+    toolCallHistory,
+    (serverId) => serverId === "openapi" && importedOpenApi ? importedOpenApi.tools : undefined,
+  );
   mountConnectionCollection(app, playground);
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const resourceDemoProfile = {
