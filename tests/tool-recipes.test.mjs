@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { resolveRecipeStepArguments, validateRecipe } from '../src/tool_recipes/recipe.ts';
+import { resolveRecipeStepArguments, validateRecipe, validateRunnableRecipe } from '../src/tool_recipes/recipe.ts';
 
 const draft = {
   id: 'text-file-recipe',
@@ -17,6 +17,11 @@ const draft = {
 
 const savedRecipe = validateRecipe(JSON.parse(JSON.stringify(draft)));
 assert.deepEqual(savedRecipe, draft, 'saved recipe definitions preserve their inputs and ordered calls');
+assert.throws(
+  () => validateRunnableRecipe({ ...draft, steps: [] }),
+  /至少需要一个步骤/,
+  'a runnable recipe cannot be saved without steps',
+);
 assert.deepEqual(
   resolveRecipeStepArguments(savedRecipe, 'read', { sourcePath: '/tmp/input.txt' }, {}),
   { path: '/tmp/input.txt' },

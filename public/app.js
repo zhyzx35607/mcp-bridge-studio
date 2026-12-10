@@ -24,6 +24,7 @@ let selectedTool = null;
 let selectedResource = null;
 let lastOutput = '';
 let lastRequest = '';
+let lastToolCall = null;
 let rawResult = '';
 let currentToolSnippets = null;
 let currentSnippetLanguage = 'python';
@@ -1762,6 +1763,7 @@ function setResultState(state, label) {
 function resetResult() {
   setResultState('', '等待中');
   byId('result-kind').textContent = '暂无结果';
+  byId('record-tool-step').disabled = true;
   byId('copy-result').classList.add('hidden');
   byId('request-details').classList.add('hidden');
   byId('result-duration').textContent = '';
@@ -2021,11 +2023,21 @@ async function runTool(event) {
     if (requestId === activeCall && selectedTool?.name === toolName) {
       const callArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
       const callMedia = Array.isArray(payload.media) ? payload.media : [];
-      const byId = new Map(galleryArtifacts.map((artifact) => [artifact.id, artifact]));
-      for (const artifact of callArtifacts) byId.set(artifact.id, artifact);
-      galleryArtifacts = [...byId.values()].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
+      const artifactsById = new Map(galleryArtifacts.map((artifact) => [artifact.id, artifact]));
+      for (const artifact of callArtifacts) artifactsById.set(artifact.id, artifact);
+      galleryArtifacts = [...artifactsById.values()].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
       renderGallery();
-      renderResult(payload.result ?? payload, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets);
+      const result = payload.result ?? payload;
+      lastToolCall = {
+        toolName,
+        arguments: structuredClone(parsed.arguments),
+        result,
+        request: payload.request,
+        durationMs: payload.durationMs ?? 0,
+        isError: result?.isError === true,
+      };
+      renderResult(result, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets);
+      byId('record-tool-step').disabled = false;
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
       await refreshGallery();
     }
@@ -2529,6 +2541,11 @@ byId('clear-recent').addEventListener('click', () => {
   renderRecentCalls();
 });
 byId('save-as-recipe').addEventListener('click', openRecipeCreateDialog);
+byId('record-tool-step').addEventListener('click', () => {
+  if (lastToolCall) {
+    document.dispatchEvent(new CustomEvent('tool-recipe:record-step', { detail: lastToolCall }));
+  }
+});
 byId('add-tool-to-recipe').addEventListener('click', () => {
   if (selectedTool) document.dispatchEvent(new CustomEvent('tool-recipe:add-tool', { detail: { toolName: selectedTool.name } }));
 });

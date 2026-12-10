@@ -1,7 +1,9 @@
 # 两步笔记索引示例
 
-`server.mjs` 使用真实的 MCP SDK 和 stdio 传输，提供两个工具。`read_notes_directory` 读取 `notes/` 中的 Markdown 文件，`write_markdown_index` 根据第一步返回的 `notes` 字段生成索引文件。
+`server.mjs` 使用 MCP SDK 和 stdio 传输，提供两个真实工具：`read_notes_directory` 读取目录中的 Markdown 笔记，`write_markdown_index` 根据笔记列表生成 Markdown 索引。
 
-在应用的连接面板中创建本地 stdio 连接，命令填写 `node`，参数填写 `examples/tool-recipes/server.mjs`，工作目录填写仓库根目录。打开“工具配方”后添加两个工具步骤，将第一步的 `structuredContent.notes` 映射到第二步的 `notes`，并分别为笔记目录和索引文件填写固定路径。保存配方后即可重开，并在每次实际调用前检查参数。
+先在仓库根目录运行 `npm ci && npm run dev`，再打开 <http://127.0.0.1:3000>。在连接面板创建 stdio 连接：命令填 `node`，参数填 `examples/tool-recipes/server.mjs`，工作目录设为仓库根目录。
 
-运行 `node scripts/smoke-tool-recipes.mjs` 可启动应用和示例 MCP 服务器，在浏览器中保存、重开并运行两步配方，最后检查生成的 Markdown 索引。
+在工具浏览页调用 `read_notes_directory`，将 `directory` 设为 `examples/tool-recipes/notes`；接着调用 `write_markdown_index`，将 `outputPath` 设为 `.tmp/notes-index.md`。从调用结果页记录这两步，在“工具配方”中确认第二步的 `notes` 参数引用第一步的 `structuredContent.notes`，输入配方名称并保存。打开已保存的配方可以修改名称或参数、再次运行；结果区会展示每一步实际发送的参数、返回值和状态。需要重试时，可从失败步骤重新运行。
+
+运行 `node scripts/smoke-tool-recipes.mjs` 可自动启动应用和示例 MCP 服务，并通过浏览器验证配方保存、重开、两次真实调用和 Markdown 索引输出。

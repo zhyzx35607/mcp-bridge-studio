@@ -40,7 +40,7 @@
     "smoke:resource-packs": "node tests/resource-packs-smoke.mjs",
     "smoke:prompt-templates": "node scripts/smoke-prompt-templates.mjs",
     "recipes": "node src/tool_recipes/cli.mjs",
-    "smoke:tool-recipes": "node tests/tool-recipes-smoke.mjs"
+    "smoke:tool-recipes": "node scripts/smoke-tool-recipes.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

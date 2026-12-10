@@ -157,7 +157,7 @@
                   <div class="form-fields" id="form-fields"></div>
                   <div class="form-footer">
                     <span class="form-note"><span class="required-mark">*</span> 必填字段</span>
-                    <div class="form-actions"><button class="secondary-button" id="save-as-recipe" type="button" disabled>保存为配方</button><button class="secondary-button" id="add-tool-to-recipe" type="button" disabled>加入两步配方</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>运行工具</span><span class="run-shortcut">⌘ ↵</span></button></div>
+                    <div class="form-actions"><button class="secondary-button" id="save-as-recipe" type="button" disabled>保存为配方</button><button class="secondary-button" id="add-tool-to-recipe" type="button" disabled>添加工具步骤</button><button class="run-button" id="run-button" type="submit"><span class="run-glyph">▶</span><span>运行工具</span><span class="run-shortcut">⌘ ↵</span></button></div>
                   </div>
                 </form>
               </section>
@@ -167,7 +167,7 @@
                 <div class="result-content" id="result-content">
                   <div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>
                 </div>
-                <div class="result-footer"><span id="result-kind">暂无结果</span><span id="result-duration"></span><button type="button" class="copy-button hidden" id="copy-result">复制结果 <span>⧉</span></button></div>
+                <div class="result-footer"><span id="result-kind">暂无结果</span><span id="result-duration"></span><button type="button" class="copy-button" id="record-tool-step" disabled>记录为配方步骤</button><button type="button" class="copy-button hidden" id="copy-result">复制结果 <span>⧉</span></button></div>
                 <details class="raw-result-details hidden" id="raw-result-details"><summary>查看原始 JSON 结果</summary><pre id="raw-result-json" class="output-json"></pre></details>
                 <details class="request-details hidden" id="request-details"><summary>JSON-RPC 请求</summary><pre id="request-json" class="output-json"></pre><button type="button" class="copy-button" id="copy-request">复制请求示例 <span>⧉</span></button></details>
                 <section class="tool-snippets hidden" id="tool-snippet-export" aria-label="可复用工具调用示例">
@@ -337,7 +337,7 @@
           </section>
           <section class="workflow-view tool-recipe-view hidden" id="tool-recipe-view" aria-labelledby="tool-recipe-title" lang="zh-CN">
             <header class="workflow-page-heading">
-              <div><div class="section-kicker">MCP 工具配方</div><h2 id="tool-recipe-title">把常用操作保存为配方</h2><p>从已连接的工具中选择两步操作。每次调用前都可以查看参数并确认。</p></div>
+              <div><div class="section-kicker">MCP 工具配方</div><h2 id="tool-recipe-title">把常用操作保存为配方</h2><p>组合任意多个已连接工具的调用。每次执行前都可以查看参数并确认。</p></div>
               <div class="workflow-toolbar">
                 <select id="saved-recipes" class="workflow-select" aria-label="已保存的配方"><option value="">新建配方</option></select>
                 <button type="button" class="workflow-button secondary" id="new-recipe">新建</button>
@@ -350,10 +350,10 @@
             <div class="workflow-layout">
               <div class="workflow-builder">
                 <section class="workflow-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">配方信息</div><h3>基本信息</h3></div><span id="recipe-step-count" class="workflow-tag">0 / 2 步</span></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">配方信息</div><h3>基本信息</h3></div><span id="recipe-step-count" class="workflow-tag">0 步</span></div>
                   <div class="workflow-details">
                     <label class="workflow-field"><span>名称</span><input id="recipe-name" type="text" value="新建配方" maxlength="100" placeholder="例如：读取笔记并生成索引" /></label>
-                    <label class="workflow-field"><span>说明</span><textarea id="recipe-description" rows="2" placeholder="这两步操作会完成什么任务？"></textarea></label>
+                    <label class="workflow-field"><span>说明</span><textarea id="recipe-description" rows="2" placeholder="这些操作会完成什么任务？"></textarea></label>
                   </div>
                 </section>
                 <section class="workflow-panel">
@@ -361,18 +361,18 @@
                   <div class="recipe-input-editor" id="recipe-input-editor"></div>
                 </section>
                 <section class="workflow-panel steps-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">两步调用</div><h3>选择已连接的工具</h3></div><div class="add-step-controls"><select id="recipe-tool-picker" class="workflow-select" aria-label="添加到配方的工具"></select><button type="button" class="workflow-button small" id="recipe-add-step">添加步骤</button></div></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">操作步骤</div><h3>选择已连接的工具</h3></div><div class="add-step-controls"><select id="recipe-tool-picker" class="workflow-select" aria-label="添加到配方的工具"></select><button type="button" class="workflow-button small" id="recipe-add-step">添加步骤</button></div></div>
                   <p class="workflow-help">每个参数都可选择固定值、配方输入或前一步结果字段。工具未声明输出字段时，可先运行第一步，再从实际结果中选择。</p>
                   <div class="workflow-steps" id="recipe-steps"></div>
                 </section>
               </div>
               <aside class="workflow-runner">
                 <section class="workflow-panel run-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">运行配方</div><h3>输入值</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-recipe"><span>▶</span> 运行两步</button></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">运行配方</div><h3>输入值</h3></div><button type="button" class="workflow-button run-workflow-button" id="run-recipe"><span>▶</span> 运行配方</button></div>
                   <div class="workflow-run-inputs" id="recipe-run-inputs"><p class="workflow-muted">可添加命名输入，在运行配方时填写。</p></div>
                 </section>
                 <section class="workflow-panel run-results-panel">
-                  <div class="workflow-panel-heading"><div><div class="section-kicker">调用结果</div><h3>两步的真实结果</h3></div><span id="recipe-run-state" class="workflow-run-state">等待运行</span></div>
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">调用结果</div><h3>每一步的真实结果</h3></div><span id="recipe-run-state" class="workflow-run-state">等待运行</span></div>
                   <div class="recipe-final-actions"><button type="button" class="workflow-button secondary" id="copy-final-result" disabled>复制最终结果</button><button type="button" class="workflow-button secondary" id="download-final-result" disabled>下载结果</button></div>
                   <div class="workflow-results" id="recipe-results"><div class="workflow-result-placeholder">运行配方后可查看每一步的实际参数和结果。</div></div>
                 </section>

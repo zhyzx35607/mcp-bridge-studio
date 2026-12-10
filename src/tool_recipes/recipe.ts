@@ -45,10 +45,6 @@ export function validateRecipe(value: unknown): RecipeDefinition {
   if (!Array.isArray(value.inputs) || !Array.isArray(value.steps)) {
     throw new RecipeValidationError("配方输入和步骤必须是列表。");
   }
-  if (value.steps.length > 2) {
-    throw new RecipeValidationError("工具配方最多包含两个步骤。");
-  }
-
   const inputNames = new Set<string>();
   const inputs = value.inputs.map((input, index) => {
     if (!isRecord(input) || !nonEmptyString(input.name)) {
@@ -93,8 +89,8 @@ export function validateRecipe(value: unknown): RecipeDefinition {
 
 export function validateRunnableRecipe(value: unknown): RecipeDefinition {
   const recipe = validateRecipe(value);
-  if (recipe.steps.length !== 2) {
-    throw new RecipeValidationError("可运行的工具配方必须包含两个步骤。");
+  if (recipe.steps.length === 0) {
+    throw new RecipeValidationError("可运行的工具配方至少需要一个步骤。");
   }
   return recipe;
 }

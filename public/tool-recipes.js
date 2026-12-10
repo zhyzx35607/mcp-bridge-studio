@@ -116,7 +116,7 @@ async function migrateLegacyRecipes() {
   const storedIds = new Set(state.saved.map((recipe) => recipe.id));
   const remaining = [];
   for (const recipe of legacyRecipes) {
-    if (!validRecipe(recipe) || recipe.steps.length !== 2) {
+    if (!validRecipe(recipe) || recipe.steps.length === 0) {
       remaining.push(recipe);
       continue;
     }
@@ -154,7 +154,7 @@ function renderToolPicker() {
   const picker = byId('recipe-tool-picker');
   picker.replaceChildren(new Option(state.tools.length ? '选择工具…' : '暂无可用工具', ''));
   for (const tool of state.tools) picker.append(new Option(tool.name, tool.name));
-  byId('recipe-add-step').disabled = state.tools.length === 0 || state.running || state.recipe.steps.length >= 2;
+  byId('recipe-add-step').disabled = state.tools.length === 0 || state.running;
 }
 
 function createField(label, input) {
@@ -381,18 +381,20 @@ function createArgumentControl(schema, value) {
 function renderSteps() {
   const host = byId('recipe-steps');
   host.replaceChildren();
-  byId('recipe-step-count').textContent = `${state.recipe.steps.length} / 2 步`;
+  byId('recipe-step-count').textContent = `${state.recipe.steps.length} 步`;
   if (!state.recipe.steps.length) {
     host.append(element('div', 'workflow-empty-steps', '从上方已连接的工具中添加第一步。'));
     return;
   }
 
   state.recipe.steps.forEach((step, index) => {
-    const card = element('article', 'workflow-step-card recipe-step-card');
+    const entry = state.results[step.id];
+    const card = element('article', `workflow-step-card recipe-step-card${entry?.status === 'failed' ? ' failed' : ''}`);
     const head = element('div', 'workflow-step-head');
     const title = element('div', 'workflow-step-title');
     title.append(element('span', 'workflow-step-number', String(index + 1).padStart(2, '0')));
     title.append(element('strong', '', step.tool || '选择工具'));
+    if (entry) title.append(element('span', `recipe-step-status ${entry.status || 'success'}`, statusLabel(entry.status)));
     const remove = element('button', 'workflow-icon-button', '×');
     remove.type = 'button'; remove.title = '删除配方步骤'; remove.disabled = state.running;
     remove.addEventListener('click', () => { state.recipe.steps.splice(index, 1); state.results = {}; renderSteps(); renderToolPicker(); renderResults(); });
@@ -471,12 +473,11 @@ function renderSteps() {
     if (!Object.keys(properties).length) {
       argumentsHost.append(element('p', 'workflow-muted', step.tool ? '此工具未提供输入结构。' : '选择工具后可查看参数。'));
     }
-    const runStep = element('button', 'workflow-button small secondary recipe-run-step', state.results[step.id] ? '重跑此步骤' : '运行此步骤');
-    runStep.type = 'button'; runStep.disabled = state.running || !step.tool || state.recipe.steps.length !== 2;
+    const runStep = element('button', 'workflow-button small secondary recipe-run-step', entry ? '重跑此步骤' : '运行此步骤');
+    runStep.type = 'button'; runStep.disabled = state.running || !step.tool || state.recipe.steps.length === 0;
     runStep.addEventListener('click', () => runStepAt(index));
     card.append(argumentsHost, runStep);
-    const completed = state.results[step.id];
-    if (completed) card.append(renderResult(completed));
+    if (entry) card.append(renderResult(entry));
     host.append(card);
   });
 }
@@ -508,7 +509,7 @@ function readRunInputs() {
 
 function validateRecipeForRun() {
   readDetails();
-  if (state.recipe.steps.length !== 2) throw new Error('配方需要包含两个工具步骤才能运行。');
+  if (!state.recipe.steps.length) throw new Error('配方至少需要一个工具步骤才能运行。');
   for (const [index, step] of state.recipe.steps.entries()) {
     if (!step.tool) throw new Error(`请选择第 ${index + 1} 步的工具。`);
     const tool = state.tools.find((candidate) => candidate.name === step.tool);
@@ -568,7 +569,7 @@ async function runStepAt(index) {
     if (!step?.tool) throw new Error(`请选择第 ${index + 1} 步的工具。`);
     const inputs = readRunInputs();
     const priorSteps = state.recipe.steps.slice(0, index);
-    const missing = priorSteps.find((prior) => !state.results[prior.id]);
+    const missing = priorSteps.find((prior) => state.results[prior.id]?.status !== 'success');
     if (missing) throw new Error(`请先运行前面的步骤“${missing.tool}”。`);
     for (const later of state.recipe.steps.slice(index)) delete state.results[later.id];
     renderSteps(); renderResults();
@@ -585,19 +586,42 @@ async function executeStep(index, inputs) {
   const step = state.recipe.steps[index];
   const priorResults = Object.fromEntries(state.recipe.steps.slice(0, index).map((prior) => [prior.id, state.results[prior.id].result]));
   const request = { recipe: state.recipe, stepId: step.id, inputs, priorResults };
-  const preview = await api('/api/tool-recipes/run-step', request);
-  if (!await requestConfirmation(step, index, preview.arguments)) return false;
-  const payload = await api('/api/tool-recipes/run-step', { ...request, confirmed: true });
-  state.results[step.id] = {
-    arguments: payload.arguments,
-    result: payload.result,
-    request: payload.request,
-    durationMs: payload.durationMs,
-    completedAt: new Date().toISOString(),
-  };
+  const entry = state.results[step.id] = { status: 'preparing', arguments: step.arguments };
   renderSteps(); renderResults();
-  if (payload.result?.isError) throw new Error(`步骤“${step.tool}”返回了工具错误。`);
-  return true;
+  try {
+    const preview = await api('/api/tool-recipes/run-step', request);
+    entry.arguments = preview.arguments;
+    entry.status = 'awaiting-confirmation';
+    renderSteps(); renderResults();
+    if (!await requestConfirmation(step, index, preview.arguments)) {
+      entry.status = 'cancelled';
+      entry.error = '已取消，尚未调用工具。';
+      renderSteps(); renderResults();
+      return false;
+    }
+    entry.status = 'running';
+    renderSteps(); renderResults();
+    const payload = await api('/api/tool-recipes/run-step', { ...request, confirmed: true });
+    Object.assign(entry, {
+      status: payload.result?.isError ? 'failed' : 'success',
+      arguments: payload.arguments,
+      result: payload.result,
+      request: payload.request,
+      durationMs: payload.durationMs,
+      completedAt: new Date().toISOString(),
+    });
+    if (payload.result?.isError) entry.error = `工具“${step.tool}”返回了错误。`;
+    renderSteps(); renderResults();
+    if (payload.result?.isError) throw new Error(entry.error);
+    return true;
+  } catch (error) {
+    if (entry.status !== 'failed') {
+      entry.status = 'failed';
+      entry.error = error instanceof Error ? error.message : '调用步骤失败。';
+    }
+    renderSteps(); renderResults();
+    throw error;
+  }
 }
 
 function setRunning(running, label) {
@@ -605,7 +629,7 @@ function setRunning(running, label) {
   byId('recipe-run-state').textContent = label;
   for (const control of byId('tool-recipe-view').querySelectorAll('input, textarea, select, button')) control.disabled = running;
   byId('run-recipe').disabled = running;
-  byId('recipe-add-step').disabled = running || state.tools.length === 0 || state.recipe.steps.length >= 2;
+  byId('recipe-add-step').disabled = running || state.tools.length === 0;
   const hasFinalResult = finalResult() !== undefined;
   byId('copy-final-result').disabled = running || !hasFinalResult;
   byId('download-final-result').disabled = running || !hasFinalResult;
@@ -613,25 +637,45 @@ function setRunning(running, label) {
 }
 
 function renderResult(entry) {
-  const result = element('div', 'workflow-step-result recipe-call-result');
-  result.append(element('div', 'workflow-result-caption', `完成于 ${new Date(entry.completedAt).toLocaleTimeString()} · ${entry.durationMs ?? 0} 毫秒`));
+  const result = element('div', 'workflow-step-result recipe-call-result recipe-step-result');
+  const caption = entry.completedAt
+    ? `完成于 ${new Date(entry.completedAt).toLocaleTimeString()} · ${entry.durationMs ?? 0} 毫秒`
+    : statusLabel(entry.status);
+  result.append(element('div', 'workflow-result-caption', `${statusLabel(entry.status)}${caption ? ` · ${caption}` : ''}`));
   const args = element('details', 'workflow-result-details');
-  args.append(element('summary', '', '实际发送的参数'), element('pre', '', JSON.stringify(entry.arguments, null, 2)));
-  const request = element('details', 'workflow-result-details');
-  request.append(element('summary', '', 'JSON-RPC 请求'), element('pre', '', JSON.stringify(entry.request, null, 2)));
-  const output = element('pre', 'workflow-output', JSON.stringify(entry.result, null, 2) ?? '工具未返回结果。');
-  result.append(args, request, output);
+  args.open = true;
+  args.append(element('summary', '', '实际发送的参数'), element('pre', '', JSON.stringify(entry.arguments ?? {}, null, 2)));
+  result.append(args);
+  if (entry.request) {
+    const request = element('details', 'workflow-result-details');
+    request.append(element('summary', '', 'JSON-RPC 请求'), element('pre', '', JSON.stringify(entry.request, null, 2)));
+    result.append(request);
+  }
+  if (entry.error) result.append(element('pre', 'workflow-output output-error', entry.error));
+  if (entry.result !== undefined) result.append(element('pre', 'workflow-output', JSON.stringify(entry.result, null, 2) ?? '工具未返回结果。'));
   return result;
+}
+
+function statusLabel(status) {
+  return ({
+    preparing: '准备参数',
+    'awaiting-confirmation': '等待确认',
+    running: '正在调用',
+    success: '已完成',
+    failed: '运行失败',
+    cancelled: '已取消',
+  })[status] || '未运行';
 }
 
 function renderResults() {
   const host = byId('recipe-results');
   host.replaceChildren();
-  const completed = state.recipe.steps.map((step, index) => ({ step, index, entry: state.results[step.id] })).filter(({ entry }) => entry);
-  if (!completed.length) host.append(element('div', 'workflow-result-placeholder', '运行配方后可查看每一步的实际参数和结果。'));
-  for (const { step, index, entry } of completed) {
+  const entries = state.recipe.steps.map((step, index) => ({ step, index, entry: state.results[step.id] })).filter(({ entry }) => entry);
+  if (!entries.length) host.append(element('div', 'workflow-result-placeholder', '运行配方后可查看每一步的实际参数和结果。'));
+  for (const { step, index, entry } of entries) {
     const card = element('article', 'workflow-output-card');
-    card.append(element('div', 'workflow-output-title', `第 ${index + 1} 步 · ${step.tool}`));
+    card.classList.toggle('failed', entry.status === 'failed');
+    card.append(element('div', 'workflow-output-title', `第 ${index + 1} 步 · ${step.tool} · ${statusLabel(entry.status)}`));
     card.append(renderResult(entry));
     host.append(card);
   }
@@ -649,7 +693,6 @@ function addInput() {
 function addStep() {
   const toolName = byId('recipe-tool-picker').value;
   if (!toolName) { setNotice('请先选择一个已发现的工具。', true); return; }
-  if (state.recipe.steps.length >= 2) { setNotice('一个配方最多包含两个步骤。', true); return; }
   state.recipe.steps.push({ id: makeId('step'), tool: toolName, arguments: {} });
   byId('recipe-tool-picker').value = '';
   renderSteps(); renderToolPicker();
@@ -658,7 +701,7 @@ function addStep() {
 async function saveRecipe() {
   try {
     readDetails();
-    if (state.recipe.steps.length !== 2) throw new Error('保存配方前，请先添加两个工具步骤。');
+    if (!state.recipe.steps.length) throw new Error('请至少添加一个工具步骤后再保存配方。');
     if (state.recipe.inputs.some((input) => !input.name)) throw new Error('请填写所有配方输入的名称。');
     const exists = state.saved.some(({ id }) => id === state.recipe.id);
     const endpoint = exists ? `/api/tool-recipes/${encodeURIComponent(state.recipe.id)}` : '/api/tool-recipes';
@@ -758,11 +801,32 @@ document.addEventListener('tool-recipe:add-tool', async (event) => {
   if (typeof toolName !== 'string' || !toolName) return;
   byId('tool-recipes-tab').click();
   await refreshTools();
-  if (state.recipe.steps.length >= 2) state.recipe = blankRecipe();
   state.recipe.steps.push({ id: makeId('step'), tool: toolName, arguments: {} });
   state.results = {};
   writeDetails(); renderInputs(); renderSteps(); renderToolPicker(); renderResults();
-  setNotice(`已将 ${toolName} 添加为第一步。请再选择一个工具。`);
+  setNotice(`已将 ${toolName} 添加到配方。`);
+});
+
+document.addEventListener('tool-recipe:record-step', async (event) => {
+  const { toolName, arguments: callArguments, result, request, durationMs, isError } = event.detail || {};
+  if (typeof toolName !== 'string' || !toolName || !isObject(callArguments)) return;
+  byId('tool-recipes-tab').click();
+  await refreshTools();
+  const step = { id: makeId('step'), tool: toolName, arguments: structuredClone(callArguments) };
+  state.recipe.steps.push(step);
+  state.results[step.id] = {
+    status: isError ? 'failed' : 'success',
+    arguments: structuredClone(callArguments),
+    result,
+    request,
+    durationMs,
+    completedAt: new Date().toISOString(),
+    ...(isError ? { error: `工具“${toolName}”返回了错误。` } : {}),
+  };
+  writeDetails(); renderInputs(); renderSteps(); renderToolPicker(); renderResults();
+  setNotice(isError
+    ? `已记录“${toolName}”的失败调用和结果，可编辑后保存配方。`
+    : `已记录“${toolName}”的调用参数和结果，可继续记录下一步或保存配方。`, isError);
 });
 
 function bind() {
