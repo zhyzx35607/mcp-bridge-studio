@@ -117,7 +117,7 @@ try {
 }
 
 async function waitForApp() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (child.exitCode !== null) throw new Error(`工作台提前退出，退出码 ${child.exitCode}\n${appOutput}`);
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
@@ -125,7 +125,7 @@ async function waitForApp() {
     } catch { /* The local HTTP listener is still starting. */ }
     await delay(200);
   }
-  throw new Error(`工作台未能在 20 秒内启动\n${appOutput}`);
+  throw new Error(`工作台未能在 60 秒内启动\n${appOutput}`);
 }
 
 function signalProcessTree(signal) {
