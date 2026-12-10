@@ -678,6 +678,9 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-catalog-list { max-height: calc(100vh - 295px); min-height: 250px; overflow: auto; padding: 6px; }
 .tool-catalog-item { display: flex; align-items: stretch; gap: 2px; min-width: 0; margin-bottom: 4px; border: 1px solid transparent; border-radius: 6px; }
 .tool-catalog-item:last-child { margin-bottom: 0; }
+.tool-catalog-unavailable { align-items: center; }
+.tool-catalog-unavailable-state { margin-top: 5px; color: #d7ab7c; font: 8px/1.45 'DM Mono', monospace; }
+.tool-catalog-unavailable-connect { flex: 0 0 auto; margin: 5px 2px 5px 0; padding: 5px 7px; font-size: 8px; }
 .tool-catalog-item.active { border-color: #3e5140; background: #202921; }
 .tool-catalog-item-main { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; padding: 9px; color: #e1e9e0; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .tool-catalog-item-main > strong { max-width: 100%; overflow: hidden; color: #dfe8dc; font: 500 10px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }

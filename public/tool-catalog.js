@@ -11,9 +11,8 @@ const catalogApi = async (path, options = {}) => {
   return payload;
 };
 
-const FAVORITES_KEY = 'relay.tool-catalog.favorites';
+const LEGACY_FAVORITES_KEY = 'relay.tool-catalog.favorites';
 const RECENTS_KEY = 'relay.tool-catalog.recents';
-const readSet = (key) => new Set(readArray(key));
 function readArray(key) {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '[]');
@@ -29,7 +28,9 @@ let sessions = [];
 let selectedId = '';
 let activeFilter = 'all';
 let activeTag = '';
-let favorites = readSet(FAVORITES_KEY);
+let favorites = new Set();
+let favoriteEntries = [];
+let legacyFavoriteMigration;
 let recents = readArray(RECENTS_KEY);
 let historyQuery = '';
 let historyFrom = '';
@@ -43,8 +44,12 @@ let globalHistoryTo = '';
 let globalHistoryToolId = '';
 let globalHistoryTimer;
 
+function favoriteId(serverId, toolName) {
+  return `${serverId}:${toolName}`;
+}
+
 function toolId(tool) {
-  return tool.id || `${tool.serverId}/${tool.name}`;
+  return tool.id || favoriteId(tool.serverId, tool.name || tool.toolName);
 }
 
 function selectedTool() {
@@ -58,12 +63,12 @@ function setNotice(message, error = false) {
   notice.classList.toggle('hidden', !message);
 }
 
-function setActiveTab(showHistory = false) {
+function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-history-tab' : 'tool-catalog-tab') {
   document.querySelectorAll('.workspace-tab[role="tab"]').forEach((tab) => {
     tab.classList.remove('active');
     tab.setAttribute('aria-selected', 'false');
   });
-  const tab = byId(showHistory ? 'call-history-tab' : 'tool-catalog-tab');
+  const tab = byId(selectedTabId);
   tab.classList.add('active');
   tab.setAttribute('aria-selected', 'true');
   for (const id of [
@@ -80,7 +85,15 @@ function setActiveTab(showHistory = false) {
   }
   document.querySelector('.tool-catalog-view > .tool-catalog-heading').classList.toggle('hidden', showHistory);
   byId('tool-catalog-layout').classList.toggle('hidden', showHistory);
-  byId('crumb-tool').textContent = showHistory ? '调用记录' : '工具目录';
+  byId('crumb-tool').textContent = showHistory ? '调用记录' : selectedTabId === 'favorites-tab' ? '收藏工具' : '工具目录';
+}
+
+function setCatalogFilter(filter) {
+  activeFilter = filter;
+  byId('tool-catalog-filters').querySelectorAll('[data-filter]').forEach((button) => {
+    button.classList.toggle('active', button.dataset.filter === filter);
+  });
+  renderList();
 }
 
 function profileOptionLabel(profile) {
@@ -103,7 +116,7 @@ function renderSessionSummary() {
   const connected = new Map(sessions.map((session) => [session.id, session]));
   const count = tools.length;
   byId('tool-catalog-count').textContent = String(count);
-  byId('tool-catalog-favorite-count').textContent = String(tools.filter((tool) => favorites.has(toolId(tool))).length);
+  byId('tool-catalog-favorite-count').textContent = String(favoriteEntries.length);
   const header = document.querySelector('.tool-catalog-heading p');
   const serverCount = sessions.length;
   header.textContent = serverCount
@@ -166,6 +179,10 @@ function visibleTools() {
 function renderList() {
   const container = byId('tool-catalog-list');
   container.replaceChildren();
+  if (activeFilter === 'favorites') {
+    renderFavoriteList(container);
+    return;
+  }
   const entries = visibleTools();
   if (!entries.length) {
     const empty = document.createElement('div');
@@ -175,38 +192,110 @@ function renderList() {
     return;
   }
   for (const tool of entries) {
-    const row = document.createElement('div');
-    row.className = `tool-catalog-item${toolId(tool) === selectedId ? ' active' : ''}`;
-    const select = document.createElement('button');
-    select.type = 'button';
-    select.className = 'tool-catalog-item-main';
-    select.setAttribute('aria-pressed', String(toolId(tool) === selectedId));
-    const name = document.createElement('strong');
-    name.textContent = tool.name;
-    const server = document.createElement('span');
-    server.className = 'tool-catalog-item-server';
-    server.textContent = tool.server || '已连接的服务器';
-    const description = document.createElement('span');
-    description.className = 'tool-catalog-item-description';
-    description.textContent = tool.description || '暂无说明。';
-    const meta = document.createElement('span');
-    meta.className = 'tool-catalog-item-tags';
-    for (const tag of tagsFor(tool).slice(0, 3)) {
-      const chip = document.createElement('span');
-      chip.textContent = tag;
-      meta.append(chip);
-    }
-    select.append(name, server, description, meta);
-    select.addEventListener('click', () => { selectedId = toolId(tool); render(); });
-    const favorite = document.createElement('button');
-    favorite.type = 'button';
-    favorite.className = `tool-catalog-favorite${favorites.has(toolId(tool)) ? ' is-favorite' : ''}`;
-    favorite.setAttribute('aria-label', favorites.has(toolId(tool)) ? `将工具 ${tool.name} 从收藏中移除` : `将工具 ${tool.name} 加入收藏`);
-    favorite.textContent = favorites.has(toolId(tool)) ? '★' : '☆';
-    favorite.addEventListener('click', () => toggleFavorite(tool));
-    row.append(select, favorite);
-    container.append(row);
+    container.append(createToolRow(tool));
   }
+}
+
+function createToolRow(tool) {
+  const id = toolId(tool);
+  const row = document.createElement('div');
+  row.className = `tool-catalog-item${id === selectedId ? ' active' : ''}`;
+  const select = document.createElement('button');
+  select.type = 'button';
+  select.className = 'tool-catalog-item-main';
+  select.setAttribute('aria-pressed', String(id === selectedId));
+  const name = document.createElement('strong');
+  name.textContent = tool.name;
+  const server = document.createElement('span');
+  server.className = 'tool-catalog-item-server';
+  server.textContent = tool.server || '已连接的服务器';
+  const description = document.createElement('span');
+  description.className = 'tool-catalog-item-description';
+  description.textContent = tool.description || '暂无说明。';
+  const meta = document.createElement('span');
+  meta.className = 'tool-catalog-item-tags';
+  for (const tag of tagsFor(tool).slice(0, 3)) {
+    const chip = document.createElement('span');
+    chip.textContent = tag;
+    meta.append(chip);
+  }
+  select.append(name, server, description, meta);
+  select.addEventListener('click', () => { selectedId = id; render(); });
+  const favorite = document.createElement('button');
+  favorite.type = 'button';
+  favorite.className = `tool-catalog-favorite${favorites.has(id) ? ' is-favorite' : ''}`;
+  favorite.setAttribute('aria-label', favorites.has(id) ? `将工具 ${tool.name} 从收藏中移除` : `将工具 ${tool.name} 加入收藏`);
+  favorite.textContent = favorites.has(id) ? '★' : '☆';
+  favorite.addEventListener('click', () => { void toggleFavorite(tool); });
+  row.append(select, favorite);
+  return row;
+}
+
+function renderFavoriteList(container) {
+  const query = byId('tool-catalog-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const available = new Map(tools.map((tool) => [toolId(tool), tool]));
+  const matches = favoriteEntries.filter((favorite) => {
+    const id = favoriteId(favorite.serverId, favorite.toolName);
+    const tool = available.get(id);
+    if (activeTag && (!tool || !tagsFor(tool).includes(activeTag))) return false;
+    const fields = [favorite.toolTitle, favorite.toolName, favorite.serverName, favorite.description].filter(Boolean);
+    return query.every((word) => fields.join(' ').toLowerCase().includes(word));
+  });
+  if (!matches.length) {
+    const empty = document.createElement('div');
+    empty.className = 'tool-catalog-empty';
+    empty.textContent = favoriteEntries.length ? '没有符合这些筛选条件的收藏工具。' : '尚未收藏工具。可在工具目录中点击星标收藏。';
+    container.append(empty);
+    return;
+  }
+  for (const favorite of matches) {
+    const tool = available.get(favoriteId(favorite.serverId, favorite.toolName));
+    if (tool) {
+      container.append(createToolRow(tool));
+      continue;
+    }
+    container.append(createUnavailableFavoriteRow(favorite));
+  }
+}
+
+function createUnavailableFavoriteRow(favorite) {
+  const row = document.createElement('div');
+  row.className = 'tool-catalog-item tool-catalog-unavailable';
+  const copy = document.createElement('div');
+  copy.className = 'tool-catalog-item-main';
+  const name = document.createElement('strong');
+  name.textContent = favorite.toolTitle || favorite.toolName;
+  const server = document.createElement('span');
+  server.className = 'tool-catalog-item-server';
+  server.textContent = favorite.serverName || '已保存的服务器';
+  const description = document.createElement('span');
+  description.className = 'tool-catalog-item-description';
+  description.textContent = favorite.description || '此工具已收藏。';
+  const state = document.createElement('span');
+  state.className = 'tool-catalog-unavailable-state';
+  const connected = sessions.some((session) => session.id === favorite.serverId);
+  state.textContent = connected
+    ? '服务器已连接，但未发现此工具。'
+    : '服务器未连接，连接后可打开调用表单。';
+  copy.append(name, server, description, state);
+  row.append(copy);
+  const profile = profiles.find((entry) => entry.id === favorite.serverId);
+  if (profile && !connected) {
+    const reconnect = document.createElement('button');
+    reconnect.type = 'button';
+    reconnect.className = 'workflow-button secondary tool-catalog-unavailable-connect';
+    reconnect.textContent = '重新连接';
+    reconnect.addEventListener('click', () => { void reconnectFavorite(favorite); });
+    row.append(reconnect);
+  }
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'tool-catalog-favorite is-favorite';
+  remove.setAttribute('aria-label', `将工具 ${favorite.toolName} 从收藏中移除`);
+  remove.textContent = '★';
+  remove.addEventListener('click', () => { void toggleFavorite(favorite); });
+  row.append(remove);
+  return row;
 }
 
 function humanType(schema = {}) {
@@ -1154,12 +1243,87 @@ function historyValue(label, value) {
   return block;
 }
 
-function toggleFavorite(tool) {
+const pendingFavoriteChanges = new Set();
+
+async function toggleFavorite(tool) {
   const id = toolId(tool);
-  if (favorites.has(id)) favorites.delete(id);
-  else favorites.add(id);
-  localStorage.setItem(FAVORITES_KEY, JSON.stringify([...favorites]));
-  render();
+  if (pendingFavoriteChanges.has(id)) return;
+  pendingFavoriteChanges.add(id);
+  try {
+    if (favorites.has(id)) {
+      await catalogApi('/api/tool-favorites', {
+        method: 'DELETE',
+        body: JSON.stringify({ serverId: tool.serverId, toolName: tool.name || tool.toolName }),
+      });
+      favoriteEntries = favoriteEntries.filter((favorite) => favoriteId(favorite.serverId, favorite.toolName) !== id);
+    } else {
+      const payload = await catalogApi('/api/tool-favorites', {
+        method: 'POST',
+        body: JSON.stringify({ favorite: {
+          serverId: tool.serverId,
+          serverName: tool.server || tool.serverName || tool.serverId,
+          toolName: tool.name || tool.toolName,
+          ...(tool.title ? { toolTitle: tool.title } : {}),
+          ...(tool.description ? { description: tool.description } : {}),
+        } }),
+      });
+      const favorite = payload.favorite;
+      favoriteEntries = [favorite, ...favoriteEntries.filter((entry) => favoriteId(entry.serverId, entry.toolName) !== id)];
+    }
+    favorites = new Set(favoriteEntries.map((favorite) => favoriteId(favorite.serverId, favorite.toolName)));
+    setNotice('');
+    render();
+  } catch (error) {
+    setNotice(error instanceof Error ? error.message : '无法更新工具收藏。', true);
+  } finally {
+    pendingFavoriteChanges.delete(id);
+  }
+}
+
+function migrateLegacyFavorites() {
+  if (legacyFavoriteMigration) return legacyFavoriteMigration;
+  legacyFavoriteMigration = migrateLegacyFavoritesOnce().finally(() => {
+    legacyFavoriteMigration = undefined;
+  });
+  return legacyFavoriteMigration;
+}
+
+async function migrateLegacyFavoritesOnce() {
+  const legacyIds = readArray(LEGACY_FAVORITES_KEY);
+  if (!legacyIds.length) return;
+  const savedProfiles = [...profiles]
+    .filter((profile) => typeof profile.id === 'string' && typeof profile.name === 'string')
+    .sort((a, b) => b.id.length - a.id.length);
+  const remainingIds = [];
+  for (const id of legacyIds) {
+    const profile = savedProfiles.find((entry) => id.startsWith(`${entry.id}:`));
+    if (!profile) {
+      remainingIds.push(id);
+      continue;
+    }
+    const toolName = id.slice(profile.id.length + 1);
+    if (!toolName) {
+      remainingIds.push(id);
+      continue;
+    }
+    const tool = tools.find((entry) => entry.serverId === profile.id && entry.name === toolName);
+    try {
+      await catalogApi('/api/tool-favorites', {
+        method: 'POST',
+        body: JSON.stringify({ favorite: {
+          serverId: profile.id,
+          serverName: profile.name,
+          toolName,
+          ...(tool?.title ? { toolTitle: tool.title } : {}),
+          ...(tool?.description ? { description: tool.description } : {}),
+        } }),
+      });
+    } catch {
+      remainingIds.push(id);
+    }
+  }
+  if (remainingIds.length) localStorage.setItem(LEGACY_FAVORITES_KEY, JSON.stringify(remainingIds));
+  else localStorage.removeItem(LEGACY_FAVORITES_KEY);
 }
 
 async function runCatalogTool(tool, form, result, button, history) {
@@ -1341,6 +1505,10 @@ async function refreshCatalog() {
     profiles = Array.isArray(profilePayload.profiles) ? profilePayload.profiles : [];
     sessions = Array.isArray(sessionPayload) ? sessionPayload : Array.isArray(sessionPayload.sessions) ? sessionPayload.sessions : [];
     tools = Array.isArray(catalogPayload.tools) ? catalogPayload.tools : [];
+    await migrateLegacyFavorites();
+    const favoritePayload = await catalogApi('/api/tool-favorites');
+    favoriteEntries = Array.isArray(favoritePayload.favorites) ? favoritePayload.favorites : [];
+    favorites = new Set(favoriteEntries.map((favorite) => favoriteId(favorite.serverId, favorite.toolName)));
     if (!tools.some((tool) => toolId(tool) === selectedId)) selectedId = tools[0] ? toolId(tools[0]) : '';
     renderProfiles();
     render();
@@ -1375,6 +1543,13 @@ async function connectProfile() {
   }
 }
 
+async function reconnectFavorite(favorite) {
+  const profile = profiles.find((entry) => entry.id === favorite.serverId);
+  if (!profile) return;
+  byId('tool-catalog-profile').value = profile.id;
+  await connectProfile();
+}
+
 async function copyText(value, button) {
   try {
     await navigator.clipboard.writeText(value);
@@ -1387,7 +1562,13 @@ async function copyText(value, button) {
 }
 
 byId('tool-catalog-tab').addEventListener('click', () => {
+  setCatalogFilter('all');
   setActiveTab();
+  void refreshCatalog();
+});
+byId('favorites-tab').addEventListener('click', () => {
+  setCatalogFilter('favorites');
+  setActiveTab(false, 'favorites-tab');
   void refreshCatalog();
 });
 byId('call-history-tab').addEventListener('click', async () => {
@@ -1402,10 +1583,10 @@ window.addEventListener('tool-catalog:recents-updated', () => {
 for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-tab', 'gallery-tab', 'openapi-tab']) {
   byId(id).addEventListener('click', () => {
     byId('tool-catalog-view').classList.add('hidden');
-    byId('tool-catalog-tab').classList.remove('active');
-    byId('tool-catalog-tab').setAttribute('aria-selected', 'false');
-    byId('call-history-tab').classList.remove('active');
-    byId('call-history-tab').setAttribute('aria-selected', 'false');
+    for (const tabId of ['tool-catalog-tab', 'favorites-tab', 'call-history-tab']) {
+      byId(tabId).classList.remove('active');
+      byId(tabId).setAttribute('aria-selected', 'false');
+    }
   });
 }
 byId('tool-catalog-refresh').addEventListener('click', refreshCatalog);
@@ -1414,8 +1595,6 @@ byId('tool-catalog-search').addEventListener('input', renderList);
 byId('tool-catalog-filters').addEventListener('click', (event) => {
   const button = event.target.closest('[data-filter]');
   if (!button) return;
-  activeFilter = button.dataset.filter;
-  byId('tool-catalog-filters').querySelectorAll('[data-filter]').forEach((filter) => filter.classList.toggle('active', filter === button));
-  renderList();
+  setCatalogFilter(button.dataset.filter);
 });
 

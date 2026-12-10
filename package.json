@@ -24,6 +24,7 @@
     "test:playground": "node tests/connection-playground-smoke.mjs",
     "test:tool-catalog": "node --import tsx tests/tool-catalog.test.mjs",
     "smoke:tool-catalog": "node tests/tool-catalog-browser-smoke.mjs",
+    "smoke:tool-favorites": "node tests/tool-favorites-browser-smoke.mjs",
     "smoke:tool-call-history": "node --import tsx tests/tool-call-history-smoke.mjs",
     "smoke:tool-chains": "node scripts/smoke-tool-chains.mjs",
     "smoke:tool-batch": "node tests/tool-batch-browser-smoke.mjs",
