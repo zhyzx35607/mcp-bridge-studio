@@ -7,6 +7,8 @@ const fields = byId('form-fields');
 const runButton = byId('run-button');
 
 let tools = [];
+let toolFavorites = new Set();
+const pendingToolFavoriteChanges = new Set();
 let resources = [];
 let resourceTemplates = [];
 let prompts = [];
@@ -33,6 +35,7 @@ let recipes = [];
 const toolGlyphs = ['⌘', '⌁', '⌖', '⌕', '⌘', '↗', '⌗', '◇'];
 const escapeText = (value) => String(value ?? '');
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const toolFavoriteId = (serverId, toolName) => JSON.stringify([serverId, toolName]);
 
 function setConnection(state, label) {
   const connection = document.querySelector('.connection');
@@ -72,6 +75,56 @@ async function api(path, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || payload.message || `服务器返回了 HTTP ${response.status}。`);
   return payload;
+}
+
+async function refreshToolFavorites() {
+  try {
+    const payload = await api('/api/tool-favorites');
+    const favorites = Array.isArray(payload.favorites) ? payload.favorites : [];
+    toolFavorites = new Set(favorites
+      .filter((favorite) => typeof favorite.serverId === 'string' && typeof favorite.toolName === 'string')
+      .map((favorite) => toolFavoriteId(favorite.serverId, favorite.toolName)));
+    renderToolList();
+  } catch (error) {
+    showPageError(`无法读取工具收藏。${error instanceof Error ? error.message : ''}`.trim());
+  }
+}
+
+async function toggleToolFavorite(tool, button) {
+  const serverId = activeProfile?.id || activeProfile?.name;
+  if (!serverId || !activeProfile?.name || !connectionActive || !tool.name) return;
+  const id = toolFavoriteId(serverId, tool.name);
+  if (pendingToolFavoriteChanges.has(id)) return;
+  pendingToolFavoriteChanges.add(id);
+  button.disabled = true;
+  try {
+    if (toolFavorites.has(id)) {
+      await api('/api/tool-favorites', {
+        method: 'DELETE',
+        body: JSON.stringify({ serverId, toolName: tool.name }),
+      });
+      toolFavorites.delete(id);
+    } else {
+      await api('/api/tool-favorites', {
+        method: 'POST',
+        body: JSON.stringify({ favorite: {
+          serverId,
+          serverName: activeProfile.name,
+          toolName: tool.name,
+          ...(tool.title ? { toolTitle: tool.title } : {}),
+          ...(tool.description ? { description: tool.description } : {}),
+        } }),
+      });
+      toolFavorites.add(id);
+    }
+    window.dispatchEvent(new Event('tool-favorites:updated'));
+  } catch (error) {
+    showPageError(`无法更新工具收藏。${error instanceof Error ? error.message : ''}`.trim());
+  } finally {
+    pendingToolFavoriteChanges.delete(id);
+    if (button.isConnected) button.disabled = false;
+    renderToolList();
+  }
 }
 
 const promptTemplatesUI = createPromptTemplatesUI({
@@ -243,6 +296,7 @@ async function loadState() {
     byId('resource-count').textContent = String(resources.length + resourceTemplates.length);
     byId('prompt-count').textContent = String(prompts.length);
     byId('tool-count').textContent = String(activeCatalog === 'tools' ? tools.length : activeCatalog === 'resources' ? resources.length + resourceTemplates.length : prompts.length);
+    await refreshToolFavorites();
     renderToolList();
     if (selectedTool) {
       const stillAvailable = tools.find((tool) => tool.name === selectedTool.name);
@@ -298,6 +352,9 @@ function renderToolList(errorMessage = '') {
     return;
   }
   filtered.forEach((tool) => {
+    const row = document.createElement('div');
+    row.className = 'tool-item-row';
+    row.setAttribute('role', 'presentation');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `tool-item${selectedTool?.name === tool.name ? ' active' : ''}`;
@@ -330,9 +387,27 @@ function renderToolList(errorMessage = '') {
       button.dataset.resourceTemplate = tool.uriTemplate || '';
     }
     button.addEventListener('click', () => activeCatalog === 'tools' ? selectTool(tool) : openCatalogItem(activeCatalog, tool));
-    list.append(button);
+    row.append(button);
+    if (activeCatalog === 'tools' && tool.name) {
+      const serverId = activeProfile?.id || activeProfile?.name || '';
+      const favoriteId = toolFavoriteId(serverId, tool.name);
+      const isFavorite = Boolean(serverId) && toolFavorites.has(favoriteId);
+      const favorite = document.createElement('button');
+      favorite.type = 'button';
+      favorite.className = `tool-favorite-toggle${isFavorite ? ' active' : ''}`;
+      favorite.textContent = isFavorite ? '★' : '☆';
+      favorite.setAttribute('aria-label', `${isFavorite ? '取消收藏' : '收藏'} ${tool.name}`);
+      favorite.setAttribute('aria-pressed', String(isFavorite));
+      favorite.title = isFavorite ? '取消收藏' : '收藏工具';
+      favorite.disabled = !connectionActive || !serverId || pendingToolFavoriteChanges.has(favoriteId);
+      favorite.addEventListener('click', () => toggleToolFavorite(tool, favorite));
+      row.append(favorite);
+    }
+    list.append(row);
   });
 }
+
+window.addEventListener('tool-favorites:updated', refreshToolFavorites);
 
 function fillProfile(profile) {
   byId('saved-profile').value = profile.id || '';

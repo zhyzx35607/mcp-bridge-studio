@@ -65,6 +65,20 @@ try {
     localStorage.setItem("relay.tool-catalog.favorites", JSON.stringify([legacyId]));
   }, `${serverId}:compose_greeting`);
   await page.goto(baseUrl);
+  const appTool = page.locator("#tool-list .tool-item-row").filter({ hasText: "compose_greeting" });
+  await appTool.waitFor({ state: "visible" });
+  const appFavoriteResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/tool-favorites") && response.request().method() === "POST",
+  );
+  await appTool.getByRole("button", { name: "收藏 compose_greeting" }).click();
+  assert.equal((await appFavoriteResponsePromise).status(), 201, "主工具列表的星标可收藏工具");
+  const appUnfavoriteResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/tool-favorites") && response.request().method() === "DELETE",
+  );
+  await page.locator("#tool-list .tool-item-row").filter({ hasText: "compose_greeting" })
+    .getByRole("button", { name: "取消收藏 compose_greeting" }).click();
+  assert.ok((await appUnfavoriteResponsePromise).ok(), "主工具列表的星标可取消收藏");
+
   const migrationResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith("/api/tool-favorites") && response.request().method() === "POST",
   );

@@ -1271,6 +1271,7 @@ async function toggleFavorite(tool) {
       favoriteEntries = [favorite, ...favoriteEntries.filter((entry) => favoriteId(entry.serverId, entry.toolName) !== id)];
     }
     favorites = new Set(favoriteEntries.map((favorite) => favoriteId(favorite.serverId, favorite.toolName)));
+    window.dispatchEvent(new CustomEvent('tool-favorites:updated', { detail: { source: 'tool-catalog' } }));
     setNotice('');
     render();
   } catch (error) {
@@ -1579,6 +1580,19 @@ byId('call-history-tab').addEventListener('click', async () => {
 window.addEventListener('tool-catalog:recents-updated', () => {
   recents = readArray(RECENTS_KEY);
   renderList();
+});
+window.addEventListener('tool-favorites:updated', async (event) => {
+  if (event.detail?.source === 'tool-catalog') return;
+  try {
+    const payload = await catalogApi('/api/tool-favorites');
+    favoriteEntries = Array.isArray(payload.favorites) ? payload.favorites : [];
+    favorites = new Set(favoriteEntries.map((favorite) => favoriteId(favorite.serverId, favorite.toolName)));
+    renderSessionSummary();
+    renderList();
+    renderDetail();
+  } catch (error) {
+    setNotice(error instanceof Error ? error.message : '无法同步收藏工具。', true);
+  }
 });
 for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-tab', 'gallery-tab', 'openapi-tab']) {
   byId(id).addEventListener('click', () => {

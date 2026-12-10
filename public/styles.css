@@ -49,6 +49,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .search-box input::placeholder { color: #69736c; }
 .search-box kbd { display: grid; place-items: center; width: 17px; height: 18px; border: 1px solid #374039; border-radius: 4px; color: #7b857e; font: 10px 'DM Mono', monospace; }
 .tool-list { display: flex; flex: 1; flex-direction: column; gap: 4px; overflow: auto; }
+.tool-item-row { display: flex; align-items: stretch; gap: 2px; }
+.tool-item-row .tool-item { flex: 1; width: auto; min-width: 0; }
+.tool-favorite-toggle { flex: 0 0 34px; align-self: stretch; border: 1px solid transparent; border-radius: 7px; color: #758078; background: transparent; font-size: 17px; cursor: pointer; transition: color .15s, background .15s, border .15s; }
+.tool-favorite-toggle:hover, .tool-favorite-toggle:focus-visible { color: #d0e7a7; border-color: #354238; background: #1a201c; }
+.tool-favorite-toggle.active { color: #c6e795; }
+.tool-favorite-toggle:disabled { cursor: default; opacity: .45; }
 .tool-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 47px; padding: 7px 9px; text-align: left; border: 1px solid transparent; border-radius: 7px; color: #b6beb8; background: transparent; cursor: pointer; transition: background .15s, border .15s, color .15s; }
 .tool-item:hover { color: var(--ink); background: #1a201c; }
 .tool-item.active { color: var(--ink); border-color: #354238; background: #1d251f; box-shadow: inset 2px 0 0 var(--green); }
