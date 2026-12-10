@@ -65,6 +65,7 @@ function setNotice(message, error = false) {
 }
 
 function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-history-tab' : 'tool-catalog-tab') {
+  const showPinboard = selectedTabId === 'result-pinboard-tab';
   document.querySelectorAll('.workspace-tab[role="tab"]').forEach((tab) => {
     tab.classList.remove('active');
     tab.setAttribute('aria-selected', 'false');
@@ -81,12 +82,13 @@ function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-h
   document.querySelector('.rail')?.classList.remove('recipes-mode', 'gallery-mode', 'workflows-mode');
   byId('tool-catalog-view').classList.remove('hidden');
   byId('tool-catalog-history-view').classList.toggle('hidden', !showHistory);
+  byId('result-pinboard-view').classList.toggle('hidden', !showPinboard);
   for (const id of ['tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags']) {
-    byId(id).classList.toggle('hidden', showHistory);
+    byId(id).classList.toggle('hidden', showHistory || showPinboard);
   }
-  document.querySelector('.tool-catalog-view > .tool-catalog-heading').classList.toggle('hidden', showHistory);
-  byId('tool-catalog-layout').classList.toggle('hidden', showHistory);
-  byId('crumb-tool').textContent = showHistory ? '调用记录' : selectedTabId === 'favorites-tab' ? '收藏工具' : '工具目录';
+  document.querySelector('.tool-catalog-view > .tool-catalog-heading').classList.toggle('hidden', showHistory || showPinboard);
+  byId('tool-catalog-layout').classList.toggle('hidden', showHistory || showPinboard);
+  byId('crumb-tool').textContent = showHistory ? '调用记录' : showPinboard ? '结果工作台' : selectedTabId === 'favorites-tab' ? '收藏工具' : '工具目录';
 }
 
 function setCatalogFilter(filter) {
@@ -992,7 +994,7 @@ function renderDetail() {
   const result = document.createElement('section');
   result.className = 'tool-catalog-run-result hidden';
   result.setAttribute('aria-live', 'polite');
-  result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">调用结果</span><button type="button" class="workflow-button secondary" data-copy-result>复制原始结果</button></div><div class="tool-catalog-run-content" data-call-content></div><details class="tool-catalog-raw-result"><summary>查看原始结果</summary><pre data-raw-result></pre></details>';
+  result.innerHTML = '<div class="tool-catalog-subheading"><span class="section-kicker">调用结果</span><div class="tool-catalog-result-actions"><button type="button" class="workflow-button secondary" data-copy-result>复制原始结果</button><button type="button" class="workflow-button secondary hidden" data-pin-result>固定到工作台</button></div></div><div class="tool-catalog-run-content" data-call-content></div><details class="tool-catalog-raw-result"><summary>查看原始结果</summary><pre data-raw-result></pre></details>';
   const snippets = document.createElement('section');
   snippets.className = 'tool-catalog-snippets hidden';
   snippets.dataset.callSnippets = '';
@@ -1059,6 +1061,23 @@ function renderDetail() {
     void pendingRun;
   });
   result.querySelector('[data-copy-result]').addEventListener('click', (event) => copyText(result.querySelector('[data-raw-result]').textContent, event.currentTarget));
+  result.querySelector('[data-pin-result]').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const callId = button.dataset.callId;
+    if (!callId || button.disabled) return;
+    const isPinned = button.dataset.pinned === 'true';
+    button.disabled = true;
+    try {
+      await catalogApi(`/api/result-pinboard/${encodeURIComponent(callId)}`, { method: isPinned ? 'DELETE' : 'POST' });
+      button.dataset.pinned = String(!isPinned);
+      button.textContent = isPinned ? '固定到工作台' : '取消固定';
+      setNotice(isPinned ? '已从结果工作台取消固定。' : '已将调用结果固定到工作台。');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '无法更新结果工作台。', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
   detail.append(intro, renderExamples(tool, fields), fields, previews, history);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
@@ -1304,6 +1323,117 @@ async function loadGlobalCallHistory() {
   } catch (error) {
     if (!content.isConnected) return;
     status.textContent = error instanceof Error ? `读取调用记录失败：${error.message}` : '读取调用记录失败。';
+  }
+}
+
+function setPinboardNotice(message, error = false) {
+  const notice = byId('result-pinboard-notice');
+  notice.textContent = message;
+  notice.classList.toggle('error', error);
+  notice.classList.toggle('hidden', !message);
+}
+
+function renderPinnedCall(pin) {
+  const call = pin.call || {};
+  const card = document.createElement('article');
+  card.className = 'result-pinboard-entry';
+  card.dataset.pinEntry = '';
+  card.dataset.pinId = pin.id;
+
+  const heading = document.createElement('header');
+  heading.className = 'result-pinboard-entry-heading';
+  const identity = document.createElement('div');
+  const name = document.createElement('strong');
+  name.textContent = call.toolName || '未知工具';
+  const server = document.createElement('span');
+  server.textContent = call.serverName || call.serverId || '';
+  const time = document.createElement('time');
+  time.dataset.pinTime = '';
+  time.dateTime = call.executedAt || '';
+  time.textContent = call.executedAt ? new Date(call.executedAt).toLocaleString('zh-CN') : '时间未知';
+  identity.append(name, server);
+  heading.append(identity, time);
+  card.append(heading);
+
+  const summary = document.createElement('p');
+  summary.className = 'result-pinboard-summary';
+  summary.dataset.pinSummary = '';
+  summary.textContent = pin.summary || '这条调用没有摘要。';
+  card.append(summary);
+
+  const fullResult = document.createElement('details');
+  fullResult.className = 'result-pinboard-full-result';
+  const fullSummary = document.createElement('summary');
+  fullSummary.textContent = '查看完整结果';
+  const result = document.createElement('pre');
+  result.dataset.pinFullResult = '';
+  const fullValue = call.error ? { error: call.error, ...(call.result !== undefined ? { result: call.result } : {}) } : call.result;
+  result.textContent = fullValue === undefined
+    ? '工具调用没有返回结果。'
+    : typeof fullValue === 'string' ? fullValue : JSON.stringify(fullValue, null, 2);
+  fullResult.append(fullSummary, result);
+  card.append(fullResult);
+
+  const actions = document.createElement('div');
+  actions.className = 'result-pinboard-actions';
+  const status = document.createElement('span');
+  status.className = 'tool-call-history-action-status';
+  status.setAttribute('role', 'status');
+  const replay = document.createElement('button');
+  replay.type = 'button';
+  replay.className = 'workflow-button';
+  replay.textContent = '重新运行';
+  replay.addEventListener('click', async () => {
+    replay.disabled = true;
+    status.textContent = '正在通过原工具表单重新运行…';
+    try {
+      await openHistoryCall(call, true, status);
+    } catch (error) {
+      status.textContent = error instanceof Error ? `重跑失败：${error.message}` : '重跑调用失败。';
+    } finally {
+      replay.disabled = false;
+    }
+  });
+  const unpin = document.createElement('button');
+  unpin.type = 'button';
+  unpin.className = 'workflow-button secondary';
+  unpin.textContent = '取消固定';
+  unpin.addEventListener('click', async () => {
+    unpin.disabled = true;
+    try {
+      await catalogApi(`/api/result-pinboard/${encodeURIComponent(pin.id)}`, { method: 'DELETE' });
+      card.remove();
+      if (!byId('result-pinboard-list').children.length) renderEmptyPinboard();
+      setPinboardNotice('已从结果工作台取消固定。');
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法取消固定结果。';
+      unpin.disabled = false;
+    }
+  });
+  actions.append(replay, unpin);
+  card.append(actions, status);
+  return card;
+}
+
+function renderEmptyPinboard() {
+  const empty = document.createElement('p');
+  empty.className = 'result-pinboard-empty';
+  empty.textContent = '还没有固定的调用结果。运行工具后，可在结果页将重要结果固定到这里。';
+  byId('result-pinboard-list').replaceChildren(empty);
+}
+
+async function loadResultPinboard() {
+  const list = byId('result-pinboard-list');
+  list.replaceChildren();
+  setPinboardNotice('正在读取固定结果…');
+  try {
+    const payload = await catalogApi('/api/result-pinboard');
+    const pins = Array.isArray(payload.pins) ? payload.pins : [];
+    if (pins.length) list.replaceChildren(...pins.map(renderPinnedCall));
+    else renderEmptyPinboard();
+    setPinboardNotice('');
+  } catch (error) {
+    setPinboardNotice(error instanceof Error ? `读取结果工作台失败：${error.message}` : '读取结果工作台失败。', true);
   }
 }
 
@@ -1590,6 +1720,11 @@ async function runCatalogTool(tool, form, result, button, history) {
   result.classList.remove('hidden');
   result.classList.remove('is-error');
   const callContent = result.querySelector('[data-call-content]');
+  const pinButton = result.querySelector('[data-pin-result]');
+  pinButton.classList.add('hidden');
+  pinButton.dataset.callId = '';
+  pinButton.dataset.pinned = 'false';
+  pinButton.textContent = '固定到工作台';
   callContent.removeAttribute('data-call-error');
   callContent.textContent = '正在调用已连接的服务器…';
   result.querySelector('[data-raw-result]').textContent = '';
@@ -1601,6 +1736,10 @@ async function runCatalogTool(tool, form, result, button, history) {
     const payload = await catalogApi(`/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/call`, {
       method: 'POST', body: JSON.stringify({ arguments: args }),
     });
+    if (typeof payload.historyCallId === 'string' && payload.historyCallId) {
+      pinButton.dataset.callId = payload.historyCallId;
+      pinButton.classList.remove('hidden');
+    }
     const output = payload.result ?? payload;
     const toolReturnedError = output?.isError === true;
     result.classList.toggle('is-error', toolReturnedError);
@@ -1852,6 +1991,11 @@ byId('call-history-tab').addEventListener('click', async () => {
   await refreshCatalog();
   await loadGlobalCallHistory();
 });
+byId('result-pinboard-tab').addEventListener('click', () => {
+  setActiveTab(false, 'result-pinboard-tab');
+  void loadResultPinboard();
+});
+byId('result-pinboard-refresh').addEventListener('click', loadResultPinboard);
 window.addEventListener('tool-catalog:recents-updated', () => {
   recents = readArray(RECENTS_KEY);
   renderList();
@@ -1872,7 +2016,7 @@ window.addEventListener('tool-favorites:updated', async (event) => {
 for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-tab', 'gallery-tab', 'openapi-tab']) {
   byId(id).addEventListener('click', () => {
     byId('tool-catalog-view').classList.add('hidden');
-    for (const tabId of ['tool-catalog-tab', 'favorites-tab', 'call-history-tab']) {
+    for (const tabId of ['tool-catalog-tab', 'favorites-tab', 'call-history-tab', 'result-pinboard-tab']) {
       byId(tabId).classList.remove('active');
       byId(tabId).setAttribute('aria-selected', 'false');
     }

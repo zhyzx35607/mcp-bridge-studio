@@ -77,17 +77,72 @@ try {
   const historyBeforeReplay = await request(`/api/tool-call-history?serverId=${serverId}`);
   assert.equal(historyBeforeReplay.calls.length, 2, "两次真实工具调用均已保存");
   const savedCall = historyBeforeReplay.calls.find((call) => call.toolName === "show_media_gallery");
+  const savedNoteCall = historyBeforeReplay.calls.find((call) => call.toolName === "get_text_note");
   assert.ok(savedCall, "历史中包含带参数的媒体工具调用");
+  assert.ok(savedNoteCall, "历史中包含纯文字工具调用");
   assert.deepEqual(savedCall.arguments, { caption });
   assert.equal(savedCall.status, "success", "成功状态已保存到历史记录");
   assert.deepEqual(savedCall.result, galleryCall.result, "历史保留真实 MCP 返回结果");
   assert.ok(Number.isFinite(Date.parse(savedCall.executedAt)), "历史记录保留调用时间");
 
+  const pinResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/result-pinboard/${savedNoteCall.id}`) && response.request().method() === "POST");
+  await page.locator("#tool-catalog-detail").getByRole("button", { name: "固定到工作台" }).click();
+  const pinResponse = await pinResponsePromise;
+  assert.ok(pinResponse.ok(), `固定真实工具结果返回 HTTP ${pinResponse.status()}`);
+  const pinned = await pinResponse.json();
+  assert.equal(pinned.pin.call.id, savedNoteCall.id, "固定项关联刚才的真实工具调用记录");
+  assert.equal(pinned.pin.call.toolName, "get_text_note");
+  assert.ok(pinned.pin.summary.includes("纯文字工具结果"), "固定项保存结果摘要");
+  const pinboardBeforeReplay = await request("/api/result-pinboard");
+  assert.equal(pinboardBeforeReplay.pins.length, 1, "结果工作台已持久化固定项");
+
+  await page.locator("#tool-catalog-tab").click();
+  await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  await page.locator("#result-pinboard-tab").click();
+  await page.locator("#result-pinboard-view").waitFor({ state: "visible" });
+  const pinEntry = page.locator(`[data-pin-entry][data-pin-id="${savedNoteCall.id}"]`);
+  await pinEntry.waitFor({ state: "visible" });
+  assert.ok((await pinEntry.innerText()).includes("get_text_note"), "工作台展示工具名称");
+  assert.ok((await pinEntry.innerText()).includes("纯文字工具结果"), "工作台展示结果摘要");
+  const pinTime = pinEntry.locator("[data-pin-time]");
+  assert.ok(Number.isFinite(Date.parse(await pinTime.getAttribute("datetime"))), "工作台展示原调用时间");
+
+  await pinEntry.locator("summary").filter({ hasText: "查看完整结果" }).click();
+  const fullResult = page.locator("[data-pin-full-result]");
+  await fullResult.waitFor({ state: "visible" });
+  assert.ok((await fullResult.innerText()).includes("纯文字工具结果仍可按普通 MCP 文本内容查看。"),
+    "从工作台打开完整结果可见真实 MCP 返回内容");
+
+  const pinReplayResponsePromise = page.waitForResponse((response) =>
+    response.url().includes(`/api/tool-catalog/${serverId}/get_text_note/call`));
+  await pinEntry.getByRole("button", { name: "重新运行" }).click();
+  const pinReplayResponse = await pinReplayResponsePromise;
+  assert.ok(pinReplayResponse.ok(), `从固定项重新运行返回 HTTP ${pinReplayResponse.status()}`);
+  const pinReplayCall = await pinReplayResponse.json();
+  assert.deepEqual(pinReplayCall.request.params.arguments, savedNoteCall.arguments, "固定项重跑发送原调用参数");
+  assert.equal(pinReplayCall.result.content[0].text, savedNoteCall.result.content[0].text);
+  const noteHistoryAfterReplay = await request(`/api/tool-call-history?serverId=${serverId}&toolName=get_text_note`);
+  assert.equal(noteHistoryAfterReplay.calls.length, 2, "固定项重跑作为新调用写入历史");
+  assert.deepEqual(noteHistoryAfterReplay.calls[0].arguments, savedNoteCall.arguments);
+  assert.deepEqual(noteHistoryAfterReplay.calls[0].result, pinReplayCall.result);
+
+  await page.locator("#result-pinboard-tab").click();
+  await page.locator("#result-pinboard-view").waitFor({ state: "visible" });
+  await pinEntry.waitFor({ state: "visible" });
+  const unpinResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/result-pinboard/${savedNoteCall.id}`) && response.request().method() === "DELETE");
+  await pinEntry.getByRole("button", { name: "取消固定" }).click();
+  const unpinResponse = await unpinResponsePromise;
+  assert.equal(unpinResponse.status(), 204, "取消固定已写入结果工作台");
+  await pinEntry.waitFor({ state: "detached" });
+  assert.equal((await request("/api/result-pinboard")).pins.length, 0, "取消固定后工作台为空");
+
   await page.locator("#call-history-tab").click();
   await page.locator("#tool-catalog-history-view").waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 2 条调用记录");
+  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 3 条调用记录");
   const globalHistory = page.locator("#tool-catalog-history-content");
-  assert.equal(await globalHistory.locator("[data-history-entry]").count(), 2, "独立历史页展示两条真实调用");
+  assert.equal(await globalHistory.locator("[data-history-entry]").count(), 3, "独立历史页展示三条真实调用及工作台重跑");
   await globalHistory.locator("[data-global-history-tool]").selectOption(`${serverId}:show_media_gallery`);
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
   await globalHistory.getByRole("button", { name: "打开并载入参数" }).click();
@@ -113,7 +168,7 @@ try {
   assert.deepEqual(historyAfterReplay.calls[0].arguments, savedCall.arguments);
   assert.equal(historyAfterReplay.calls[0].status, "success");
   assert.deepEqual(historyAfterReplay.calls[0].result, replayCall.result, "新历史记录保存了重跑返回结果");
-  console.log("工具调用历史冒烟通过：连接真实 stdio MCP 服务，调用两个工具，并从历史条目直接重新运行。");
+  console.log("工具调用与结果工作台冒烟通过：连接真实 stdio MCP 服务，调用工具、固定结果、打开完整结果、从固定项重跑并取消固定。");
 } finally {
   await browser?.close().catch(() => {});
   if (app.exitCode === null) {

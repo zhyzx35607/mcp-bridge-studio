@@ -36,8 +36,10 @@ import { ToolMediaResultStore } from "./tool_media_results/store.js";
 import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
 import { mountResourceBrowser } from "./resource_browser/router.js";
 import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
-import { ToolCallHistoryStore, type ToolCallHistoryInput } from "./tool_call_history/store.js";
+import { ToolCallHistoryStore, type ToolCallHistoryEntry, type ToolCallHistoryInput } from "./tool_call_history/store.js";
 import { mountToolCallHistory } from "./tool_call_history/router.js";
+import { ResultPinboardStore } from "./result_pinboard/store.js";
+import { mountResultPinboard } from "./result_pinboard/router.js";
 import { mountToolChains } from "./tool_chains/router.js";
 import { mountToolForms } from "./tool_forms/router.js";
 import { mountToolFavorites } from "./tool_favorites/router.js";
@@ -134,14 +136,19 @@ async function main(): Promise<void> {
   const toolMedia = new ToolMediaResultStore();
   const toolCallHistory = new ToolCallHistoryStore(path.resolve(process.cwd(), ".tmp"));
   mountToolCallHistory(app, toolCallHistory);
+  mountResultPinboard(app, new ResultPinboardStore(path.resolve(process.cwd(), ".tmp")), toolCallHistory);
   mountToolFavorites(app, path.resolve(process.cwd(), ".tmp"));
   mountToolFormPresets(app, path.resolve(process.cwd(), ".tmp"));
-  const recordToolCallEntry = async (entry: ToolCallHistoryInput): Promise<void> => {
+  const saveToolCallEntry = async (entry: ToolCallHistoryInput): Promise<ToolCallHistoryEntry | undefined> => {
     try {
-      await toolCallHistory.record(entry);
+      return await toolCallHistory.record(entry);
     } catch (recordError) {
       console.error("Failed to save MCP tool call history:", errorMessage(recordError));
+      return undefined;
     }
+  };
+  const recordToolCallEntry = async (entry: ToolCallHistoryInput): Promise<void> => {
+    await saveToolCallEntry(entry);
   };
   const recordToolCall = async (
     serverId: string,
@@ -152,8 +159,8 @@ async function main(): Promise<void> {
     startedAt: bigint,
     result?: unknown,
     error?: string,
-  ): Promise<void> => {
-    await recordToolCallEntry({
+  ): Promise<ToolCallHistoryEntry | undefined> => {
+    return saveToolCallEntry({
       serverId,
       serverName,
       toolName,
@@ -334,12 +341,13 @@ async function main(): Promise<void> {
         response.status(404).json({ error: "That tool server is no longer connected." });
         return;
       }
-      await recordToolCall(serverId, profile?.name ?? (serverId === "openapi" ? importedOpenApi?.title : undefined) ?? serverId, name, args, executedAt, start, result);
+      const historyEntry = await recordToolCall(serverId, profile?.name ?? (serverId === "openapi" ? importedOpenApi?.title : undefined) ?? serverId, name, args, executedAt, start, result);
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
       response.json({
         result,
         durationMs: Math.round(durationMs * 100) / 100,
         request: jsonRpc,
+        ...(historyEntry ? { historyCallId: historyEntry.id } : {}),
         artifacts: artifacts.capture(name, result),
         media: toolMedia.capture(name, result),
         ...(profile && result.isError !== true ? { snippets: generateToolSnippets(name, args, profile) } : {}),
