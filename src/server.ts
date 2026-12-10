@@ -38,6 +38,7 @@ import { mountResourceBrowser } from "./resource_browser/router.js";
 import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
 import { ToolCallHistoryStore, type ToolCallHistoryInput } from "./tool_call_history/store.js";
 import { mountToolCallHistory } from "./tool_call_history/router.js";
+import { mountToolChains } from "./tool_chains/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
@@ -203,6 +204,15 @@ async function main(): Promise<void> {
       ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? client : undefined),
     (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.profile.name
       ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? path.basename(options.command!) : undefined),
+    recordToolCallEntry,
+  );
+  mountToolChains(
+    app,
+    path.resolve(process.cwd(), ".tmp"),
+    (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.client
+      ?? (client && serverId === cliProfile()?.id ? client : undefined),
+    (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.profile.name
+      ?? (client && serverId === cliProfile()?.id ? path.basename(options.command!) : undefined),
     recordToolCallEntry,
   );
   mountResourceReader(app, currentClient);

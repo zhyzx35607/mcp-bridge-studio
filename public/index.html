@@ -7,6 +7,7 @@
     <title>Relay · MCP 工具浏览器</title>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/tool-batch.css" />
+    <link rel="stylesheet" href="/tool-chains.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -59,7 +60,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="tool-chains-tab" class="workspace-tab" role="tab" aria-selected="false">工具流程</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
           <section class="connect-panel panel" aria-label="MCP 服务器连接">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">服务器连接</div><h2>连接 MCP 服务器</h2></div>
@@ -259,6 +260,54 @@
                 <section class="workflow-panel run-results-panel">
                   <div class="workflow-panel-heading"><div><div class="section-kicker">分步输出</div><h3>结果</h3></div><span id="workflow-run-state" class="workflow-run-state">等待中</span></div>
                   <div class="workflow-results" id="workflow-results"><div class="workflow-result-placeholder">运行工作流以查看每个工具的结果。</div></div>
+                </section>
+              </aside>
+            </div>
+          </section>
+          <section class="tool-chains-view hidden" id="tool-chains-view" aria-labelledby="tool-chains-title" lang="zh-CN">
+            <header class="workflow-page-heading">
+              <div><div class="section-kicker">MCP 工具流程</div><h2 id="tool-chains-title">把多个工具调用串成一键运行流程</h2><p>保存有序的 MCP 调用，并将前一步结果字段填入后续参数。</p></div>
+              <div class="workflow-toolbar">
+                <select id="tool-chains-saved" class="workflow-select" aria-label="已保存的工具流程"><option value="">新建工具流程</option></select>
+                <button type="button" class="workflow-button secondary" id="tool-chains-new">新建</button>
+                <button type="button" class="workflow-button" id="tool-chains-save">保存流程</button>
+                <button type="button" class="workflow-button secondary" id="tool-chains-rename" disabled>重命名</button>
+                <button type="button" class="workflow-button secondary" id="tool-chains-delete" disabled>删除</button>
+              </div>
+            </header>
+            <div class="workflow-notice hidden" id="tool-chains-notice" role="status"></div>
+            <div class="workflow-layout tool-chains-layout">
+              <div class="workflow-builder">
+                <section class="workflow-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">流程设置</div><h3>名称与服务器</h3></div><span id="tool-chains-step-count" class="workflow-tag">0 步</span></div>
+                  <div class="workflow-details tool-chains-details">
+                    <label class="workflow-field"><span>流程名称</span><input id="tool-chains-name" type="text" value="新建工具流程" maxlength="100" placeholder="例如：读取笔记并生成索引" /></label>
+                    <label class="workflow-field"><span>MCP 服务器</span><select id="tool-chains-server" class="workflow-select" aria-label="工具流程使用的 MCP 服务器"></select></label>
+                  </div>
+                </section>
+                <section class="workflow-panel steps-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">按顺序执行</div><h3>工具步骤</h3></div><button type="button" class="workflow-button small" id="tool-chains-add-step">添加步骤</button></div>
+                  <div class="workflow-steps tool-chains-steps" id="tool-chains-steps"></div>
+                </section>
+                <section class="workflow-panel tool-chains-reference-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">前序结果引用</div><h3>插入结果字段</h3></div></div>
+                  <p class="workflow-help">先选中目标参数所在步骤，再填写参数名与结果路径。插入后会生成可编辑的 JSON 引用。</p>
+                  <div class="tool-chains-reference-controls">
+                    <label class="workflow-field"><span>目标参数名</span><input id="tool-chains-reference-target" type="text" placeholder="例如：notes" /></label>
+                    <label class="workflow-field"><span>前一步骤</span><select id="tool-chains-reference-step" class="workflow-select"></select></label>
+                    <label class="workflow-field"><span>结果路径</span><input id="tool-chains-reference-path" type="text" placeholder="例如：structuredContent.notes" /></label>
+                    <button type="button" class="workflow-button secondary" id="tool-chains-insert-reference">插入引用</button>
+                  </div>
+                </section>
+              </div>
+              <aside class="workflow-runner">
+                <section class="workflow-panel run-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">调用 MCP 工具</div><h3>运行流程</h3></div><button type="button" class="workflow-button run-workflow-button" id="tool-chains-run"><span>▶</span> 运行流程</button></div>
+                  <p class="workflow-muted">运行时会按顺序调用所选服务器上的工具，并将每一步的实际结果传给后续步骤。</p>
+                </section>
+                <section class="workflow-panel run-results-panel">
+                  <div class="workflow-panel-heading"><div><div class="section-kicker">真实调用结果</div><h3>分步结果</h3></div><span id="tool-chains-run-state" class="workflow-run-state">等待运行</span></div>
+                  <div class="workflow-results" id="tool-chains-results"><div class="workflow-result-placeholder">运行流程后可查看每一步发送的参数、调用结果和失败原因。</div></div>
                 </section>
               </aside>
             </div>

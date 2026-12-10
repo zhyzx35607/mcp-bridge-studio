@@ -25,6 +25,9 @@ jobs:
       - run: npm run smoke:tool-call-history
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
+      - run: npm run smoke:tool-chains
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
       - run: npm run smoke:tool-batch
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright

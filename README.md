@@ -9,6 +9,7 @@ MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的工作台。它
 - **常用连接**：将 stdio 或 Streamable HTTP 连接保存为命名条目；应用重启后可从列表重新连接，查看工具、资源与提示词。连接支持重命名和删除，列表会显示连接状态。
 - **工具媒体结果**：单次工具调用返回图片或音频时，按原顺序预览图片、播放音频，并查看 MIME 类型、文件大小和下载原始文件。混合结果也保留原始内容查看入口。
 - **提示词模板**：通过 MCP `prompts/list` 浏览服务器模板，填写必填和选填参数后调用 `prompts/get`，按角色查看、复制消息或下载完整对话 Markdown。
+- **工具链**：在界面中编排、保存、重命名并运行多个 MCP 工具步骤；后续步骤可以引用前序调用结果，运行记录会展示每步的实际参数、结果和失败状态。
 - **两步工具配方**：从已连接服务器选择两个工具，为步骤填写固定参数，或将第一步的返回字段映射到第二步输入。配方可保存、重新打开和重复运行。执行过程中可以查看每步实际使用的参数与结果，第二步发送前还会显示参数并等待确认。
 - **资源浏览**支持按已连接服务器搜索资源名称、说明和地址，直接阅读文本与 JSON，填写参数打开资源模板，并复制或下载原始内容。
 - **阅读包**可将文本资源整理成可预览、可导出的阅读包。
@@ -125,6 +126,23 @@ npm run smoke:prompt-templates
 
 ```sh
 npm run smoke:tool-media-results
+```
+
+## 创建并运行多步工具链
+
+启动应用并连接提供所需工具的 MCP 服务器后，打开工作区中的“工具链”。新建流程，为每个步骤选择工具并填写参数，再按执行顺序保存。后续步骤的参数可以引用前序结果，格式为 `{ "$step": "步骤 ID", "path": "结果字段路径" }`；省略 `path` 时会传递该步骤的完整 MCP 返回结果。保存的工具链可重新打开、重命名和再次运行。运行记录会逐步显示真实发送的参数与 MCP 返回结果；某一步失败时会标出错误，并将后续步骤标记为未执行。
+
+可以使用仓库自带的本地 MCP 服务器试跑两步链路。先按“保存并重新打开常用连接”一节连接示例服务器，将命令设为 `node`、参数设为 `examples/tool-recipes/server.mjs`，工作目录设为仓库根目录。然后在工具链中添加以下步骤：
+
+| 步骤 ID | 工具 | 参数 |
+| --- | --- | --- |
+| `read-notes` | `read_notes_directory` | `directory`：`examples/tool-recipes/notes` |
+| `write-index` | `write_markdown_index` | `outputPath`：`.tmp/notes-index.md`；`notes`：`{ "$step": "read-notes", "path": "structuredContent.notes" }` |
+
+保存并运行工具链后，第一步会读取示例 Markdown 笔记，第二步会将其结果写入 `.tmp/notes-index.md`。可在每一步的结果详情中核对实际参数与服务器返回内容。真实浏览器冒烟检查会启动应用、连接本地示例服务器并验证连续两步调用：
+
+```sh
+npm run smoke:tool-chains
 ```
 
 ## 创建并运行两步工具配方
@@ -273,6 +291,7 @@ npm run test:tool-catalog
 npm run smoke:tool-catalog
 npm run smoke:tool-call-history
 npm run smoke:tool-media-results
+npm run smoke:tool-chains
 npm run test:workflow
 npm run test:playground
 npm run test:protocol
