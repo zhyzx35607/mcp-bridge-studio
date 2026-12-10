@@ -16,21 +16,37 @@ await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-favorites-browser-smoke-"));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
 const { chromium } = await import("playwright");
-const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
-  cwd: workDirectory,
-  env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
-  detached: process.platform !== "win32",
-  stdio: ["ignore", "pipe", "pipe"],
-});
 let appOutput = "";
-child.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
-child.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+let child;
 let browser;
+
+function startApp() {
+  appOutput = "";
+  child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+    cwd: workDirectory,
+    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+}
 
 function signalProcessTree(target, signal) {
   if (process.platform === "win32") target.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
   else if (target.pid !== undefined) {
     try { process.kill(-target.pid, signal); } catch { /* The process group may have exited. */ }
+  }
+}
+
+async function stopApp() {
+  if (!child || child.exitCode !== null) return;
+  const current = child;
+  signalProcessTree(current, "SIGTERM");
+  await Promise.race([new Promise((resolveExit) => current.once("exit", resolveExit)), delay(2_000)]);
+  if (current.exitCode === null) signalProcessTree(current, "SIGKILL");
+  if (current.exitCode === null) {
+    await Promise.race([new Promise((resolveExit) => current.once("exit", resolveExit)), delay(2_000)]);
   }
 }
 
@@ -46,6 +62,7 @@ async function request(path, { method = "GET", body } = {}) {
 }
 
 try {
+  startApp();
   await waitForApp();
   const profile = {
     id: serverId,
@@ -55,11 +72,13 @@ try {
     args: [fixtureServer],
     cwd: projectRoot,
   };
-  const connected = await request("/api/playground/connect", { method: "POST", body: { profile } });
-  assert.equal(connected.state?.connected, true, "本地 stdio MCP 示例服务器已连接");
-  assert.ok(connected.state?.tools.some((tool) => tool.name === "compose_greeting"), "已发现真实问候工具");
+  await request("/api/connections", { method: "POST", body: { connection: profile } });
+  await request(`/api/connections/${serverId}/connect`, { method: "POST", body: {} });
+  const connected = await request("/api/playground/state");
+  assert.equal(connected.connected, true, "本地 stdio MCP 示例服务器已连接");
+  assert.ok(connected.tools.some((tool) => tool.name === "compose_greeting"), "已发现真实问候工具");
 
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, channel: "chromium" });
   const page = await browser.newPage();
   await page.addInitScript((legacyId) => {
     localStorage.setItem("relay.tool-catalog.favorites", JSON.stringify([legacyId]));
@@ -108,17 +127,26 @@ try {
   const diskFavorites = JSON.parse(await readFile(savedFile, "utf8"));
   assert.equal(diskFavorites[0].toolName, "compose_greeting", "收藏落盘保存于应用数据目录");
 
-  await page.reload();
-  await page.locator("#favorites-tab").click();
-  const favoriteItem = page.locator(".tool-catalog-item").filter({ hasText: "compose_greeting" });
-  await favoriteItem.waitFor({ state: "visible" });
+  await stopApp();
+  startApp();
+  await waitForApp();
   const persisted = await request("/api/tool-favorites");
-  assert.equal(persisted.favorites.length, 1, "刷新后收藏仍可从应用读取");
+  assert.equal(persisted.favorites.length, 1, "应用进程重启后收藏仍从同一数据目录恢复");
   assert.equal(persisted.favorites[0].serverId, serverId);
 
-  await favoriteItem.locator(".tool-catalog-item-main").click();
-  const form = page.locator("#tool-catalog-detail .tool-catalog-input-form");
+  await page.goto(baseUrl);
+  const homeFavorite = page.locator("#home-favorites .home-favorite-card.unavailable").filter({ hasText: "compose_greeting" });
+  await homeFavorite.waitFor({ state: "visible" });
+  assert.match(await homeFavorite.innerText(), /工具收藏示例/, "首页快捷项显示所属连接名称");
+  const reconnectPromise = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/connections/${serverId}/connect`) && response.request().method() === "POST",
+  );
+  await homeFavorite.locator(".home-favorite-open").click();
+  const reconnectResponse = await reconnectPromise;
+  assert.ok(reconnectResponse.ok(), "应用重启后首页快捷项使用已保存配置重新连接 MCP 服务器");
+  const form = page.locator("#tool-catalog-detail [data-tool-form]");
   await form.waitFor({ state: "visible" });
+  assert.equal(await form.locator("[data-field=name]").count(), 1, "首页快捷项直接打开真实工具参数表单");
   await form.locator('[data-field="name"]').fill("Mira");
   await form.locator('[data-field="style"]').selectOption("formal");
   const callResponsePromise = page.waitForResponse((response) => response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`));
@@ -131,18 +159,20 @@ try {
 
   await request(`/api/playground/disconnect/${serverId}`, { method: "POST", body: {} });
   await page.reload();
+  const unavailableHomeFavorite = page.locator("#home-favorites .home-favorite-card.unavailable").filter({ hasText: "compose_greeting" });
+  await unavailableHomeFavorite.waitFor({ state: "visible" });
+  assert.match(await unavailableHomeFavorite.innerText(), /服务器未连接|暂不可用|连接后/, "首页快捷项在连接离线时显示清晰中文状态");
   await page.locator("#favorites-tab").click();
   const unavailable = page.locator(".tool-catalog-unavailable").filter({ hasText: "compose_greeting" });
   await unavailable.waitFor({ state: "visible" });
   assert.match(await unavailable.textContent(), /服务器未连接，连接后可打开调用表单/, "服务器不可用时收藏项显示清晰状态");
-  console.log("工具收藏浏览器冒烟通过：添加、取消、落盘恢复、首页导航、服务器离线状态及真实 stdio 工具调用均已验证。");
+
+  console.log("工具收藏浏览器冒烟通过：添加、取消、应用重启恢复、首页快捷入口自动重连、离线保留与真实 stdio 工具调用均已验证。");
 } finally {
   await browser?.close().catch(() => {});
-  if (child.exitCode === null) {
+  if (child?.exitCode === null) {
     await request(`/api/playground/disconnect/${serverId}`, { method: "POST", body: {} }).catch(() => {});
-    signalProcessTree(child, "SIGTERM");
-    await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_000)]);
-    signalProcessTree(child, "SIGKILL");
+    await stopApp();
   }
   await rm(workDirectory, { recursive: true, force: true });
 }

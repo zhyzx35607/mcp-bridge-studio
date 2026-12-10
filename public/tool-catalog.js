@@ -224,9 +224,12 @@ function createToolRow(tool) {
   select.addEventListener('click', () => { selectedId = id; render(); });
   const favorite = document.createElement('button');
   favorite.type = 'button';
-  favorite.className = `tool-catalog-favorite${favorites.has(id) ? ' is-favorite' : ''}`;
-  favorite.setAttribute('aria-label', favorites.has(id) ? `将工具 ${tool.name} 从收藏中移除` : `将工具 ${tool.name} 加入收藏`);
-  favorite.textContent = favorites.has(id) ? '★' : '☆';
+  const isFavorite = favorites.has(id);
+  favorite.className = `tool-catalog-favorite${isFavorite ? ' is-favorite' : ''}`;
+  favorite.setAttribute('aria-label', isFavorite ? `将工具 ${tool.name} 从收藏中移除` : `将工具 ${tool.name} 加入收藏`);
+  favorite.setAttribute('aria-pressed', String(isFavorite));
+  favorite.title = isFavorite ? '取消收藏' : '收藏工具';
+  favorite.textContent = isFavorite ? '★' : '☆';
   favorite.addEventListener('click', () => { void toggleFavorite(tool); });
   row.append(select, favorite);
   return row;
@@ -293,6 +296,8 @@ function createUnavailableFavoriteRow(favorite) {
   remove.type = 'button';
   remove.className = 'tool-catalog-favorite is-favorite';
   remove.setAttribute('aria-label', `将工具 ${favorite.toolName} 从收藏中移除`);
+  remove.setAttribute('aria-pressed', 'true');
+  remove.title = '取消收藏';
   remove.textContent = '★';
   remove.addEventListener('click', () => { void toggleFavorite(favorite); });
   row.append(remove);
@@ -910,8 +915,11 @@ function renderDetail() {
   introCopy.append(server, title, description);
   const favorite = document.createElement('button');
   favorite.type = 'button';
-  favorite.className = `tool-catalog-detail-favorite${favorites.has(toolId(tool)) ? ' is-favorite' : ''}`;
-  favorite.textContent = favorites.has(toolId(tool)) ? '★ 已收藏' : '☆ 收藏';
+  const isFavorite = favorites.has(toolId(tool));
+  favorite.className = `tool-catalog-detail-favorite${isFavorite ? ' is-favorite' : ''}`;
+  favorite.setAttribute('aria-label', isFavorite ? `将工具 ${tool.name} 从收藏中移除` : `将工具 ${tool.name} 加入收藏`);
+  favorite.setAttribute('aria-pressed', String(isFavorite));
+  favorite.textContent = isFavorite ? '★ 已收藏' : '☆ 收藏';
   favorite.addEventListener('click', () => toggleFavorite(tool));
   intro.append(introCopy, favorite);
 
@@ -1815,6 +1823,29 @@ byId('favorites-tab').addEventListener('click', () => {
   setCatalogFilter('favorites');
   setActiveTab(false, 'favorites-tab');
   void refreshCatalog();
+});
+window.addEventListener('tool-catalog:open-tool', async (event) => {
+  const { serverId, toolName } = event.detail || {};
+  if (typeof serverId !== 'string' || !serverId || typeof toolName !== 'string' || !toolName) return;
+
+  byId('tool-catalog-search').value = '';
+  activeTag = '';
+  setCatalogFilter('all');
+  setActiveTab(false, 'tool-catalog-tab');
+  await refreshCatalog();
+
+  const tool = tools.find((entry) => entry.serverId === serverId && entry.name === toolName);
+  if (!tool) {
+    const connected = sessions.some((session) => session.id === serverId);
+    setNotice(connected
+      ? '当前服务器未发现此工具，请刷新工具目录。'
+      : '服务器未连接，无法打开此工具调用表单。', true);
+    return;
+  }
+
+  selectedId = toolId(tool);
+  render();
+  byId('tool-catalog-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 byId('call-history-tab').addEventListener('click', async () => {
   setActiveTab(true);

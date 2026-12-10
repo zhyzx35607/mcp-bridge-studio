@@ -8,6 +8,8 @@ const runButton = byId('run-button');
 
 let tools = [];
 let toolFavorites = new Set();
+let toolFavoriteEntries = [];
+let connectedServerIds = new Set();
 const pendingToolFavoriteChanges = new Set();
 let resources = [];
 let resourceTemplates = [];
@@ -80,13 +82,77 @@ async function api(path, options = {}) {
 async function refreshToolFavorites() {
   try {
     const payload = await api('/api/tool-favorites');
-    const favorites = Array.isArray(payload.favorites) ? payload.favorites : [];
-    toolFavorites = new Set(favorites
+    toolFavoriteEntries = Array.isArray(payload.favorites) ? payload.favorites : [];
+    toolFavorites = new Set(toolFavoriteEntries
       .filter((favorite) => typeof favorite.serverId === 'string' && typeof favorite.toolName === 'string')
       .map((favorite) => toolFavoriteId(favorite.serverId, favorite.toolName)));
     renderToolList();
+    renderHomeFavorites();
   } catch (error) {
     showPageError(`无法读取工具收藏。${error instanceof Error ? error.message : ''}`.trim());
+  }
+}
+
+function renderHomeFavorites() {
+  const grid = byId('home-favorites-grid');
+  if (!grid) return;
+  grid.replaceChildren();
+  const favoritesEmpty = byId('home-favorites-empty');
+  favoritesEmpty.classList.toggle('hidden', toolFavoriteEntries.length > 0);
+
+  for (const favorite of toolFavoriteEntries) {
+    const profile = connections.find((entry) => entry.id === favorite.serverId);
+    const connected = connectedServerIds.has(favorite.serverId);
+    const card = document.createElement('article');
+    card.className = `home-favorite-card${connected ? '' : ' unavailable'}`;
+    const copy = document.createElement('div');
+    copy.className = 'home-favorite-copy';
+    const name = document.createElement('strong');
+    name.textContent = favorite.toolTitle || favorite.toolName;
+    const server = document.createElement('span');
+    server.textContent = profile?.name || favorite.serverName || '已保存的服务器';
+    const status = document.createElement('span');
+    status.className = 'home-favorite-status';
+    status.textContent = connected ? '服务器已连接，可打开调用表单。' : '服务器暂不可用，收藏已保留。';
+    copy.append(name, server, status);
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'home-favorite-open';
+    open.textContent = connected ? '打开调用表单' : profile ? '重新连接并打开' : '连接不可用';
+    open.setAttribute('aria-label', `打开「${favorite.toolTitle || favorite.toolName}」的调用表单`);
+    open.disabled = !connected && !profile;
+    open.addEventListener('click', () => { void openHomeFavorite(favorite, open, status); });
+    card.append(copy, open);
+    grid.append(card);
+  }
+}
+
+async function openHomeFavorite(favorite, button, status) {
+  button.disabled = true;
+  try {
+    if (!connectedServerIds.has(favorite.serverId)) {
+      const profile = connections.find((entry) => entry.id === favorite.serverId);
+      if (!profile) {
+        status.textContent = '未找到已保存的连接配置，收藏已保留。';
+        return;
+      }
+      await api(`/api/connections/${encodeURIComponent(profile.id)}/connect`, {
+        method: 'POST',
+        body: '{}',
+      });
+      await loadState();
+      if (!connectedServerIds.has(favorite.serverId)) {
+        throw new Error('连接尚未就绪，请检查服务器状态后重试。');
+      }
+    }
+    window.dispatchEvent(new CustomEvent('tool-catalog:open-tool', {
+      detail: { serverId: favorite.serverId, toolName: favorite.toolName },
+    }));
+  } catch (error) {
+    status.textContent = `连接暂不可用，收藏已保留。${error instanceof Error ? ` ${error.message}` : ''}`;
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -149,6 +215,7 @@ async function loadProfiles() {
     if (profiles.some((profile) => profile.id === selected)) select.value = selected;
     else if (activeProfile && profiles.some((profile) => profile.id === activeProfile.id)) select.value = activeProfile.id;
     renderSavedConnections(payload.activeId);
+    renderHomeFavorites();
   } catch (error) {
     showPageError(`无法读取常用连接。${error instanceof Error ? error.message : ''}`.trim());
   }
@@ -276,6 +343,7 @@ async function loadState() {
     connectionActive = Boolean(payload.connected);
     const connectedIds = new Set((Array.isArray(payload.sessions) ? payload.sessions : []).map((session) => session.id));
     if (activeProfile && payload.connected) connectedIds.add(activeProfile.id);
+    connectedServerIds = connectedIds;
     connections = connections.map((connection) => ({ ...connection, status: connectedIds.has(connection.id) ? 'connected' : 'disconnected' }));
     renderSavedConnections(activeProfile?.id);
     tools = Array.isArray(payload.tools) ? payload.tools : [];
@@ -318,11 +386,13 @@ async function loadState() {
   } catch (error) {
     setConnection('failed', '连接失败');
     connectionActive = false;
+    connectedServerIds = new Set();
     tools = [];
     resources = [];
     resourceTemplates = [];
     prompts = [];
     promptCatalogError = '';
+    renderHomeFavorites();
     byId('tool-count').textContent = '0';
     renderToolList(error instanceof Error ? error.message : '无法加载工具。');
     clearSelection();
