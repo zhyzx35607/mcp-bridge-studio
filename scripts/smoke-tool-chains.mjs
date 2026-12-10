@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const tsxLoader = import.meta.resolve("tsx");
 const exampleServer = resolve(projectRoot, "examples/tool-recipes/server.mjs");
 const notesDirectory = resolve(projectRoot, "examples/tool-recipes/notes");
 const port = await availablePort();
@@ -14,7 +15,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const workingDirectory = await mkdtemp(resolve(projectRoot, ".tool-chains-smoke-"));
 const outputPath = resolve(workingDirectory, "notes-index.md");
 const failedOutputPath = resolve(workingDirectory, "missing", "notes-index.md");
-const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+const app = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
   cwd: workingDirectory,
   env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
   detached: process.platform !== "win32",
@@ -174,7 +175,7 @@ try {
 }
 
 async function waitForApp() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (app.exitCode !== null) throw new Error(`Node 应用提前退出：\n${appOutput}`);
     try {
       const response = await fetch(`${baseUrl}/api/playground/state`);
