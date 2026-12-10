@@ -130,7 +130,7 @@ try {
   await greetTool.locator(".tool-catalog-item-main").click();
   assert.equal(await page.locator('#tool-catalog-detail [data-field="name"]').count(), 1, "the detail view shows the required name input");
   assert.equal(await page.locator("#tool-catalog-detail .optional").count(), 2, "the detail view explains optional inputs");
-  await page.locator(".tool-catalog-run-actions button[type=button]").click();
+  await page.locator(".tool-catalog-run-actions").getByRole("button", { name: "在工具浏览器中打开", exact: true }).click();
   await page.locator("#tool-view").waitFor({ state: "visible" });
   await page.locator("#selected-name").getByText("greet", { exact: true }).waitFor();
   await page.locator("#field-name").fill("Ada");

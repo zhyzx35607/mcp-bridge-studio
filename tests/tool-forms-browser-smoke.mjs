@@ -65,13 +65,17 @@ try {
   const browserErrors = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error" && !message.text().includes("tool-chains.css")) browserErrors.push(message.text());
+    // HTTP failures are validated against their exact URLs and statuses below.
+    const expectedHttpFailure = /^Failed to load resource: the server responded with a status of (501|502) \(/.test(message.text());
+    if (message.type() === "error" && !message.text().includes("tool-chains.css") && !expectedHttpFailure) {
+      browserErrors.push(message.text());
+    }
   });
   const failedResponses = [];
   const expectedToolCallUrl = `${baseUrl}/api/tool-catalog/${serverId}/echo_schema/call`;
   page.on("response", (response) => {
-    const knownExistingFailure = response.url().endsWith("/api/prompt-templates")
-      || response.url().endsWith("/tool-chains.css");
+    const knownExistingFailure = (response.url().endsWith("/api/prompt-templates") && response.status() === 501)
+      || (response.url().endsWith("/tool-chains.css") && response.status() === 404);
     const expectedToolError = response.url() === expectedToolCallUrl && response.status() === 502;
     if (response.status() >= 400 && !knownExistingFailure && !expectedToolError) {
       failedResponses.push(`${response.status()} ${response.url()}`);
