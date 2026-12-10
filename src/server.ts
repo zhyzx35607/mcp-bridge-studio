@@ -41,6 +41,7 @@ import { mountToolCallHistory } from "./tool_call_history/router.js";
 import { mountToolChains } from "./tool_chains/router.js";
 import { mountToolForms } from "./tool_forms/router.js";
 import { mountToolFavorites } from "./tool_favorites/router.js";
+import { mountToolFormPresets } from "./tool_form_presets/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
@@ -134,6 +135,7 @@ async function main(): Promise<void> {
   const toolCallHistory = new ToolCallHistoryStore(path.resolve(process.cwd(), ".tmp"));
   mountToolCallHistory(app, toolCallHistory);
   mountToolFavorites(app, path.resolve(process.cwd(), ".tmp"));
+  mountToolFormPresets(app, path.resolve(process.cwd(), ".tmp"));
   const recordToolCallEntry = async (entry: ToolCallHistoryInput): Promise<void> => {
     try {
       await toolCallHistory.record(entry);

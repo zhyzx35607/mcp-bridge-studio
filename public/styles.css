@@ -739,6 +739,10 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-catalog-examples > pre { max-height: 90px; margin: 0; padding: 8px; overflow: auto; color: #a8b99f; border: 1px solid #2b352d; border-radius: 5px; background: #101512; font: 8px/1.5 'DM Mono', monospace; white-space: pre-wrap; }
 .tool-catalog-input-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 11px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #2b352d; }
 .tool-catalog-input-form > .tool-catalog-subheading, .tool-catalog-input-form > .tool-catalog-no-inputs, .tool-catalog-input-form > .tool-catalog-run-actions, .tool-catalog-input-form > .tool-catalog-run-result { grid-column: 1 / -1; }
+.tool-catalog-input-form > .tool-form-presets { grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px; border: 1px solid #2b352d; border-radius: 5px; background: #151b16; }
+.tool-form-preset-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.tool-form-preset-controls select { flex: 1 1 180px; min-width: 0; }
+.tool-form-preset-status { min-height: 12px; color: #8d9b8f; font-size: 9px; }
 .tool-catalog-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
 .tool-catalog-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
 .tool-catalog-field-heading strong { min-width: 0; overflow-wrap: anywhere; color: #d5ded4; font: 9px 'DM Mono', monospace; }

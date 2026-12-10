@@ -681,6 +681,158 @@ function setInputValues(form, args, tool) {
   updateRequiredControls(form);
 }
 
+async function createToolFormPreset(serverId, toolName, args, name) {
+  const payload = await catalogApi('/api/tool-form-presets', {
+    method: 'POST',
+    body: JSON.stringify({ serverId, toolName, name, arguments: args }),
+  });
+  return payload.preset;
+}
+
+function presetNameFromPrompt(message, currentName = '') {
+  const value = window.prompt(message, currentName);
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function renderToolFormPresets(tool, form) {
+  const section = document.createElement('section');
+  section.className = 'tool-form-presets';
+  section.dataset.toolPresets = '';
+
+  const heading = document.createElement('div');
+  heading.className = 'tool-catalog-subheading';
+  const title = document.createElement('span');
+  title.className = 'section-kicker';
+  title.textContent = '常用参数预设';
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'workflow-button secondary small';
+  save.dataset.saveToolPreset = '';
+  save.textContent = '保存当前参数';
+  heading.append(title, save);
+
+  const controls = document.createElement('div');
+  controls.className = 'tool-form-preset-controls';
+  const select = document.createElement('select');
+  select.className = 'tool-catalog-control';
+  select.dataset.toolPresetSelect = '';
+  select.setAttribute('aria-label', '选择工具参数预设');
+  select.append(new Option('选择预设…', ''));
+  const apply = document.createElement('button');
+  apply.type = 'button';
+  apply.className = 'workflow-button secondary small';
+  apply.dataset.applyToolPreset = '';
+  apply.textContent = '填入参数';
+  const rename = document.createElement('button');
+  rename.type = 'button';
+  rename.className = 'workflow-button secondary small';
+  rename.dataset.renameToolPreset = '';
+  rename.textContent = '重命名';
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'workflow-button secondary small';
+  remove.dataset.deleteToolPreset = '';
+  remove.textContent = '删除';
+  controls.append(select, apply, rename, remove);
+
+  const status = document.createElement('span');
+  status.className = 'tool-form-preset-status';
+  status.dataset.toolPresetStatus = '';
+  status.setAttribute('role', 'status');
+  section.append(heading, controls, status);
+
+  let presets = [];
+  const selectedPreset = () => presets.find((preset) => preset.id === select.value);
+  const updateSelectionActions = () => {
+    const enabled = Boolean(selectedPreset());
+    apply.disabled = !enabled;
+    rename.disabled = !enabled;
+    remove.disabled = !enabled;
+  };
+  const refresh = async (selectedId = '') => {
+    status.textContent = '';
+    try {
+      const query = new URLSearchParams({ serverId: tool.serverId, toolName: tool.name });
+      const payload = await catalogApi(`/api/tool-form-presets?${query}`);
+      if (!section.isConnected) return;
+      presets = payload.presets || [];
+      select.replaceChildren(new Option('选择预设…', ''));
+      for (const preset of presets) select.append(new Option(preset.name, preset.id));
+      if (presets.some((preset) => preset.id === selectedId)) select.value = selectedId;
+      updateSelectionActions();
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法读取参数预设。';
+    }
+  };
+
+  save.addEventListener('click', async () => {
+    if (!form.reportValidity()) return;
+    let args;
+    try {
+      args = readArguments(form, tool);
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '请检查工具参数。';
+      return;
+    }
+    const name = presetNameFromPrompt('为这组参数输入预设名称');
+    if (!name) return;
+    save.disabled = true;
+    try {
+      const preset = await createToolFormPreset(tool.serverId, tool.name, args, name);
+      await refresh(preset.id);
+      status.textContent = `已保存预设“${preset.name}”。`;
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法保存参数预设。';
+    } finally {
+      save.disabled = false;
+    }
+  });
+  select.addEventListener('change', updateSelectionActions);
+  apply.addEventListener('click', () => {
+    const preset = selectedPreset();
+    if (!preset) return;
+    setInputValues(form, preset.arguments, tool);
+    renderSnippets(tool, form);
+    status.textContent = `已填入预设“${preset.name}”，可继续调整后运行。`;
+  });
+  rename.addEventListener('click', async () => {
+    const preset = selectedPreset();
+    if (!preset) return;
+    const name = presetNameFromPrompt('输入新的预设名称', preset.name);
+    if (!name || name === preset.name) return;
+    rename.disabled = true;
+    try {
+      const payload = await catalogApi(`/api/tool-form-presets/${encodeURIComponent(preset.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ serverId: tool.serverId, toolName: tool.name, name }),
+      });
+      await refresh(payload.preset.id);
+      status.textContent = `已重命名为“${payload.preset.name}”。`;
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法重命名参数预设。';
+      updateSelectionActions();
+    }
+  });
+  remove.addEventListener('click', async () => {
+    const preset = selectedPreset();
+    if (!preset || !window.confirm(`删除预设“${preset.name}”？`)) return;
+    remove.disabled = true;
+    try {
+      await catalogApi(`/api/tool-form-presets/${encodeURIComponent(preset.id)}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ serverId: tool.serverId, toolName: tool.name }),
+      });
+      await refresh();
+      status.textContent = `已删除预设“${preset.name}”。`;
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法删除参数预设。';
+      updateSelectionActions();
+    }
+  });
+  void refresh();
+  return section;
+}
+
 function buildSnippet(tool, args, typescript = false) {
   const endpoint = `/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/call`;
   if (!typescript) return JSON.stringify({ method: 'POST', path: endpoint, body: { arguments: args } }, null, 2);
@@ -788,6 +940,7 @@ function renderDetail() {
   } else {
     for (const [name, fieldSchema] of properties) fields.append(createInput(tool, name, fieldSchema || {}, required.has(name), undefined));
   }
+  fields.append(renderToolFormPresets(tool, fields));
   const actions = document.createElement('div');
   actions.className = 'tool-catalog-run-actions';
   const hint = document.createElement('span');
@@ -1255,12 +1408,32 @@ function renderHistoryEntry(call) {
 
   const actions = document.createElement('div');
   actions.className = 'tool-call-history-actions';
+  const status = document.createElement('span');
+  status.className = 'tool-call-history-action-status';
+  status.setAttribute('role', 'status');
+  const savePreset = document.createElement('button');
+  savePreset.type = 'button';
+  savePreset.className = 'workflow-button secondary';
+  savePreset.dataset.saveHistoryPreset = '';
+  savePreset.textContent = '另存为预设';
+  savePreset.addEventListener('click', async () => {
+    const name = presetNameFromPrompt('为历史调用参数输入预设名称');
+    if (!name) return;
+    savePreset.disabled = true;
+    try {
+      await createToolFormPreset(call.serverId, call.toolName, call.arguments || {}, name);
+      status.textContent = `已保存预设“${name}”。`;
+      setNotice(`已从调用记录保存“${name}”预设。`);
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法保存参数预设。';
+    } finally {
+      savePreset.disabled = false;
+    }
+  });
+  actions.append(savePreset);
   const openTool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
   const savedProfile = profiles.find((entry) => entry.id === call.serverId);
   if (openTool || savedProfile) {
-    const status = document.createElement('span');
-    status.className = 'tool-call-history-action-status';
-    status.setAttribute('role', 'status');
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'workflow-button secondary';
@@ -1292,8 +1465,8 @@ function renderHistoryEntry(call) {
       }
     });
     actions.append(open, replay);
-    card.append(actions, status);
   }
+  card.append(actions, status);
   return card;
 }
 
