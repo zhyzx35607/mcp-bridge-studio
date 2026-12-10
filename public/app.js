@@ -116,19 +116,49 @@ function renderHomeFavorites() {
     status.textContent = connected ? '服务器已连接，可打开调用表单。' : '服务器暂不可用，收藏已保留。';
     copy.append(name, server, status);
 
+    const presets = document.createElement('select');
+    presets.className = 'home-favorite-presets';
+    presets.dataset.homeFavoritePresets = '';
+    presets.setAttribute('aria-label', `选择「${favorite.toolTitle || favorite.toolName}」的参数预设`);
+    presets.append(new Option('正在读取参数预设…', ''));
+    presets.disabled = true;
+
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'home-favorite-open';
     open.textContent = connected ? '打开调用表单' : profile ? '重新连接并打开' : '连接不可用';
     open.setAttribute('aria-label', `打开「${favorite.toolTitle || favorite.toolName}」的调用表单`);
     open.disabled = !connected && !profile;
-    open.addEventListener('click', () => { void openHomeFavorite(favorite, open, status); });
-    card.append(copy, open);
+    presets.addEventListener('change', () => {
+      open.textContent = presets.value ? (connected ? '打开并填入' : '重新连接并填入') : (connected ? '打开调用表单' : profile ? '重新连接并打开' : '连接不可用');
+    });
+    open.addEventListener('click', () => { void openHomeFavorite(favorite, open, status, presets.value); });
+    const controls = document.createElement('div');
+    controls.className = 'home-favorite-controls';
+    controls.append(presets, open);
+    card.append(copy, controls);
     grid.append(card);
+    void loadHomeFavoritePresets(favorite, presets);
   }
 }
 
-async function openHomeFavorite(favorite, button, status) {
+async function loadHomeFavoritePresets(favorite, select) {
+  try {
+    const query = new URLSearchParams({ serverId: favorite.serverId, toolName: favorite.toolName });
+    const payload = await api(`/api/tool-form-presets?${query}`);
+    if (!select.isConnected) return;
+    const presets = Array.isArray(payload.presets) ? payload.presets : [];
+    select.replaceChildren(new Option(presets.length ? '选择参数预设…' : '暂无参数预设', ''));
+    for (const preset of presets) select.append(new Option(preset.name, preset.id));
+    select.disabled = presets.length === 0;
+  } catch {
+    if (!select.isConnected) return;
+    select.replaceChildren(new Option('无法读取参数预设', ''));
+    select.disabled = true;
+  }
+}
+
+async function openHomeFavorite(favorite, button, status, presetId = '') {
   button.disabled = true;
   try {
     if (!connectedServerIds.has(favorite.serverId)) {
@@ -147,7 +177,11 @@ async function openHomeFavorite(favorite, button, status) {
       }
     }
     window.dispatchEvent(new CustomEvent('tool-catalog:open-tool', {
-      detail: { serverId: favorite.serverId, toolName: favorite.toolName },
+      detail: {
+        serverId: favorite.serverId,
+        toolName: favorite.toolName,
+        ...(presetId ? { presetId } : {}),
+      },
     }));
   } catch (error) {
     status.textContent = `连接暂不可用，收藏已保留。${error instanceof Error ? ` ${error.message}` : ''}`;

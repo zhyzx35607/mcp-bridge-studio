@@ -1,0 +1,58 @@
+.parameter-presets-view {
+  width: 100%;
+  max-width: 1320px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 25px 0 30px;
+  overflow: auto;
+}
+
+.parameter-presets-heading { align-items: center; }
+.parameter-presets-search {
+  display: flex;
+  max-width: 560px;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  margin: 18px 0 14px;
+  padding: 0 11px;
+  color: #8f9a91;
+  border: 1px solid #303a33;
+  border-radius: 5px;
+  background: #111713;
+}
+.parameter-presets-search input {
+  width: 100%;
+  min-width: 0;
+  color: #e2eae2;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: 10px 'DM Mono', monospace;
+}
+.parameter-presets-search input::placeholder { color: #68746b; }
+.parameter-presets-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+  gap: 11px;
+}
+.parameter-preset-card {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #303a33;
+  border-radius: 6px;
+  background: #141a16;
+}
+.parameter-preset-card-heading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.parameter-preset-card h3 { overflow: hidden; margin: 0; color: #e2eae2; font-size: 13px; font-weight: 550; text-overflow: ellipsis; }
+.parameter-preset-card-heading code { overflow: hidden; color: #a7cf91; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.parameter-preset-server { overflow: hidden; margin: 7px 0 12px; color: #89958b; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.parameter-preset-arguments { color: #a4b0a6; font-size: 9px; }
+.parameter-preset-arguments summary { cursor: pointer; }
+.parameter-preset-arguments pre { max-height: 190px; overflow: auto; margin: 8px 0 0; padding: 9px; color: #c7d9c2; border: 1px solid #2b362e; border-radius: 4px; background: #0f1411; font: 9px/1.6 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.parameter-preset-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+@media (max-width: 720px) {
+  .parameter-presets-view { padding-top: 20px; }
+  .parameter-presets-heading { align-items: flex-start; }
+}

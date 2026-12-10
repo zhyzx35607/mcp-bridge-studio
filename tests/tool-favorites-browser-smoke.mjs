@@ -126,6 +126,10 @@ try {
   const savedFile = resolve(workDirectory, ".tmp/tool-favorites.json");
   const diskFavorites = JSON.parse(await readFile(savedFile, "utf8"));
   assert.equal(diskFavorites[0].toolName, "compose_greeting", "收藏落盘保存于应用数据目录");
+  await request("/api/tool-form-presets", {
+    method: "POST",
+    body: { serverId, toolName: "compose_greeting", name: "正式问候", arguments: { name: "Mira", style: "formal" } },
+  });
 
   await stopApp();
   startApp();
@@ -138,6 +142,9 @@ try {
   const homeFavorite = page.locator("#home-favorites .home-favorite-card.unavailable").filter({ hasText: "compose_greeting" });
   await homeFavorite.waitFor({ state: "visible" });
   assert.match(await homeFavorite.innerText(), /工具收藏示例/, "首页快捷项显示所属连接名称");
+  const homePresets = homeFavorite.locator("[data-home-favorite-presets]");
+  await homePresets.selectOption({ label: "正式问候" });
+  assert.equal(await homeFavorite.locator(".home-favorite-open").textContent(), "重新连接并填入", "收藏快捷项可直接选择该工具的参数预设");
   const reconnectPromise = page.waitForResponse((response) =>
     response.url().endsWith(`/api/connections/${serverId}/connect`) && response.request().method() === "POST",
   );
@@ -147,15 +154,17 @@ try {
   const form = page.locator("#tool-catalog-detail [data-tool-form]");
   await form.waitFor({ state: "visible" });
   assert.equal(await form.locator("[data-field=name]").count(), 1, "首页快捷项直接打开真实工具参数表单");
-  await form.locator('[data-field="name"]').fill("Mira");
-  await form.locator('[data-field="style"]').selectOption("formal");
+  await form.locator('[data-field="name"]').waitFor({ state: "visible" });
+  assert.equal(await form.locator('[data-field="name"]').inputValue(), "Mira", "快捷项选中的预设自动填入真实工具表单");
+  assert.equal(await form.locator('[data-field="style"]').inputValue(), "formal", "预设完整填入对应工具参数");
+  await form.locator('[data-field="name"]').fill("Mira from favorite");
   const callResponsePromise = page.waitForResponse((response) => response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`));
   await form.locator(".tool-catalog-run-actions button[type=submit]").click();
   const callResponse = await callResponsePromise;
   assert.ok(callResponse.ok(), `从首页收藏进入的工具表单调用成功，HTTP ${callResponse.status()}`);
   const call = await callResponse.json();
-  assert.deepEqual(call.request.params.arguments, { name: "Mira", style: "formal" });
-  assert.equal(call.result.structuredContent.greeting, "Good day, Mira.", "示例 MCP 服务器返回真实调用结果");
+  assert.deepEqual(call.request.params.arguments, { name: "Mira from favorite", style: "formal" }, "用户可在预设填入后修改参数再调用");
+  assert.equal(call.result.structuredContent.greeting, "Good day, Mira from favorite.", "示例 MCP 服务器返回真实调用结果");
 
   await request(`/api/playground/disconnect/${serverId}`, { method: "POST", body: {} });
   await page.reload();
@@ -167,7 +176,7 @@ try {
   await unavailable.waitFor({ state: "visible" });
   assert.match(await unavailable.textContent(), /服务器未连接，连接后可打开调用表单/, "服务器不可用时收藏项显示清晰状态");
 
-  console.log("工具收藏浏览器冒烟通过：添加、取消、应用重启恢复、首页快捷入口自动重连、离线保留与真实 stdio 工具调用均已验证。");
+  console.log("工具收藏浏览器冒烟通过：添加、取消、应用重启恢复、首页快捷项选择参数预设并填入真实工具表单、修改后调用、自动重连与离线保留均已验证。");
 } finally {
   await browser?.close().catch(() => {});
   if (child?.exitCode === null) {

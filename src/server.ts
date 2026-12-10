@@ -43,7 +43,7 @@ import { mountResultPinboard } from "./result_pinboard/router.js";
 import { mountToolChains } from "./tool_chains/router.js";
 import { mountToolForms } from "./tool_forms/router.js";
 import { mountToolFavorites } from "./tool_favorites/router.js";
-import { mountToolFormPresets } from "./tool_form_presets/router.js";
+import { mountToolFormPresets } from "./tool_parameter_presets/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);

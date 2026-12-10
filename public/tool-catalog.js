@@ -43,6 +43,7 @@ let globalHistoryFrom = '';
 let globalHistoryTo = '';
 let globalHistoryToolId = '';
 let globalHistoryTimer;
+let queuedToolPresetId = '';
 const toolCallRuns = new WeakMap();
 
 function favoriteId(serverId, toolName) {
@@ -701,7 +702,7 @@ function presetNameFromPrompt(message, currentName = '') {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
-function renderToolFormPresets(tool, form) {
+function renderToolFormPresets(tool, form, initialPresetId = '') {
   const section = document.createElement('section');
   section.className = 'tool-form-presets';
   section.dataset.toolPresets = '';
@@ -750,13 +751,20 @@ function renderToolFormPresets(tool, form) {
 
   let presets = [];
   const selectedPreset = () => presets.find((preset) => preset.id === select.value);
+  const applyPreset = (preset) => {
+    if (!preset) return;
+    setInputValues(form, preset.arguments, tool);
+    updateRequiredControls(form);
+    renderSnippets(tool, form);
+    status.textContent = `已填入预设“${preset.name}”，可继续调整后运行。`;
+  };
   const updateSelectionActions = () => {
     const enabled = Boolean(selectedPreset());
     apply.disabled = !enabled;
     rename.disabled = !enabled;
     remove.disabled = !enabled;
   };
-  const refresh = async (selectedId = '') => {
+  const refresh = async (selectedId = '', applySelected = false) => {
     status.textContent = '';
     try {
       const query = new URLSearchParams({ serverId: tool.serverId, toolName: tool.name });
@@ -767,6 +775,11 @@ function renderToolFormPresets(tool, form) {
       for (const preset of presets) select.append(new Option(preset.name, preset.id));
       if (presets.some((preset) => preset.id === selectedId)) select.value = selectedId;
       updateSelectionActions();
+      if (applySelected) {
+        const preset = selectedPreset();
+        if (preset) applyPreset(preset);
+        else status.textContent = '收藏入口指定的参数预设已不存在，请重新选择。';
+      }
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : '无法读取参数预设。';
     }
@@ -794,13 +807,12 @@ function renderToolFormPresets(tool, form) {
       save.disabled = false;
     }
   });
-  select.addEventListener('change', updateSelectionActions);
+  select.addEventListener('change', () => {
+    updateSelectionActions();
+    applyPreset(selectedPreset());
+  });
   apply.addEventListener('click', () => {
-    const preset = selectedPreset();
-    if (!preset) return;
-    setInputValues(form, preset.arguments, tool);
-    renderSnippets(tool, form);
-    status.textContent = `已填入预设“${preset.name}”，可继续调整后运行。`;
+    applyPreset(selectedPreset());
   });
   rename.addEventListener('click', async () => {
     const preset = selectedPreset();
@@ -836,7 +848,7 @@ function renderToolFormPresets(tool, form) {
       updateSelectionActions();
     }
   });
-  void refresh();
+  void refresh(initialPresetId, Boolean(initialPresetId));
   return section;
 }
 
@@ -950,7 +962,8 @@ function renderDetail() {
   } else {
     for (const [name, fieldSchema] of properties) fields.append(createInput(tool, name, fieldSchema || {}, required.has(name), undefined));
   }
-  fields.append(renderToolFormPresets(tool, fields));
+  fields.append(renderToolFormPresets(tool, fields, queuedToolPresetId));
+  queuedToolPresetId = '';
   const actions = document.createElement('div');
   actions.className = 'tool-catalog-run-actions';
   const hint = document.createElement('span');
@@ -1964,7 +1977,7 @@ byId('favorites-tab').addEventListener('click', () => {
   void refreshCatalog();
 });
 window.addEventListener('tool-catalog:open-tool', async (event) => {
-  const { serverId, toolName } = event.detail || {};
+  const { serverId, toolName, presetId } = event.detail || {};
   if (typeof serverId !== 'string' || !serverId || typeof toolName !== 'string' || !toolName) return;
 
   byId('tool-catalog-search').value = '';
@@ -1983,6 +1996,7 @@ window.addEventListener('tool-catalog:open-tool', async (event) => {
   }
 
   selectedId = toolId(tool);
+  queuedToolPresetId = typeof presetId === 'string' ? presetId : '';
   render();
   byId('tool-catalog-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });

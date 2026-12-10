@@ -15,12 +15,14 @@ export function mountToolFormPresets(app: Express, storageDirectory: string): vo
   app.get("/api/tool-form-presets", async (request, response) => {
     const serverId = queryString(request.query.serverId);
     const toolName = queryString(request.query.toolName);
-    if (!serverId || !toolName) {
+    if ((serverId && !toolName) || (!serverId && toolName)) {
       response.status(400).json({ error: "查询预设需要提供服务器标识和工具名称。" });
       return;
     }
     try {
-      response.json({ presets: await presets.list(serverId, toolName) });
+      response.json({ presets: serverId && toolName
+        ? await presets.list(serverId, toolName)
+        : await presets.listAll() });
     } catch (error) {
       response.status(500).json({ error: errorMessage(error) });
     }

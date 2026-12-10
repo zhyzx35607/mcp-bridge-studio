@@ -86,9 +86,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .home-favorite-copy strong { overflow: hidden; color: #e0e9dd; font: 500 10px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .home-favorite-copy span:not(.home-favorite-status) { overflow: hidden; color: #92a58e; font: 8px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .home-favorite-copy .home-favorite-status { color: #d7ab7c; font: 8px/1.4 'DM Mono', monospace; }
+.home-favorite-controls { display: flex; flex: 0 0 156px; flex-direction: column; gap: 5px; }
+.home-favorite-presets { width: 100%; min-height: 26px; padding: 0 6px; color: #c4d1c0; border: 1px solid #344236; border-radius: 5px; background: #151b16; font: 8px 'DM Mono', monospace; }
+.home-favorite-presets:disabled { color: #78827a; }
 .home-favorite-card.unavailable { border-color: #353930; background: #171a17; }
 .home-favorite-card.unavailable .home-favorite-copy strong { color: #c1c7bd; }
-.home-favorite-open { flex: 0 0 auto; min-height: 28px; padding: 0 9px; color: #b8dba9; border: 1px solid #3b503b; border-radius: 5px; background: #202a21; font: 8px 'DM Mono', monospace; cursor: pointer; transition: border-color .15s, background .15s; }
+.home-favorite-open { min-height: 28px; padding: 0 9px; color: #b8dba9; border: 1px solid #3b503b; border-radius: 5px; background: #202a21; font: 8px 'DM Mono', monospace; cursor: pointer; transition: border-color .15s, background .15s; }
 .home-favorite-open:hover:not(:disabled) { border-color: #6b8c61; background: #29382a; }
 .home-favorite-open:disabled { color: #78827a; border-color: #333a35; background: #1a1f1b; cursor: default; }
 .home-favorites-empty { padding: 9px 2px 2px; color: #7f8b80; font-size: 10px; line-height: 1.5; }
@@ -338,6 +341,7 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .home-favorites { padding: 12px; }
   .home-favorites-grid { grid-template-columns: minmax(0, 1fr); }
   .home-favorite-card { align-items: flex-start; }
+  .home-favorite-controls { flex-basis: min(48%, 180px); }
   .connect-actions { flex-wrap: wrap; }
   .connection-fields { grid-template-columns: minmax(0, 1fr); }
   .connection-fields .http-field { grid-column: auto; }

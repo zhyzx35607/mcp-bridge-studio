@@ -215,6 +215,14 @@ try {
   assert.match(await page.locator("[data-call-content]").textContent(), /示例工具已按请求触发调用错误/);
   assert.deepEqual(browserErrors, [], `浏览器 JavaScript 控制台错误：${browserErrors.join("；")}`);
   assert.deepEqual(failedResponses, [], `出现意外失败的 HTTP 请求：${failedResponses.join("；")}`);
+  await page.locator("#parameter-presets-tab").click();
+  await page.locator("#parameter-presets-view").waitFor({ state: "visible" });
+  const globalPreset = page.locator(".parameter-preset-card").filter({ hasText: "日报目录" });
+  await globalPreset.waitFor({ state: "visible" });
+  assert.match(await globalPreset.locator(".parameter-preset-arguments pre").textContent(), /\"text\": \"表单参数\"/, "全局参数预设入口显示已保存参数");
+  await globalPreset.getByRole("button", { name: "载入工具表单" }).click();
+  await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector('.tool-catalog-input-form [data-field="text"]')?.value === "表单参数");
   console.log("工具参数表单浏览器冒烟通过：真实 stdio MCP 调用、复杂参数、预设保存与重载应用、历史另存、重命名删除、上次参数载入、清空及错误展示均已验证。");
 } finally {
   await browser?.close().catch(() => {});

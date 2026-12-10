@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/tool-batch.css" />
     <link rel="stylesheet" href="/tool-chains.css" />
+    <link rel="stylesheet" href="/tool-parameter-presets.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -60,7 +61,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="favorites-tab" class="workspace-tab" role="tab" aria-selected="false">收藏</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="result-pinboard-tab" class="workspace-tab" role="tab" aria-selected="false">结果工作台</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="tool-chains-tab" class="workspace-tab" role="tab" aria-selected="false">工具流程</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="favorites-tab" class="workspace-tab" role="tab" aria-selected="false">收藏</button><button type="button" id="parameter-presets-tab" class="workspace-tab" role="tab" aria-selected="false">参数预设</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="result-pinboard-tab" class="workspace-tab" role="tab" aria-selected="false">结果工作台</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="tool-chains-tab" class="workspace-tab" role="tab" aria-selected="false">工具流程</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
           <section class="connect-panel panel" aria-label="MCP 服务器连接">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">服务器连接</div><h2>连接 MCP 服务器</h2></div>
@@ -113,6 +114,15 @@
               <div id="result-pinboard-notice" class="tool-catalog-notice hidden" role="status"></div>
               <div id="result-pinboard-list" class="result-pinboard-list" aria-live="polite"></div>
             </section>
+          </section>
+          <section class="parameter-presets-view hidden" id="parameter-presets-view" aria-labelledby="parameter-presets-title">
+            <header class="tool-catalog-heading parameter-presets-heading">
+              <div><div class="section-kicker">已保存的工具参数</div><h2 id="parameter-presets-title">参数预设 <span id="parameter-presets-count" class="count-badge">0</span></h2><p>从任一工具调用表单保存的参数都集中显示在这里，可直接载入表单后检查、修改并运行。</p></div>
+              <button type="button" id="parameter-presets-refresh" class="workflow-button secondary">刷新</button>
+            </header>
+            <div id="parameter-presets-notice" class="tool-catalog-notice hidden" role="status"></div>
+            <label class="parameter-presets-search"><span aria-hidden="true">⌕</span><input id="parameter-presets-search" type="search" placeholder="搜索预设、工具或服务器…" autocomplete="off" aria-label="搜索参数预设" /></label>
+            <div id="parameter-presets-list" class="parameter-presets-list" aria-live="polite"><div class="tool-catalog-empty">正在读取参数预设…</div></div>
           </section>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>
@@ -411,5 +421,6 @@
     <script type="module" src="/tool-recipes.js"></script>
     <script type="module" src="/tool-catalog.js"></script>
     <script type="module" src="/tool-chains.js"></script>
+    <script type="module" src="/tool-parameter-presets.js"></script>
   </body>
 </html>

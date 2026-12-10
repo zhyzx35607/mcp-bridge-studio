@@ -79,6 +79,10 @@ export class ToolFormPresetStore {
       .map(cloneJson));
   }
 
+  listAll(): Promise<ToolFormPreset[]> {
+    return this.exclusive(async () => (await this.read()).map(cloneJson));
+  }
+
   create(input: NewToolFormPreset): Promise<ToolFormPreset> {
     return this.exclusive(async () => {
       const serverId = requiredString(input.serverId, "服务器标识");
