@@ -90,6 +90,15 @@ try {
   assert.equal(await globalHistory.locator("[data-history-entry]").count(), 2, "独立历史页展示两条真实调用");
   await globalHistory.locator("[data-global-history-tool]").selectOption(`${serverId}:show_media_gallery`);
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
+  await globalHistory.getByRole("button", { name: "打开并载入参数" }).click();
+  await page.waitForFunction((expectedCaption) =>
+    document.querySelector('#tool-catalog-detail [data-field="caption"]')?.value === expectedCaption, caption);
+  assert.equal(await page.locator('#tool-catalog-detail [data-field="caption"]').inputValue(), caption,
+    "打开历史记录会将原参数填回工具表单");
+
+  await page.locator("#call-history-tab").click();
+  await page.locator("#tool-catalog-history-view").waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
   const replayResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${serverId}/show_media_gallery/call`));
   await globalHistory.getByRole("button", { name: "重新运行" }).click();
   const replayResponse = await replayResponsePromise;
