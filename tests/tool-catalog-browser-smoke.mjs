@@ -72,6 +72,11 @@ try {
 
   await page.locator("#tool-catalog-tab").click();
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  await page.waitForFunction(
+    (profileId) => Array.from(document.querySelector("#tool-catalog-profile").options)
+      .some((option) => option.value === profileId),
+    secondProfile.id,
+  );
   await page.locator("#tool-catalog-profile").selectOption(secondProfile.id);
   await page.locator("#tool-catalog-connect-button").click();
   await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("2 个已连接服务器"), undefined, { timeout: 60_000 });
