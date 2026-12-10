@@ -56,6 +56,9 @@ try {
   };
   const connected = await request("/api/playground/connect", { profile });
   assert.equal(connected.state?.connected, true, "本地 stdio MCP 示例服务器已连接");
+  const catalog = await request("/api/tool-catalog");
+  const greetingTool = catalog.tools.find((tool) => tool.serverId === profile.id && tool.name === "greet");
+  assert.ok(greetingTool?.id, "真实 MCP 工具目录提供 greet 工具 ID");
 
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
@@ -94,7 +97,7 @@ try {
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
   const globalHistory = page.locator("#tool-catalog-history-content");
   assert.equal(await globalHistory.locator("[data-history-entry]").count(), 1, "全局调用记录入口展示真实历史");
-  await globalHistory.locator("[data-global-history-tool]").selectOption("tool-call-history-smoke/greet");
+  await globalHistory.locator("[data-global-history-tool]").selectOption(greetingTool.id);
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
   await globalHistory.locator("[data-global-history-query]").fill("Ada");
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
@@ -105,7 +108,7 @@ try {
   await historyPanel.waitFor({ state: "visible" });
   const historyStatus = historyPanel.locator("[data-history-status]");
   await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
-  await historyPanel.locator("[data-history-tool]").selectOption("tool-call-history-smoke/greet");
+  await historyPanel.locator("[data-history-tool]").selectOption(greetingTool.id);
   await page.waitForFunction(() => document.querySelector("[data-history-status]")?.textContent === "找到 1 条调用记录");
   await historyPanel.locator("[data-history-from]").fill(savedCall.executedAt.slice(0, 10));
   await historyPanel.locator("[data-history-to]").fill(savedCall.executedAt.slice(0, 10));
