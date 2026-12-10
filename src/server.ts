@@ -38,6 +38,7 @@ import { mountResourceBrowser } from "./resource_browser/router.js";
 import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
 import { ToolCallHistoryStore, type ToolCallHistoryEntry, type ToolCallHistoryInput } from "./tool_call_history/store.js";
 import { mountToolCallHistory } from "./tool_call_history/router.js";
+import { mountCallHistorySearch } from "./call_history_search/router.js";
 import { ResultPinboardStore } from "./result_pinboard/store.js";
 import { mountResultPinboard } from "./result_pinboard/router.js";
 import { mountToolChains } from "./tool_chains/router.js";
@@ -136,6 +137,7 @@ async function main(): Promise<void> {
   const toolMedia = new ToolMediaResultStore();
   const toolCallHistory = new ToolCallHistoryStore(path.resolve(process.cwd(), ".tmp"));
   mountToolCallHistory(app, toolCallHistory);
+  mountCallHistorySearch(app, toolCallHistory);
   mountResultPinboard(app, new ResultPinboardStore(path.resolve(process.cwd(), ".tmp")), toolCallHistory);
   mountToolFavorites(app, path.resolve(process.cwd(), ".tmp"));
   mountToolFormPresets(app, path.resolve(process.cwd(), ".tmp"));

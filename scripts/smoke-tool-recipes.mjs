@@ -216,7 +216,10 @@ async function callToolFromExplorer(page, toolName, arguments_) {
 
 async function confirmAndReadRecipeStep(page, stepIndex, expectError = false, responsePromise = null) {
   await page.locator("#recipe-confirm-dialog").waitFor({ state: "visible", timeout: 10_000 });
-  assert.equal(await page.locator("#recipe-results .workflow-output-card").count(), stepIndex, "no recipe call runs before its confirmation");
+  assert.equal(await page.locator("#recipe-results .workflow-output-card").count(), stepIndex + 1, "the pending step is previewed before its confirmation");
+  const pendingCard = page.locator("#recipe-results .workflow-output-card").nth(stepIndex);
+  assert.match(await pendingCard.locator(".workflow-result-caption").textContent(), /等待确认/, "the pending step is waiting for confirmation");
+  assert.equal(await pendingCard.locator(".workflow-output").count(), 0, "no tool result exists before the user confirms the call");
   const shownArguments = JSON.parse(await page.locator("#recipe-confirm-arguments").textContent());
   const callResponsePromise = responsePromise ?? page.waitForResponse((response) => {
     if (!response.url().endsWith("/api/tool-recipes/run-step") || response.request().method() !== "POST") return false;

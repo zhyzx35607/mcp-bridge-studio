@@ -41,8 +41,11 @@ let historyOwnerId = '';
 let globalHistoryQuery = '';
 let globalHistoryFrom = '';
 let globalHistoryTo = '';
-let globalHistoryToolId = '';
+let globalHistoryServerId = '';
+let globalHistoryToolName = '';
 let globalHistoryTimer;
+const globalHistoryServers = new Map();
+const globalHistoryTools = new Map();
 let queuedToolPresetId = '';
 const toolCallRuns = new WeakMap();
 
@@ -1223,11 +1226,18 @@ function ensureGlobalHistoryView() {
 
   const filters = document.createElement('div');
   filters.className = 'tool-call-history-filters';
+  const serverLabel = document.createElement('label');
+  serverLabel.textContent = '服务器';
+  const serverSelect = document.createElement('select');
+  serverSelect.className = 'tool-catalog-control';
+  serverSelect.dataset.globalHistoryServer = '';
+  serverLabel.append(serverSelect);
+
   const toolLabel = document.createElement('label');
-  toolLabel.textContent = '工具';
+  toolLabel.textContent = '工具名';
   const toolSelect = document.createElement('select');
   toolSelect.className = 'tool-catalog-control';
-  toolSelect.dataset.globalHistoryTool = '';
+  toolSelect.dataset.globalHistoryToolName = '';
   toolLabel.append(toolSelect);
 
   const fromLabel = document.createElement('label');
@@ -1250,15 +1260,15 @@ function ensureGlobalHistoryView() {
 
   const searchLabel = document.createElement('label');
   searchLabel.className = 'tool-call-history-search';
-  searchLabel.textContent = '搜索记录';
+  searchLabel.textContent = '关键词';
   const search = document.createElement('input');
   search.type = 'search';
   search.className = 'tool-catalog-control';
-  search.placeholder = '搜索参数或返回结果…';
-  search.dataset.globalHistoryQuery = '';
+  search.placeholder = '搜索参数、结果或错误信息…';
+  search.dataset.globalHistoryKeyword = '';
   search.value = globalHistoryQuery;
   searchLabel.append(search);
-  filters.append(toolLabel, fromLabel, toLabel, searchLabel);
+  filters.append(serverLabel, toolLabel, fromLabel, toLabel, searchLabel);
 
   const controls = document.createElement('div');
   controls.className = 'tool-call-history-global-controls';
@@ -1277,12 +1287,18 @@ function ensureGlobalHistoryView() {
   content.append(filters, controls, status, list);
 
   const applyFilters = () => {
-    globalHistoryToolId = toolSelect.value;
+    globalHistoryServerId = serverSelect.value;
+    globalHistoryToolName = toolSelect.value;
     globalHistoryFrom = from.value;
     globalHistoryTo = to.value;
     globalHistoryQuery = search.value.trim();
     void loadGlobalCallHistory();
   };
+  serverSelect.addEventListener('change', () => {
+    globalHistoryServerId = serverSelect.value;
+    updateGlobalHistoryOptions();
+    applyFilters();
+  });
   toolSelect.addEventListener('change', applyFilters);
   from.addEventListener('change', applyFilters);
   to.addEventListener('change', applyFilters);
@@ -1296,41 +1312,70 @@ function ensureGlobalHistoryView() {
   return content;
 }
 
-function updateGlobalHistoryToolOptions() {
-  const select = byId('tool-catalog-history-content').querySelector('[data-global-history-tool]');
-  if (!select) return;
-  select.replaceChildren(new Option('全部工具', ''));
-  for (const tool of tools) select.append(new Option(`${tool.name} · ${tool.server || tool.serverId}`, toolId(tool)));
-  if (globalHistoryToolId && tools.some((tool) => toolId(tool) === globalHistoryToolId)) select.value = globalHistoryToolId;
+function rememberGlobalHistoryCalls(calls) {
+  for (const call of calls) {
+    if (!call.serverId || !call.toolName) continue;
+    globalHistoryServers.set(call.serverId, call.serverName || call.serverId);
+    globalHistoryTools.set(`${call.serverId}\u0000${call.toolName}`, {
+      serverId: call.serverId,
+      toolName: call.toolName,
+    });
+  }
+}
+
+function updateGlobalHistoryOptions() {
+  const content = byId('tool-catalog-history-content');
+  const serverSelect = content.querySelector('[data-global-history-server]');
+  const toolSelect = content.querySelector('[data-global-history-tool-name]');
+  if (!serverSelect || !toolSelect) return;
+
+  for (const profile of profiles) globalHistoryServers.set(profile.id, profile.name || profile.id);
+  for (const tool of tools) {
+    globalHistoryServers.set(tool.serverId, tool.server || tool.serverId);
+    globalHistoryTools.set(`${tool.serverId}\u0000${tool.name}`, { serverId: tool.serverId, toolName: tool.name });
+  }
+
+  const selectedServer = globalHistoryServerId;
+  serverSelect.replaceChildren(new Option('全部服务器', ''));
+  for (const [serverId, serverName] of [...globalHistoryServers].sort((left, right) => left[1].localeCompare(right[1], 'zh-CN'))) {
+    serverSelect.append(new Option(`${serverName} · ${serverId}`, serverId));
+  }
+  serverSelect.value = globalHistoryServers.has(selectedServer) ? selectedServer : '';
+  if (!serverSelect.value) globalHistoryServerId = '';
+
+  const availableTools = [...globalHistoryTools.values()]
+    .filter((entry) => !globalHistoryServerId || entry.serverId === globalHistoryServerId)
+    .sort((left, right) => left.toolName.localeCompare(right.toolName, 'zh-CN'));
+  const toolNames = [...new Set(availableTools.map((entry) => entry.toolName))];
+  toolSelect.replaceChildren(new Option('全部工具', ''));
+  for (const toolName of toolNames) toolSelect.append(new Option(toolName, toolName));
+  if (toolNames.includes(globalHistoryToolName)) toolSelect.value = globalHistoryToolName;
   else {
-    globalHistoryToolId = '';
-    select.value = '';
+    globalHistoryToolName = '';
+    toolSelect.value = '';
   }
 }
 
 async function loadGlobalCallHistory() {
   const content = ensureGlobalHistoryView();
-  updateGlobalHistoryToolOptions();
+  updateGlobalHistoryOptions();
   const list = content.querySelector('[data-global-history-list]');
   const status = content.querySelector('[data-global-history-status]');
   status.textContent = '正在读取调用记录…';
   list.replaceChildren();
   const params = new URLSearchParams();
-  if (globalHistoryToolId) {
-    const filterTool = tools.find((entry) => toolId(entry) === globalHistoryToolId);
-    if (filterTool) {
-      params.set('serverId', filterTool.serverId);
-      params.set('toolName', filterTool.name);
-    }
-  }
+  if (globalHistoryServerId) params.set('server', globalHistoryServerId);
+  if (globalHistoryToolName) params.set('tool', globalHistoryToolName);
   if (globalHistoryFrom) params.set('from', new Date(`${globalHistoryFrom}T00:00:00`).toISOString());
   if (globalHistoryTo) params.set('to', new Date(`${globalHistoryTo}T23:59:59.999`).toISOString());
   if (globalHistoryQuery) params.set('q', globalHistoryQuery);
   try {
     const queryString = params.toString();
-    const payload = await catalogApi(`/api/tool-call-history${queryString ? `?${queryString}` : ''}`);
+    const payload = await catalogApi(`/api/call-history-search${queryString ? `?${queryString}` : ''}`);
     if (!content.isConnected) return;
     const calls = Array.isArray(payload.calls) ? payload.calls : [];
+    rememberGlobalHistoryCalls(calls);
+    updateGlobalHistoryOptions();
     status.textContent = calls.length ? `找到 ${calls.length} 条调用记录` : '还没有符合条件的调用记录。';
     for (const call of calls) list.append(renderHistoryEntry(call));
   } catch (error) {
@@ -1549,12 +1594,12 @@ function renderHistoryEntry(call) {
   server.className = 'tool-call-history-server';
   server.textContent = call.serverName || call.serverId || '';
   card.append(server);
-  card.append(historyValue('输入参数', call.arguments, compactHistoryValue(call.arguments)));
+  card.append(historyValue('输入参数', call.arguments, call.argumentsSummary || compactHistoryValue(call.arguments)));
   if (call.error) {
-    card.append(historyValue('错误信息', call.error));
+    card.append(historyValue('错误信息', call.error, call.resultSummary || compactHistoryValue(call.error)));
     if (call.result !== undefined) card.append(historyValue('原始返回结果', call.result));
   } else {
-    card.append(historyValue('返回结果', call.result));
+    card.append(historyValue('返回结果', call.result, call.resultSummary || compactHistoryValue(call.result)));
   }
 
   const actions = document.createElement('div');
@@ -1585,37 +1630,22 @@ function renderHistoryEntry(call) {
   const openTool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
   const savedProfile = profiles.find((entry) => entry.id === call.serverId);
   if (openTool || savedProfile) {
-    const open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'workflow-button secondary';
-    open.textContent = openTool ? '打开并载入参数' : '连接并载入参数';
-    open.addEventListener('click', async () => {
-      open.disabled = true;
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'workflow-button secondary';
+    load.dataset.loadHistoryArguments = '';
+    load.textContent = '带入参数再次执行';
+    load.addEventListener('click', async () => {
+      load.disabled = true;
       try {
         await openHistoryCall(call, false, status);
       } catch (error) {
-        status.textContent = error instanceof Error ? `打开失败：${error.message}` : '打开历史工具失败。';
+        status.textContent = error instanceof Error ? `载入失败：${error.message}` : '无法载入历史参数。';
       } finally {
-        open.disabled = false;
+        load.disabled = false;
       }
     });
-    const replay = document.createElement('button');
-    replay.type = 'button';
-    replay.className = 'workflow-button';
-    replay.textContent = openTool ? '重新运行' : '连接并重跑';
-    replay.addEventListener('click', async () => {
-      replay.disabled = true;
-      open.disabled = true;
-      try {
-        await openHistoryCall(call, true, status);
-      } catch (error) {
-        status.textContent = error instanceof Error ? `重跑失败：${error.message}` : '重跑历史调用失败。';
-      } finally {
-        replay.disabled = false;
-        open.disabled = false;
-      }
-    });
-    actions.append(open, replay);
+    actions.append(load);
   }
   card.append(actions, status);
   return card;

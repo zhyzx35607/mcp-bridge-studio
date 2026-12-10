@@ -85,6 +85,17 @@ try {
   assert.deepEqual(savedCall.result, galleryCall.result, "历史保留真实 MCP 返回结果");
   assert.ok(Number.isFinite(Date.parse(savedCall.executedAt)), "历史记录保留调用时间");
 
+  const search = new URLSearchParams({
+    server: "工具调用历史示例",
+    tool: "show_media_gallery",
+    q: "由历史记录重载的媒体说明",
+  });
+  const searchedHistory = await request(`/api/call-history-search?${search}`);
+  assert.equal(searchedHistory.calls.length, 1, "服务器、工具和参数关键词共同筛选出一条真实调用");
+  assert.equal(searchedHistory.calls[0].id, savedCall.id);
+  assert.equal(searchedHistory.calls[0].argumentsSummary.includes(caption), true, "搜索结果提供参数摘要");
+  assert.ok(searchedHistory.calls[0].resultSummary.includes(caption), "搜索结果提供 MCP 返回摘要");
+
   const pinResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith(`/api/result-pinboard/${savedNoteCall.id}`) && response.request().method() === "POST");
   await page.locator("#tool-catalog-detail").getByRole("button", { name: "固定到工作台" }).click();
@@ -143,23 +154,44 @@ try {
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 3 条调用记录");
   const globalHistory = page.locator("#tool-catalog-history-content");
   assert.equal(await globalHistory.locator("[data-history-entry]").count(), 3, "独立历史页展示三条真实调用及工作台重跑");
-  await globalHistory.locator("[data-global-history-tool]").selectOption(`${serverId}:show_media_gallery`);
+  await globalHistory.locator("[data-global-history-server]").selectOption(serverId);
+  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 3 条调用记录");
+  await globalHistory.locator("[data-global-history-tool-name]").selectOption("show_media_gallery");
   await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
-  await globalHistory.getByRole("button", { name: "打开并载入参数" }).click();
+  await globalHistory.locator("[data-global-history-keyword]").fill("不会匹配的历史关键词");
+  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "还没有符合条件的调用记录。");
+  await globalHistory.locator("[data-global-history-keyword]").fill(caption);
+  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
+  const historyCard = globalHistory.locator("[data-history-entry]");
+  const historySummaries = historyCard.locator(".tool-call-history-value summary");
+  assert.ok((await historySummaries.nth(0).innerText()).includes(caption), "搜索结果展示匹配的参数摘要");
+  assert.ok((await historySummaries.nth(1).innerText()).includes(caption), "搜索结果展示匹配的结果摘要");
+  assert.ok(Number.isFinite(Date.parse(await historyCard.locator("time").getAttribute("datetime"))), "搜索结果展示调用时间");
+
+  const replayUrl = `/api/tool-catalog/${serverId}/show_media_gallery/call`;
+  const replayRequests = [];
+  const trackReplayRequest = (request) => {
+    if (request.url().includes(replayUrl) && request.method() === "POST") replayRequests.push(request);
+  };
+  page.on("request", trackReplayRequest);
+  await historyCard.getByRole("button", { name: "带入参数再次执行" }).click();
   await page.waitForFunction((expectedCaption) =>
     document.querySelector('#tool-catalog-detail [data-field="caption"]')?.value === expectedCaption, caption);
   assert.equal(await page.locator('#tool-catalog-detail [data-field="caption"]').inputValue(), caption,
     "打开历史记录会将原参数填回工具表单");
+  await page.waitForTimeout(250);
+  assert.equal(replayRequests.length, 0, "带入历史参数只填充表单，不会自动发起真实调用");
+  const historyBeforeConfirmedReplay = await request(`/api/tool-call-history?serverId=${serverId}&toolName=show_media_gallery`);
+  assert.equal(historyBeforeConfirmedReplay.calls.length, 1, "用户确认前历史数量保持不变");
 
-  await page.locator("#call-history-tab").click();
-  await page.locator("#tool-catalog-history-view").waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.querySelector("[data-global-history-status]")?.textContent === "找到 1 条调用记录");
-  const replayResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${serverId}/show_media_gallery/call`));
-  await globalHistory.getByRole("button", { name: "重新运行" }).click();
+  const replayResponsePromise = page.waitForResponse((response) => response.url().includes(replayUrl));
+  await page.locator("#tool-catalog-detail .tool-catalog-input-form").getByRole("button", { name: "运行工具" }).click();
   const replayResponse = await replayResponsePromise;
   assert.ok(replayResponse.ok(), `历史条目重新运行返回 HTTP ${replayResponse.status()}`);
   const replayCall = await replayResponse.json();
   assert.deepEqual(replayCall.request.params.arguments, savedCall.arguments, "历史条目直接重跑时发送了原参数");
+  page.off("request", trackReplayRequest);
+  assert.equal(replayRequests.length, 1, "点击运行工具后才发起真实 MCP 调用");
   assert.deepEqual(replayCall.result.content.map((item) => item.type), ["text", "image", "text", "audio"]);
   await page.waitForFunction((expectedCaption) =>
     document.querySelector("#tool-catalog-detail [data-call-content]")?.textContent?.includes(expectedCaption), caption);
@@ -168,7 +200,7 @@ try {
   assert.deepEqual(historyAfterReplay.calls[0].arguments, savedCall.arguments);
   assert.equal(historyAfterReplay.calls[0].status, "success");
   assert.deepEqual(historyAfterReplay.calls[0].result, replayCall.result, "新历史记录保存了重跑返回结果");
-  console.log("工具调用与结果工作台冒烟通过：连接真实 stdio MCP 服务，调用工具、固定结果、打开完整结果、从固定项重跑并取消固定。");
+  console.log("调用历史冒烟通过：连接真实 stdio MCP 服务，搜索历史、确认后重跑，并验证结果工作台。");
 } finally {
   await browser?.close().catch(() => {});
   if (app.exitCode === null) {
