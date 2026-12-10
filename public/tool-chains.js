@@ -210,12 +210,8 @@ function defaultArguments(tool) {
   return Object.fromEntries(Object.keys(properties).map((key) => [key, '']));
 }
 
-function readForm() {
-  const name = byId('tool-chains-name').value.trim();
-  if (!name) throw new Error('请填写流程名称。');
-  const serverId = byId('tool-chains-server').value;
-  if (!serverId) throw new Error('请选择一个已连接的 MCP 服务器。');
-  const steps = [...byId('tool-chains-steps').querySelectorAll('.tool-chain-step')].map((row, index) => {
+function readSteps() {
+  return [...byId('tool-chains-steps').querySelectorAll('.tool-chain-step')].map((row, index) => {
     const tool = row.querySelector('[data-step-tool]').value;
     if (!tool) throw new Error(`请选择第 ${index + 1} 步的工具。`);
     let args;
@@ -227,6 +223,14 @@ function readForm() {
     if (!isRecord(args)) throw new Error(`第 ${index + 1} 步的参数必须是 JSON 对象。`);
     return { id: row.dataset.stepId, tool, arguments: args };
   });
+}
+
+function readForm() {
+  const name = byId('tool-chains-name').value.trim();
+  if (!name) throw new Error('请填写流程名称。');
+  const serverId = byId('tool-chains-server').value;
+  if (!serverId) throw new Error('请选择一个已连接的 MCP 服务器。');
+  const steps = readSteps();
   if (!steps.length) throw new Error('请至少添加一个工具步骤后再保存。');
   state.chain = { ...state.chain, name, serverId, steps };
   return state.chain;
@@ -250,7 +254,7 @@ function addStep() {
   }
   if (state.chain.steps.length) {
     try {
-      readForm();
+      state.chain.steps = readSteps();
     } catch (error) {
       setNotice(error.message, true);
       return;

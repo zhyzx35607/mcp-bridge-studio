@@ -59,7 +59,6 @@ try {
   await page.waitForFunction((name) => Array.from(document.querySelectorAll("#tool-chains-server option"))
     .some((option) => option.textContent.trim() === name), "本地笔记服务器", { timeout: 15_000 });
   await page.locator("#tool-chains-new").click();
-  await page.locator("#tool-chains-name").fill("读取并生成笔记索引");
   const serverSelect = page.locator("#tool-chains-server");
   const serverId = await serverSelect.locator("option").evaluateAll((options) => options
     .find((option) => option.textContent.includes("本地笔记服务器"))?.value);
@@ -71,8 +70,11 @@ try {
   await stepRows.first().locator("[data-step-tool]").selectOption("read_notes_directory");
   await stepRows.first().locator("[data-step-arguments]").fill(JSON.stringify({ directory: notesDirectory }, null, 2));
   assert.deepEqual(JSON.parse(await stepRows.first().locator("[data-step-arguments]").inputValue()), { directory: notesDirectory });
+  await page.locator("#tool-chains-name").fill("");
   await page.locator("#tool-chains-add-step").click();
-  await page.waitForFunction(() => document.querySelectorAll(".tool-chain-step").length === 2);
+  await page.waitForFunction(() => document.querySelectorAll(".tool-chain-step").length === 2,
+    undefined, { timeout: 15_000 });
+  await page.locator("#tool-chains-name").fill("读取并生成笔记索引");
   const secondStep = stepRows.nth(1);
   await secondStep.locator("[data-step-tool]").selectOption("write_markdown_index");
   await secondStep.locator("[data-step-arguments]").fill(JSON.stringify({ outputPath }, null, 2));
