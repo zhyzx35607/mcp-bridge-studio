@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const scratchRoot = resolve(projectRoot, ".tmp");
+await mkdir(scratchRoot, { recursive: true });
+const appDirectory = await mkdtemp(resolve(scratchRoot, "tool-form-presets-e2e-"));
+const serverId = "tool-form-presets-e2e";
+const port = await availablePort();
+const baseUrl = `http://127.0.0.1:${port}`;
+const serverPath = resolve(projectRoot, "examples/tool-forms-server.mjs");
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
+
+const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+  cwd: appDirectory,
+  env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+  detached: process.platform !== "win32",
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let appOutput = "";
+child.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+child.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+let browser;
+
+async function request(path, body) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? { Accept: "application/json" } : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  assert.ok(response.ok, `${path} 返回 HTTP ${response.status}`);
+  return payload;
+}
+
+try {
+  await waitForApp();
+  const { chromium } = await import("playwright");
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+
+  const { state } = await request("/api/playground/connect", {
+    profile: {
+      id: serverId,
+      name: "参数预设冒烟服务器",
+      transport: "stdio",
+      command: process.execPath,
+      args: [serverPath],
+      cwd: projectRoot,
+    },
+  });
+  assert.equal(state.connected, true, "连接本地 stdio MCP Server");
+
+  await page.goto(baseUrl);
+  await page.locator("#tool-catalog-tab").click();
+  await page.locator("#tool-catalog-search").fill("echo_schema");
+  await page.locator(".tool-catalog-item-main").filter({ hasText: "echo_schema" }).click();
+
+  const form = page.locator(".tool-catalog-input-form");
+  await form.waitFor({ state: "visible" });
+  const field = (path) => form.locator(`[data-field="${path}"]`);
+  await field("text").fill("参数预设回归");
+  await field("count").fill("12");
+  await field("enabled").check();
+  await field("mode").selectOption("完整");
+  await form.locator('[data-array-add="labels"]').click();
+  await field("labels.0").fill("smoke");
+  await field("nested.region").fill("本地测试");
+  await field("nested.weight").fill("1.5");
+
+  const expectedArguments = {
+    text: "参数预设回归",
+    count: 12,
+    enabled: true,
+    mode: "完整",
+    labels: ["smoke"],
+    nested: { region: "本地测试", weight: 1.5 },
+  };
+  const saveDialogPromise = page.waitForEvent("dialog");
+  const saveClick = form.locator("[data-save-tool-preset]").click();
+  const saveDialog = await saveDialogPromise;
+  assert.equal(saveDialog.type(), "prompt", "通过真实表单保存预设");
+  await saveDialog.accept("端到端参数");
+  await saveClick;
+
+  await field("text").fill("临时值");
+  const presetSelect = form.locator("[data-tool-preset-select]");
+  await presetSelect.locator("option").filter({ hasText: "端到端参数" }).waitFor({ state: "attached" });
+  await presetSelect.selectOption({ label: "端到端参数" });
+  await form.locator("[data-apply-tool-preset]").click();
+  await page.waitForFunction(() => document.querySelector('.tool-catalog-input-form [data-field="text"]')?.value === "参数预设回归");
+
+  const callUrl = `${baseUrl}/api/tool-catalog/${serverId}/echo_schema/call`;
+  const callResponsePromise = page.waitForResponse((response) => response.url() === callUrl);
+  await form.locator("button[type=submit]").click();
+  const callResponse = await callResponsePromise;
+  assert.ok(callResponse.ok(), `预设再次执行返回 HTTP ${callResponse.status()}`);
+  const call = await callResponse.json();
+  assert.deepEqual(call.result.structuredContent.received, expectedArguments, "本地 MCP 工具收到预设中保存的参数");
+  assert.deepEqual(JSON.parse(callResponse.request().postData()).arguments, expectedArguments, "表单提交的参数与预设一致");
+
+  console.log("工具参数预设端到端冒烟通过：真实表单保存并选择预设，本地 MCP 工具收到预期参数。");
+} finally {
+  await browser?.close().catch(() => {});
+  if (child.exitCode === null) {
+    await request(`/api/playground/disconnect/${serverId}`, {}).catch(() => {});
+    signalProcessTree("SIGTERM");
+    await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_000)]);
+    signalProcessTree("SIGKILL");
+  }
+  await rm(appDirectory, { recursive: true, force: true });
+}
+
+async function waitForApp() {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (child.exitCode !== null) throw new Error(`工作台提前退出，退出码 ${child.exitCode}\n${appOutput}`);
+    try {
+      const response = await fetch(`${baseUrl}/api/playground/state`);
+      if (response.ok) return;
+    } catch { /* The local HTTP listener is still starting. */ }
+    await delay(200);
+  }
+  throw new Error(`工作台未能在 20 秒内启动\n${appOutput}`);
+}
+
+function signalProcessTree(signal) {
+  if (process.platform === "win32") child.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
+  else if (child.pid !== undefined) {
+    try { process.kill(-child.pid, signal); } catch { /* The process group may have exited. */ }
+  }
+}
+
+async function availablePort() {
+  const probe = createServer();
+  await new Promise((resolveListen, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", resolveListen);
+  });
+  const address = probe.address();
+  if (!address || typeof address === "string") throw new Error("无法为冒烟测试选择本地端口");
+  await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
+  return address.port;
+}
