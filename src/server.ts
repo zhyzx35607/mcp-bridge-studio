@@ -48,6 +48,7 @@ import { mountToolForms } from "./tool_forms/router.js";
 import { mountToolFavorites } from "./tool_favorites/router.js";
 import { mountToolFormPresets } from "./tool_parameter_presets/router.js";
 import { mountToolCatalogDiff } from "./tool_catalog_diff/router.js";
+import { mountToolCallPresets } from "./tool_call_presets/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
@@ -189,6 +190,61 @@ async function main(): Promise<void> {
   const currentProfile = (): ConnectionProfile | undefined => client && options.command
     ? cliProfile()
     : playground.getActiveProfile();
+  mountToolCallPresets(app, path.resolve(process.cwd(), ".tmp"), async ({ serverId, toolName, arguments: args }) => {
+    const session = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
+    const commandProfile = cliProfile();
+    const sessionClient = session?.client ?? (client && serverId === commandProfile?.id ? client : undefined);
+    const serverName = session?.profile.name
+      ?? (serverId === commandProfile?.id && commandProfile ? commandProfile.name : undefined)
+      ?? (serverId === "openapi" ? importedOpenApi?.title : undefined)
+      ?? serverId;
+    const executedAt = new Date().toISOString();
+    const startedAt = process.hrtime.bigint();
+    try {
+      const result = sessionClient
+        ? await sessionClient.callTool({ name: toolName, arguments: args })
+        : serverId === "openapi" && importedOpenApi
+          ? await importedOpenApi.callTool({ name: toolName, arguments: args })
+          : undefined;
+      if (!result) throw new Error("模板关联的 MCP 连接已断开，请重新连接后再试。");
+      const historyEntry = await toolCallHistory.record({
+        serverId,
+        serverName,
+        toolName,
+        arguments: args,
+        result,
+        durationMs: Number(process.hrtime.bigint() - startedAt) / 1_000_000,
+        executedAt,
+      });
+      artifacts.capture(toolName, result);
+      toolMedia.capture(toolName, result);
+      return {
+        historyCallId: historyEntry.id,
+        status: result.isError === true ? "failed" : "success",
+        executedAt,
+        result,
+        durationMs: historyEntry.durationMs,
+      };
+    } catch (error) {
+      const message = errorMessage(error);
+      const historyEntry = await toolCallHistory.record({
+        serverId,
+        serverName,
+        toolName,
+        arguments: args,
+        error: message,
+        durationMs: Number(process.hrtime.bigint() - startedAt) / 1_000_000,
+        executedAt,
+      });
+      return {
+        historyCallId: historyEntry.id,
+        status: "failed",
+        executedAt,
+        result: { error: message },
+        durationMs: historyEntry.durationMs,
+      };
+    }
+  });
   mountToolCatalogDiff(app, path.resolve(process.cwd(), ".tmp"), (serverId) => {
     const connected = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
     if (connected) return {
