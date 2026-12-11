@@ -34,6 +34,7 @@ jobs:
       - run: npm run test:tool-call-presets-store
       - run: npm run smoke:tool-call-history
       - run: npm run smoke:tool-chains
+      - run: npm run smoke:tool-workflows
       - run: npm run smoke:tool-batch
       - run: npm run smoke:tool-media-results
       - run: npm run smoke:tool-snippet-export

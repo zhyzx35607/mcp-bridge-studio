@@ -98,7 +98,7 @@ try {
   await page.locator("#tool-chains-insert-reference").click();
 
   const saveResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith("/api/tool-chains") && response.request().method() === "POST");
+    response.url().endsWith("/api/tool-workflows") && response.request().method() === "POST");
   await page.locator("#tool-chains-save").click();
   const saveResponse = await saveResponsePromise;
   assert.ok(saveResponse.ok(), `saving the chain returned HTTP ${saveResponse.status()}`);
@@ -127,7 +127,7 @@ try {
 
   await page.locator("#tool-chains-name").fill("笔记目录索引流程");
   const renameResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}`) && response.request().method() === "PATCH");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}`) && response.request().method() === "PATCH");
   await page.locator("#tool-chains-rename").click();
   const renameResponse = await renameResponsePromise;
   assert.ok(renameResponse.ok(), `renaming the chain returned HTTP ${renameResponse.status()}`);
@@ -136,7 +136,7 @@ try {
 
   const sourceNotes = await readFile(resolve(notesDirectory, "01-start-here.md"), "utf8");
   const firstRunResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && response.request().method() === "POST");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && response.request().method() === "POST");
   await page.locator("#tool-chains-run").click();
   const firstRunResponse = await firstRunResponsePromise;
   assert.ok(firstRunResponse.ok(), `running the chain returned HTTP ${firstRunResponse.status()}`);
@@ -166,12 +166,12 @@ try {
     notes: { $step: firstStepId, path: "structuredContent.notes" },
   }, null, 2));
   const updateResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}`) && response.request().method() === "PUT");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}`) && response.request().method() === "PUT");
   await page.locator("#tool-chains-save").click();
   const updateResponse = await updateResponsePromise;
   assert.ok(updateResponse.ok(), `updating the chain returned HTTP ${updateResponse.status()}`);
   const failedRunResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && response.request().method() === "POST");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && response.request().method() === "POST");
   await page.locator("#tool-chains-run").click();
   const failedRunResponse = await failedRunResponsePromise;
   assert.ok(failedRunResponse.ok(), `a failed tool step is returned as a run result, HTTP ${failedRunResponse.status()}`);
@@ -187,7 +187,7 @@ try {
     notes: { $step: firstStepId, path: "structuredContent.notes" },
   }, null, 2));
   const retryUpdateResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}`) && response.request().method() === "PUT");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}`) && response.request().method() === "PUT");
   await page.locator("#tool-chains-save").click();
   const retryUpdateResponse = await retryUpdateResponsePromise;
   assert.ok(retryUpdateResponse.ok(), `saving the corrected failed-step input returned HTTP ${retryUpdateResponse.status()}`);
@@ -195,9 +195,9 @@ try {
     .locator(`button[data-retry-step="${failedRun.steps[1].stepId}"]`);
   await retryButton.waitFor({ state: "visible" });
   const retryRequestPromise = page.waitForRequest((request) =>
-    request.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && request.method() === "POST");
+    request.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && request.method() === "POST");
   const retryResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && response.request().method() === "POST");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && response.request().method() === "POST");
   await retryButton.click();
   const retryRequest = await retryRequestPromise;
   assert.deepEqual(retryRequest.postDataJSON(), { fromStepId: failedRun.steps[1].stepId },
@@ -220,12 +220,12 @@ try {
   const failedDirectory = resolve(workingDirectory, "missing-notes");
   await stepRows.first().locator("[data-step-arguments]").fill(JSON.stringify({ directory: failedDirectory }, null, 2));
   const firstFailureUpdatePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}`) && response.request().method() === "PUT");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}`) && response.request().method() === "PUT");
   await page.locator("#tool-chains-save").click();
   const firstFailureUpdate = await firstFailureUpdatePromise;
   assert.ok(firstFailureUpdate.ok(), `saving the first-step failure case returned HTTP ${firstFailureUpdate.status()}`);
   const firstFailureRunPromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && response.request().method() === "POST");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && response.request().method() === "POST");
   await page.locator("#tool-chains-run").click();
   const firstFailureResponse = await firstFailureRunPromise;
   assert.ok(firstFailureResponse.ok(), `the first-step failure is returned as a run result, HTTP ${firstFailureResponse.status()}`);
@@ -236,7 +236,7 @@ try {
 
   await stepRows.first().locator("[data-step-arguments]").fill(JSON.stringify({ directory: notesDirectory }, null, 2));
   const firstRetryUpdatePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}`) && response.request().method() === "PUT");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}`) && response.request().method() === "PUT");
   await page.locator("#tool-chains-save").click();
   const firstRetryUpdate = await firstRetryUpdatePromise;
   assert.ok(firstRetryUpdate.ok(), `saving the corrected first-step input returned HTTP ${firstRetryUpdate.status()}`);
@@ -244,9 +244,9 @@ try {
     .locator(`button[data-retry-step="${firstFailure.steps[0].stepId}"]`);
   await firstRetryButton.waitFor({ state: "visible" });
   const firstRetryRequestPromise = page.waitForRequest((request) =>
-    request.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && request.method() === "POST");
+    request.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && request.method() === "POST");
   const firstRetryResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && response.request().method() === "POST");
+    response.url().endsWith(`/api/tool-workflows/${savedChain.id}/run`) && response.request().method() === "POST");
   await firstRetryButton.click();
   const firstRetryRequest = await firstRetryRequestPromise;
   assert.deepEqual(firstRetryRequest.postDataJSON(), { fromStepId: firstFailure.steps[0].stepId },

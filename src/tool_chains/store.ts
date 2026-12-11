@@ -59,8 +59,8 @@ function normalizeDefinition(value: unknown, id?: string, createdAt?: string): O
     inputs: Array.isArray(input.inputs) ? input.inputs : [],
     steps,
   });
-  if (normalizedWorkflow.steps.length < 2 || normalizedWorkflow.steps.length > 4) {
-    throw new Error("工具流程需要包含 2 到 4 个步骤。");
+  if (normalizedWorkflow.steps.length < 2) {
+    throw new Error("工具流程至少需要包含 2 个步骤。");
   }
   const now = new Date().toISOString();
   return {

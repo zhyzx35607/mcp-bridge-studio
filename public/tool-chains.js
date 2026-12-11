@@ -123,7 +123,7 @@ function refreshReferenceSteps() {
 function updateStepCount() {
   const count = state.chain.steps.length;
   byId('tool-chains-step-count').textContent = `${count} 步`;
-  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length || count >= 4;
+  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length;
 }
 
 function renderSteps() {
@@ -269,7 +269,7 @@ function readForm() {
   const serverId = byId('tool-chains-server').value;
   if (!serverId) throw new Error('请选择一个已连接的 MCP 服务器。');
   const steps = readSteps();
-  if (steps.length < 2 || steps.length > 4) throw new Error('工具流程需要包含 2 到 4 个步骤。');
+  if (steps.length < 2) throw new Error('工具流程至少需要包含 2 个步骤。');
   state.chain = { ...state.chain, name, serverId, steps };
   return state.chain;
 }
@@ -288,10 +288,6 @@ function addStep() {
   }
   if (!tools.length) {
     setNotice('当前服务器没有可用工具。', true);
-    return;
-  }
-  if (state.chain.steps.length >= 4) {
-    setNotice('一个工具流程最多包含 4 个步骤。', true);
     return;
   }
   if (state.chain.steps.length) {
@@ -330,7 +326,6 @@ async function addToolFromCatalog({ serverId, toolName } = {}) {
     if (!tool) throw new Error(`服务器当前没有可用工具“${toolName}”。`);
 
     if (state.chain.steps.length && state.chain.serverId !== serverId) startNewChain();
-    if (state.chain.steps.length >= 4) throw new Error('一个工具流程最多包含 4 个步骤。');
     if (state.chain.steps.length) state.chain.steps = readSteps();
 
     state.chain.serverId = serverId;
@@ -382,7 +377,7 @@ function insertReference() {
 }
 
 async function refreshChains(selectedId = state.selectedId) {
-  const payload = await api('/api/tool-chains');
+  const payload = await api('/api/tool-workflows');
   state.chains = Array.isArray(payload.chains) ? payload.chains : [];
   renderSaved(selectedId);
 }
@@ -422,7 +417,14 @@ function renderResults(run) {
     const card = element('article', 'workflow-output-card tool-chain-result');
     const index = metadata?.index ?? 0;
     card.append(element('div', 'workflow-output-title', `${String(index + 1).padStart(2, '0')} · ${entry.tool} · ${runStatusLabel(entry.status)} (${entry.status})`));
-    if (entry.error) card.append(element('p', 'tool-chain-error', entry.error));
+    if (entry.error) {
+      const errorDetails = element('details', 'workflow-result-details tool-chain-error-details');
+      errorDetails.append(
+        element('summary', '', '查看原始错误'),
+        element('pre', '', entry.error),
+      );
+      card.append(errorDetails);
+    }
     const details = element('details', 'workflow-result-details');
     const summary = element('summary', '', '已发送的参数');
     details.open = true;
@@ -449,7 +451,7 @@ function renderRunState() {
   byId('tool-chains-save').disabled = state.running;
   byId('tool-chains-rename').disabled = state.running || !state.selectedId;
   byId('tool-chains-delete').disabled = state.running || !state.selectedId;
-  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length || state.chain.steps.length >= 4;
+  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length;
   byId('tool-chains-saved').disabled = state.running;
   byId('tool-chains-new').disabled = state.running;
   byId('tool-chains-server').disabled = state.running;
@@ -459,7 +461,7 @@ async function saveChain() {
   try {
     const chain = readForm();
     const isUpdate = Boolean(state.selectedId);
-    const payload = await api(isUpdate ? `/api/tool-chains/${encodeURIComponent(state.selectedId)}` : '/api/tool-chains', {
+    const payload = await api(isUpdate ? `/api/tool-workflows/${encodeURIComponent(state.selectedId)}` : '/api/tool-workflows', {
       method: isUpdate ? 'PUT' : 'POST', body: chain,
     });
     state.chain = payload.chain;
@@ -479,7 +481,7 @@ async function renameChain() {
     if (!state.selectedId) throw new Error('请先选择已保存的工具流程。');
     const name = byId('tool-chains-name').value.trim();
     if (!name) throw new Error('请填写流程名称。');
-    const payload = await api(`/api/tool-chains/${encodeURIComponent(state.selectedId)}`, { method: 'PATCH', body: { name } });
+    const payload = await api(`/api/tool-workflows/${encodeURIComponent(state.selectedId)}`, { method: 'PATCH', body: { name } });
     state.chain = payload.chain;
     await refreshChains(state.selectedId);
     setNotice('工具流程已重命名。');
@@ -491,7 +493,7 @@ async function renameChain() {
 async function deleteChain() {
   try {
     if (!state.selectedId) return;
-    await api(`/api/tool-chains/${encodeURIComponent(state.selectedId)}`, { method: 'DELETE' });
+    await api(`/api/tool-workflows/${encodeURIComponent(state.selectedId)}`, { method: 'DELETE' });
     state.selectedId = '';
     startNewChain();
     await refreshChains('');
@@ -507,7 +509,7 @@ async function selectChain(id) {
     return;
   }
   try {
-    const payload = await api(`/api/tool-chains/${encodeURIComponent(id)}`);
+    const payload = await api(`/api/tool-workflows/${encodeURIComponent(id)}`);
     state.chain = payload.chain;
     state.selectedId = payload.chain.id;
     state.activeStepId = state.chain.steps[0]?.id || '';
@@ -571,7 +573,7 @@ async function runChain({ fromStepId } = {}) {
     renderRunState();
     renderResults(state.chain.lastRun);
     let finished = false;
-    const runRequest = api(`/api/tool-chains/${encodeURIComponent(chainId)}/run`, {
+    const runRequest = api(`/api/tool-workflows/${encodeURIComponent(chainId)}/run`, {
       method: 'POST',
       ...(fromStepId ? { body: { fromStepId } } : {}),
     }).then((payload) => {
@@ -584,7 +586,7 @@ async function runChain({ fromStepId } = {}) {
     while (!finished) {
       await new Promise((resolve) => setTimeout(resolve, 350));
       try {
-        const progress = await api(`/api/tool-chains/${encodeURIComponent(chainId)}`);
+        const progress = await api(`/api/tool-workflows/${encodeURIComponent(chainId)}`);
         if (progress.chain?.lastRun && state.selectedId === chainId) {
           state.chain = progress.chain;
           renderResults(progress.chain.lastRun);
@@ -603,7 +605,7 @@ async function runChain({ fromStepId } = {}) {
   } catch (error) {
     if (optimisticStarted && !requestCompleted && state.selectedId === chainId) {
       try {
-        const latest = await api(`/api/tool-chains/${encodeURIComponent(chainId)}`);
+        const latest = await api(`/api/tool-workflows/${encodeURIComponent(chainId)}`);
         if (state.selectedId === chainId && latest.chain) {
           state.chain = latest.chain;
           if (!latest.chain.lastRun) state.chain.lastRun = previousRun;

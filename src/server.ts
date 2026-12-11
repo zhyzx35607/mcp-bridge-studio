@@ -43,7 +43,7 @@ import { mountToolCallHistory } from "./tool_call_history/router.js";
 import { mountCallHistorySearch } from "./call_history_search/router.js";
 import { ResultPinboardStore } from "./result_pinboard/store.js";
 import { mountResultPinboard } from "./result_pinboard/router.js";
-import { mountToolChains } from "./tool_chains/router.js";
+import { mountToolWorkflows } from "./tool_workflows/router.js";
 import { mountToolForms } from "./tool_forms/router.js";
 import { mountToolFavorites } from "./tool_favorites/router.js";
 import { mountToolFormPresets } from "./tool_parameter_presets/router.js";
@@ -304,7 +304,7 @@ async function main(): Promise<void> {
       ?? (client && serverId === `cli-${options.command ? path.basename(options.command) : ""}` ? path.basename(options.command!) : undefined),
     recordToolCallEntry,
   );
-  mountToolChains(
+  mountToolWorkflows(
     app,
     path.resolve(process.cwd(), ".tmp"),
     (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.client
