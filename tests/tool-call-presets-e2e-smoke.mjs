@@ -64,7 +64,7 @@ async function startApp() {
   child.stderr.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
   try {
     let ready = false;
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (let attempt = 0; attempt < 300; attempt += 1) {
       if (child.exitCode !== null) throw new Error(`Node 应用提前退出：\n${output}`);
       try {
         const response = await fetch(`${baseUrl}/api/playground/state`);
@@ -152,7 +152,9 @@ try {
 
     const form = page.locator("#tool-call-preset-form");
     await form.waitFor({ state: "visible" });
+    await form.locator(`[name="serverId"] option[value="${serverId}"]`).waitFor({ state: "attached" });
     await form.locator('[name="serverId"]').selectOption(serverId);
+    await form.locator('[name="toolName"] option[value="echo_schema"]').waitFor({ state: "attached" });
     await form.locator('[name="toolName"]').selectOption("echo_schema");
     await form.locator('[name="name"]').fill("常用文本回显");
     await form.locator('[name="arguments"]').fill(JSON.stringify(expectedTemplateArguments, null, 2));

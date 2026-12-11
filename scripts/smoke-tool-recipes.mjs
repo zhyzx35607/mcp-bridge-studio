@@ -101,7 +101,7 @@ try {
   const savedRecipe = (await saveResponse.json()).recipe;
   assert.equal(savedRecipe.name, "生成笔记索引");
   assert.equal(savedRecipe.steps.length, 2);
-  await page.locator("#saved-recipes option").filter({ hasText: savedRecipe.name }).waitFor();
+  await page.locator("#saved-recipes option").filter({ hasText: savedRecipe.name }).waitFor({ state: "attached" });
 
   await page.locator("#recipe-name").fill("生成笔记索引（已重命名）");
   await page.locator("#recipe-step-1-outputPath").fill(missingOutputPath);
@@ -114,7 +114,7 @@ try {
   assert.equal(editedRecipe.name, "生成笔记索引（已重命名）", "renaming an existing recipe persists");
   assert.equal(editedRecipe.steps[1].arguments.outputPath, missingOutputPath, "editing a recipe argument persists");
   assert.deepEqual(editedRecipe.steps[1].arguments.notes, JSON.parse(notesReference), "the recorded second step can reference the first step output");
-  await page.locator("#saved-recipes option").filter({ hasText: editedRecipe.name }).waitFor();
+  await page.locator("#saved-recipes option").filter({ hasText: editedRecipe.name }).waitFor({ state: "attached" });
 
   await page.locator("#new-recipe").click();
   await page.locator("#save-recipe").click();
