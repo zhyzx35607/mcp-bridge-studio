@@ -37,6 +37,8 @@ jobs:
       - run: npm run smoke:tool-workflows
       - run: npm run smoke:tool-batch
       - run: npm run smoke:tool-media-results
+      - run: npm run test:tool-result-table-data
+      - run: npm run smoke:tool-result-table
       - run: npm run smoke:tool-snippet-export
       - run: npm run smoke:curl-command-export
       - run: npm run typecheck

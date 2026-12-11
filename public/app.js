@@ -1,4 +1,5 @@
 import { createPromptTemplatesUI } from '/prompt-templates-ui/index.js';
+import { createToolResultTable } from '/tool-result-table/ui.js';
 
 const byId = (id) => document.getElementById(id);
 const list = byId('tool-list');
@@ -1870,6 +1871,8 @@ function appendMediaInfo(block, media, mimeType) {
 function renderResult(result, request, durationMs, artifacts = [], mediaResults = [], snippets = null, curlExport = null) {
   const content = byId('result-content');
   content.replaceChildren();
+  const rawView = document.createElement('div');
+  rawView.className = 'tool-result-raw-view';
   const outputStrings = [];
   const reportedError = result?.isError === true;
   const items = Array.isArray(result?.content) ? result.content : [];
@@ -1926,7 +1929,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
         }
         appendMediaInfo(block, mediaItem, mimeType);
         outputStrings.push(`[${item.type === 'image' ? '图片' : '音频'}：${mediaItem.name || '媒体文件'}]`);
-        content.append(block);
+        rawView.append(block);
         continue;
       }
     }
@@ -1965,7 +1968,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
         block.append(note);
         outputStrings.push(note.textContent);
       }
-      content.append(block);
+      rawView.append(block);
       continue;
     }
     if (item?.type === 'audio') {
@@ -1974,7 +1977,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
       note.textContent = `无法播放此音频${item.mimeType ? `（${item.mimeType}）` : ''}。`;
       block.append(note);
       outputStrings.push(note.textContent);
-      content.append(block);
+      rawView.append(block);
       continue;
     }
     const pre = document.createElement('pre');
@@ -1983,7 +1986,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
     pre.textContent = value;
     outputStrings.push(value);
     block.append(pre);
-    content.append(block);
+    rawView.append(block);
   }
   if (result?.structuredContent !== undefined) {
     const block = document.createElement('div');
@@ -1997,9 +2000,9 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
     pre.textContent = value ?? String(result.structuredContent);
     outputStrings.push(pre.textContent);
     block.append(label, pre);
-    content.append(block);
+    rawView.append(block);
   }
-  if (!content.childElementCount) {
+  if (!rawView.childElementCount) {
     const block = document.createElement('div');
     block.className = 'output-block';
     const label = document.createElement('div');
@@ -2011,7 +2014,47 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
     pre.textContent = value;
     outputStrings.push(value);
     block.append(label, pre);
-    content.append(block);
+    rawView.append(block);
+  }
+  content.append(rawView);
+  const tableView = reportedError ? null : createToolResultTable(result);
+  if (tableView) {
+    const viewControls = document.createElement('div');
+    viewControls.className = 'tool-result-view-switch';
+    viewControls.setAttribute('role', 'tablist');
+    viewControls.setAttribute('aria-label', '结果显示方式');
+    const contentButton = document.createElement('button');
+    contentButton.type = 'button';
+    contentButton.className = 'tool-result-view-button active';
+    contentButton.textContent = '内容视图';
+    contentButton.setAttribute('role', 'tab');
+    contentButton.setAttribute('aria-selected', 'true');
+    const tableButton = document.createElement('button');
+    tableButton.type = 'button';
+    tableButton.id = 'tool-result-table-view';
+    tableButton.className = 'tool-result-view-button';
+    tableButton.textContent = '表格视图';
+    tableButton.setAttribute('role', 'tab');
+    tableButton.setAttribute('aria-selected', 'false');
+    contentButton.addEventListener('click', () => {
+      rawView.classList.remove('hidden');
+      tableView.classList.add('hidden');
+      contentButton.classList.add('active');
+      contentButton.setAttribute('aria-selected', 'true');
+      tableButton.classList.remove('active');
+      tableButton.setAttribute('aria-selected', 'false');
+    });
+    tableButton.addEventListener('click', () => {
+      rawView.classList.add('hidden');
+      tableView.classList.remove('hidden');
+      tableButton.classList.add('active');
+      tableButton.setAttribute('aria-selected', 'true');
+      contentButton.classList.remove('active');
+      contentButton.setAttribute('aria-selected', 'false');
+    });
+    viewControls.append(contentButton, tableButton);
+    content.prepend(viewControls);
+    content.append(tableView);
   }
   const copyable = result && typeof result === 'object' ? { ...result } : result;
   if (copyable && Array.isArray(result?.content)) {
