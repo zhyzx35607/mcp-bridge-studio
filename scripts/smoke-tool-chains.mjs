@@ -192,7 +192,7 @@ try {
   const retryUpdateResponse = await retryUpdateResponsePromise;
   assert.ok(retryUpdateResponse.ok(), `saving the corrected failed-step input returned HTTP ${retryUpdateResponse.status()}`);
   const retryButton = page.locator("#tool-chains-results .tool-chain-result").nth(1)
-    .getByRole("button", { name: "重新运行此步骤" });
+    .locator(`button[data-retry-step="${failedRun.steps[1].stepId}"]`);
   await retryButton.waitFor({ state: "visible" });
   const retryRequestPromise = page.waitForRequest((request) =>
     request.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && request.method() === "POST");
@@ -241,7 +241,7 @@ try {
   const firstRetryUpdate = await firstRetryUpdatePromise;
   assert.ok(firstRetryUpdate.ok(), `saving the corrected first-step input returned HTTP ${firstRetryUpdate.status()}`);
   const firstRetryButton = page.locator("#tool-chains-results .tool-chain-result").first()
-    .getByRole("button", { name: "重新运行此步骤" });
+    .locator(`button[data-retry-step="${firstFailure.steps[0].stepId}"]`);
   await firstRetryButton.waitFor({ state: "visible" });
   const firstRetryRequestPromise = page.waitForRequest((request) =>
     request.url().endsWith(`/api/tool-chains/${savedChain.id}/run`) && request.method() === "POST");
