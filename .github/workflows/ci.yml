@@ -24,6 +24,8 @@ jobs:
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs
       - run: npm run test:tool-catalog
       - run: npm run smoke:tool-catalog
+      - run: npm run test:tool-catalog-diff
+      - run: npm run smoke:tool-catalog-diff
       - run: npm run smoke:tool-favorites
       - run: npm run smoke:tool-forms
       - run: npm run smoke:tool-form-presets

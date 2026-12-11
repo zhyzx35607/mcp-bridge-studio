@@ -90,6 +90,12 @@
               <div><div class="section-kicker">已连接的 MCP 服务器</div><h2 id="tool-catalog-title">工具目录 <span id="tool-catalog-count" class="count-badge">0</span></h2><p>搜索所有已连接的服务器，查看工具输入参数，并在此运行工具。</p></div>
               <div class="tool-catalog-connect"><label class="visually-hidden" for="tool-catalog-profile">已保存的服务器配置</label><select id="tool-catalog-profile" class="workflow-select"><option value="">选择已保存的配置…</option></select><button type="button" id="tool-catalog-connect-button" class="workflow-button">连接服务器</button><button type="button" id="tool-catalog-refresh" class="workflow-button secondary">刷新</button><button type="button" id="tool-catalog-export" class="workflow-button secondary" disabled>导出 Markdown</button></div>
             </header>
+            <section class="tool-catalog-snapshots" id="tool-catalog-snapshots" aria-labelledby="tool-catalog-snapshots-title">
+              <div class="tool-catalog-snapshots-copy"><h3 id="tool-catalog-snapshots-title">升级前后工具对照</h3><p>先连接服务器并保存工具清单；升级后重新连接，选择旧快照查看工具和参数变化。此操作只读取工具清单，不会执行工具。</p></div>
+              <div class="tool-catalog-snapshots-actions"><button type="button" id="tool-catalog-save-snapshot" class="workflow-button secondary" disabled>保存当前快照</button><label class="visually-hidden" for="tool-catalog-snapshot">选择升级前快照</label><select id="tool-catalog-snapshot" class="workflow-select" disabled><option value="">选择升级前的快照…</option></select><button type="button" id="tool-catalog-compare-snapshot" class="workflow-button secondary" disabled>查看差异</button></div>
+              <div id="tool-catalog-snapshot-status" class="tool-catalog-snapshot-status" role="status" aria-live="polite"></div>
+              <div id="tool-catalog-diff" class="tool-catalog-diff" aria-live="polite"></div>
+            </section>
             <div id="tool-catalog-notice" class="tool-catalog-notice hidden" role="status"></div>
             <div id="tool-catalog-toolbar" class="tool-catalog-toolbar">
               <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="搜索工具、服务器、标签或功能…" autocomplete="off" aria-label="搜索已连接的工具" /></label>

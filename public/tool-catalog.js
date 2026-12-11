@@ -25,6 +25,8 @@ function readArray(key) {
 let tools = [];
 let profiles = [];
 let sessions = [];
+let catalogSnapshots = [];
+let snapshotLoadSequence = 0;
 let selectedId = '';
 let activeFilter = 'all';
 let activeTag = '';
@@ -87,7 +89,7 @@ function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-h
   byId('tool-catalog-view').classList.remove('hidden');
   byId('tool-catalog-history-view').classList.toggle('hidden', !showHistory);
   byId('result-pinboard-view').classList.toggle('hidden', !showPinboard);
-  for (const id of ['tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags']) {
+  for (const id of ['tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags', 'tool-catalog-snapshots']) {
     byId(id).classList.toggle('hidden', showHistory || showPinboard);
   }
   document.querySelector('.tool-catalog-view > .tool-catalog-heading').classList.toggle('hidden', showHistory || showPinboard);
@@ -105,6 +107,225 @@ function setCatalogFilter(filter) {
 
 function profileOptionLabel(profile) {
   return `${profile.name} · ${profile.transport === 'http' ? 'HTTP' : 'stdio'}`;
+}
+
+function selectedProfile() {
+  return profiles.find((profile) => profile.id === byId('tool-catalog-profile').value);
+}
+
+function selectedProfileIsConnected() {
+  const profile = selectedProfile();
+  return Boolean(profile && sessions.some((session) => session.id === profile.id));
+}
+
+function setSnapshotStatus(message, error = false) {
+  const status = byId('tool-catalog-snapshot-status');
+  status.textContent = message;
+  status.classList.toggle('error', error);
+}
+
+function renderSnapshotActions() {
+  const profile = selectedProfile();
+  const connected = selectedProfileIsConnected();
+  const save = byId('tool-catalog-save-snapshot');
+  const snapshotSelect = byId('tool-catalog-snapshot');
+  const compare = byId('tool-catalog-compare-snapshot');
+  save.disabled = !connected;
+  save.title = connected ? '' : '请先选择并连接一个服务器配置。';
+  snapshotSelect.disabled = !profile || catalogSnapshots.length === 0;
+  compare.disabled = !connected || !snapshotSelect.value;
+}
+
+function formatSnapshotTime(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '时间未知' : date.toLocaleString('zh-CN', { hour12: false });
+}
+
+async function loadCatalogSnapshots(selectedSnapshotId = '') {
+  const requestSequence = ++snapshotLoadSequence;
+  const profile = selectedProfile();
+  const profileId = profile?.id;
+  const snapshotSelect = byId('tool-catalog-snapshot');
+  byId('tool-catalog-diff').replaceChildren();
+  if (!profile) {
+    catalogSnapshots = [];
+    snapshotSelect.replaceChildren(new Option('先选择服务器配置…', ''));
+    setSnapshotStatus('选择服务器配置后可查看或保存该服务器的快照。');
+    renderSnapshotActions();
+    return;
+  }
+
+  setSnapshotStatus('正在读取已保存的工具清单快照…');
+  snapshotSelect.disabled = true;
+  try {
+    const payload = await catalogApi(`/api/tool-catalog/snapshots?serverId=${encodeURIComponent(profile.id)}`);
+    if (requestSequence !== snapshotLoadSequence || selectedProfile()?.id !== profileId) return;
+    catalogSnapshots = Array.isArray(payload.snapshots) ? payload.snapshots : [];
+    snapshotSelect.replaceChildren(new Option(
+      catalogSnapshots.length ? '选择升级前的快照…' : '暂无已保存的快照',
+      '',
+    ));
+    for (const snapshot of catalogSnapshots) {
+      const label = `${formatSnapshotTime(snapshot.createdAt)} · ${snapshot.tools?.length ?? 0} 个工具`;
+      snapshotSelect.append(new Option(label, snapshot.id));
+    }
+    if (catalogSnapshots.some((snapshot) => snapshot.id === selectedSnapshotId)) {
+      snapshotSelect.value = selectedSnapshotId;
+    }
+    if (catalogSnapshots.length) {
+      setSnapshotStatus(`已保存 ${catalogSnapshots.length} 个快照。连接此服务器后，选择旧快照即可查看差异。`);
+    } else {
+      setSnapshotStatus('尚无快照；连接服务器后点击“保存当前快照”记录升级前的工具清单。');
+    }
+  } catch (error) {
+    if (requestSequence !== snapshotLoadSequence || selectedProfile()?.id !== profileId) return;
+    catalogSnapshots = [];
+    snapshotSelect.replaceChildren(new Option('无法读取快照', ''));
+    setSnapshotStatus(`读取快照失败：${error instanceof Error ? error.message : '未知错误'}`, true);
+  }
+  renderSnapshotActions();
+}
+
+function makeDiffSection(title, className, entries, renderEntry) {
+  if (!entries.length) return null;
+  const section = document.createElement('section');
+  section.className = `tool-catalog-diff-section ${className}`;
+  const heading = document.createElement('h4');
+  heading.textContent = `${title}（${entries.length}）`;
+  section.append(heading);
+  const list = document.createElement('div');
+  list.className = 'tool-catalog-diff-list';
+  entries.forEach((entry) => list.append(renderEntry(entry)));
+  section.append(list);
+  return section;
+}
+
+function renderToolDiffEntry(tool, kind) {
+  const item = document.createElement('article');
+  item.className = 'tool-catalog-diff-item tool-catalog-diff-tool';
+  const name = document.createElement('strong');
+  name.textContent = tool.name || '未命名工具';
+  const badge = document.createElement('span');
+  badge.className = `tool-catalog-diff-kind ${kind}`;
+  badge.textContent = kind === 'added' ? '新增' : '已移除';
+  item.append(name, badge);
+  if (tool.description) {
+    const description = document.createElement('p');
+    description.textContent = tool.description;
+    item.append(description);
+  }
+  return item;
+}
+
+function parameterValueText(value) {
+  if (!value) return '不存在';
+  return `${value.type || '未说明类型'} · ${value.required ? '必填' : '选填'}`;
+}
+
+function renderParameterDiffEntry(change) {
+  const item = document.createElement('article');
+  item.className = 'tool-catalog-diff-item tool-catalog-diff-parameter';
+  const top = document.createElement('div');
+  top.className = 'tool-catalog-diff-item-heading';
+  const name = document.createElement('strong');
+  name.textContent = `${change.toolName || '未命名工具'} · ${change.name || '未命名参数'}`;
+  const badge = document.createElement('span');
+  badge.className = `tool-catalog-diff-kind ${change.kind}`;
+  badge.textContent = change.kind === 'added' ? '新增参数' : change.kind === 'removed' ? '已移除参数' : '参数变化';
+  top.append(name, badge);
+  item.append(top);
+  const values = document.createElement('div');
+  values.className = 'tool-catalog-diff-values';
+  for (const [label, value] of [['旧值', change.before], ['新值', change.after]]) {
+    const row = document.createElement('p');
+    const key = document.createElement('span');
+    key.textContent = label;
+    const text = document.createElement('code');
+    text.textContent = parameterValueText(value);
+    row.append(key, text);
+    values.append(row);
+  }
+  item.append(values);
+  return item;
+}
+
+function renderCatalogDiff(payload) {
+  const container = byId('tool-catalog-diff');
+  container.replaceChildren();
+  const diff = payload.diff || {};
+  const addedTools = Array.isArray(diff.addedTools) ? diff.addedTools : [];
+  const removedTools = Array.isArray(diff.removedTools) ? diff.removedTools : [];
+  const parameterChanges = Array.isArray(diff.parameterChanges) ? diff.parameterChanges : [];
+  const sections = [
+    makeDiffSection('新增工具', 'added', addedTools, (tool) => renderToolDiffEntry(tool, 'added')),
+    makeDiffSection('已移除工具', 'removed', removedTools, (tool) => renderToolDiffEntry(tool, 'removed')),
+    makeDiffSection('参数变化', 'changed', parameterChanges, renderParameterDiffEntry),
+  ].filter(Boolean);
+  if (!sections.length) {
+    const empty = document.createElement('p');
+    empty.className = 'tool-catalog-diff-empty';
+    empty.textContent = '两个版本的工具和参数没有变化。';
+    container.append(empty);
+    return;
+  }
+  const snapshot = payload.snapshot;
+  if (snapshot) {
+    const intro = document.createElement('p');
+    intro.className = 'tool-catalog-diff-intro';
+    intro.textContent = `对照快照：${snapshot.serverName || snapshot.serverId} · ${formatSnapshotTime(snapshot.createdAt)}`;
+    container.append(intro);
+  }
+  container.append(...sections);
+}
+
+async function saveCatalogSnapshot() {
+  const profile = selectedProfile();
+  if (!profile || !selectedProfileIsConnected()) {
+    setSnapshotStatus('请先连接要保存快照的服务器。', true);
+    return;
+  }
+  const button = byId('tool-catalog-save-snapshot');
+  button.disabled = true;
+  button.textContent = '正在保存…';
+  try {
+    const payload = await catalogApi('/api/tool-catalog/snapshots', {
+      method: 'POST',
+      body: JSON.stringify({ serverId: profile.id }),
+    });
+    const snapshot = payload.snapshot || payload;
+    await loadCatalogSnapshots(snapshot.id || '');
+    setSnapshotStatus(`已保存“${snapshot.serverName || profile.name}”快照（${formatSnapshotTime(snapshot.createdAt)}）。`);
+  } catch (error) {
+    setSnapshotStatus(`保存快照失败：${error instanceof Error ? error.message : '未知错误'}`, true);
+  } finally {
+    button.textContent = '保存当前快照';
+    renderSnapshotActions();
+  }
+}
+
+async function compareCatalogSnapshot() {
+  const snapshotId = byId('tool-catalog-snapshot').value;
+  const profileId = selectedProfile()?.id;
+  if (!snapshotId || !selectedProfileIsConnected()) {
+    setSnapshotStatus('请选择快照，并确认对应服务器已连接。', true);
+    return;
+  }
+  const button = byId('tool-catalog-compare-snapshot');
+  button.disabled = true;
+  button.textContent = '正在对照…';
+  byId('tool-catalog-diff').replaceChildren();
+  setSnapshotStatus('正在读取当前工具清单并与快照比较…');
+  try {
+    const payload = await catalogApi(`/api/tool-catalog/snapshots/${encodeURIComponent(snapshotId)}/diff`);
+    if (byId('tool-catalog-snapshot').value !== snapshotId || selectedProfile()?.id !== profileId) return;
+    renderCatalogDiff(payload);
+    setSnapshotStatus('对照完成。比较过程只读取工具清单，没有执行工具。');
+  } catch (error) {
+    setSnapshotStatus(`对照失败：${error instanceof Error ? error.message : '未知错误'}`, true);
+  } finally {
+    button.textContent = '查看差异';
+    renderSnapshotActions();
+  }
 }
 
 async function exportToolCatalog() {
@@ -1977,7 +2198,9 @@ async function refreshCatalog() {
     favorites = new Set(favoriteEntries.map((favorite) => favoriteId(favorite.serverId, favorite.toolName)));
     if (!tools.some((tool) => toolId(tool) === selectedId)) selectedId = tools[0] ? toolId(tools[0]) : '';
     renderProfiles();
+    renderSnapshotActions();
     render();
+    await loadCatalogSnapshots(byId('tool-catalog-snapshot').value);
     setNotice('');
   } catch (error) {
     setNotice(error instanceof Error ? error.message : '无法加载已连接的工具目录。', true);
@@ -2100,6 +2323,10 @@ for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-
 byId('tool-catalog-refresh').addEventListener('click', refreshCatalog);
 byId('tool-catalog-connect-button').addEventListener('click', connectProfile);
 byId('tool-catalog-export').addEventListener('click', exportToolCatalog);
+byId('tool-catalog-profile').addEventListener('change', () => { void loadCatalogSnapshots(); });
+byId('tool-catalog-snapshot').addEventListener('change', renderSnapshotActions);
+byId('tool-catalog-save-snapshot').addEventListener('click', saveCatalogSnapshot);
+byId('tool-catalog-compare-snapshot').addEventListener('click', compareCatalogSnapshot);
 byId('tool-catalog-search').addEventListener('input', renderList);
 byId('tool-catalog-filters').addEventListener('click', (event) => {
   const button = event.target.closest('[data-filter]');

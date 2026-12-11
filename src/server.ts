@@ -46,6 +46,7 @@ import { mountToolChains } from "./tool_chains/router.js";
 import { mountToolForms } from "./tool_forms/router.js";
 import { mountToolFavorites } from "./tool_favorites/router.js";
 import { mountToolFormPresets } from "./tool_parameter_presets/router.js";
+import { mountToolCatalogDiff } from "./tool_catalog_diff/router.js";
 import type { ConnectionProfile } from "./connection_playground/router.js";
 
 const require = createRequire(import.meta.url);
@@ -187,6 +188,21 @@ async function main(): Promise<void> {
   const currentProfile = (): ConnectionProfile | undefined => client && options.command
     ? cliProfile()
     : playground.getActiveProfile();
+  mountToolCatalogDiff(app, path.resolve(process.cwd(), ".tmp"), (serverId) => {
+    const connected = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
+    if (connected) return {
+      id: connected.profile.id,
+      name: connected.profile.name,
+      listTools: () => listAllTools(connected.client),
+    };
+    const commandLineProfile = cliProfile();
+    if (client && commandLineProfile?.id === serverId) return {
+      id: commandLineProfile.id,
+      name: commandLineProfile.name,
+      listTools: () => listAllTools(client!),
+    };
+    return undefined;
+  });
   mountToolForms(
     app,
     (serverId) => playground.getConnectedClients().find(({ profile }) => profile.id === serverId)?.client
@@ -643,6 +659,17 @@ async function main(): Promise<void> {
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
+}
+
+async function listAllTools(targetClient: Client): Promise<Awaited<ReturnType<Client["listTools"]>>["tools"]> {
+  const tools: Awaited<ReturnType<Client["listTools"]>>["tools"] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await targetClient.listTools(cursor ? { cursor } : undefined);
+    tools.push(...page.tools);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tools;
 }
 
 function errorMessage(error: unknown): string {
