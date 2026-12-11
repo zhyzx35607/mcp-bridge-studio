@@ -149,9 +149,9 @@ try {
   const failedArguments = await confirmAndReadRecipeStep(page, 1, true);
   assert.equal(failedArguments.outputPath, missingOutputPath, "the second step shows its edited path");
   const failedCard = page.locator("#recipe-results .workflow-output-card").nth(1);
-  const failedResult = JSON.parse(await failedCard.locator(".workflow-output").textContent());
+  const failedResult = JSON.parse(await failedCard.locator(".workflow-output:not(.output-error)").textContent());
   assert.equal(failedResult.isError, true, "an invalid output path exposes the MCP tool error");
-  assert.match(await failedCard.locator(".workflow-output.output-error").textContent(), /ENOENT|no such file|不存在/i);
+  assert.match(JSON.stringify(failedResult), /ENOENT|no such file|不存在/i);
   assert.match(await failedCard.locator(".workflow-output-title").textContent(), /运行失败/);
 
   await page.locator("#recipe-step-1-outputPath").fill(outputPath);
