@@ -71,7 +71,13 @@ fixtureApp.all("/mcp", async (request, response, next) => {
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const { name, style } = params.arguments ?? {};
     const greeting = style === "formal" ? `Good day, ${name}.` : `Hello, ${name}!`;
-    return { content: [{ type: "text", text: greeting }], structuredContent: { greeting, name, style } };
+    return {
+      content: [
+        { type: "text", text: greeting },
+        { type: "text", text: JSON.stringify({ apiKey: "mcp-text-secret-value", password: "mcp-text-password" }) },
+      ],
+      structuredContent: { greeting, name, style },
+    };
   });
   try {
     await transport.handleRequest(request, response, request.body);
@@ -146,6 +152,8 @@ try {
   assert.match(exported.description, /连接方式：Streamable HTTP/);
   assert.match(exported.description, /实际参数：[\s\S]*"name": "Mira"[\s\S]*"style": "warm"/);
   assert.match(exported.description, /调用结果：[\s\S]*Hello, Mira!/);
+  assert.match(exported.description, /<已隐藏>/, "JSON credentials inside MCP text results are redacted");
+  assert.doesNotMatch(exported.description, /mcp-text-secret-value|mcp-text-password/, "the explanation never exposes text-embedded credentials");
   assert.match(exported.command, new RegExp(fixtureUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the command targets the connected MCP endpoint");
   assert.match(exported.command, /"method":"tools\/call"/);
   assert.match(exported.command, /"name":"compose_greeting"/);

@@ -46,6 +46,9 @@ function sanitizeText(value: string): string {
   return value
     .replace(/\bBearer\s+[^\s,;"']+/gi, `Bearer ${hiddenValue}`)
     .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9_-]{12,})\b/gi, hiddenValue)
+    .replace(/(["'])([a-z][a-z0-9_.-]*)\1(\s*:\s*)("(?:\\.|[^"\\])*"|'[^']*')/gi,
+      (match, quote: string, name: string, separator: string) =>
+        isSecretName(name) ? `${quote}${name}${quote}${separator}${JSON.stringify(hiddenValue)}` : match)
     .replace(/(^|[=,;\s])([a-z_][a-z0-9_.-]*)(\s*=\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi,
       (match, boundary: string, name: string, assignment: string, assignedValue: string) =>
         isSecretName(name) ? `${boundary}${name}${assignment}${hiddenValue}` : match)
