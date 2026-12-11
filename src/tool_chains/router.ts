@@ -107,6 +107,56 @@ export function createToolChainsRouter(
         response.status(404).json({ error: "未找到该工具流程。" });
         return;
       }
+      const fromStepId = request.body?.fromStepId;
+      let startIndex = 0;
+      const priorResults: Record<string, unknown> = {};
+      const previousRun = chain.lastRun;
+      const workflow: WorkflowDefinition = {
+        id: chain.id,
+        name: chain.name,
+        inputs: [],
+        steps: chain.steps,
+      };
+      if (fromStepId !== undefined) {
+        if (typeof fromStepId !== "string" || !fromStepId.trim()) {
+          response.status(400).json({ error: "重试步骤必须是有效的步骤 ID。" });
+          return;
+        }
+        startIndex = chain.steps.findIndex((step) => step.id === fromStepId);
+        if (
+          startIndex < 0 ||
+          !previousRun ||
+          previousRun.serverId !== chain.serverId ||
+          previousRun.status !== "failed"
+        ) {
+          response.status(409).json({ error: "只能从上次运行失败的步骤继续。" });
+          return;
+        }
+        if (previousRun.steps[startIndex]?.stepId !== fromStepId || previousRun.steps[startIndex]?.status !== "failed") {
+          response.status(409).json({ error: "所选步骤不是上次运行中的失败步骤。" });
+          return;
+        }
+        for (let index = 0; index < startIndex; index += 1) {
+          const step = chain.steps[index]!;
+          const previousStepRun = previousRun.steps[index];
+          if (
+            !previousStepRun ||
+            previousStepRun.stepId !== step.id ||
+            previousStepRun.tool !== step.tool ||
+            previousStepRun.status !== "success" ||
+            !Object.hasOwn(previousStepRun, "result")
+          ) {
+            response.status(409).json({ error: "失败步骤之前的步骤结果已不完整，请重新运行整个流程。" });
+            return;
+          }
+          const currentArguments = resolveStepArguments(workflow, step.id, {}, priorResults);
+          if (!sameJsonValue(currentArguments, previousStepRun.arguments)) {
+            response.status(409).json({ error: "失败步骤之前的参数已更改，请重新运行整个流程。" });
+            return;
+          }
+          priorResults[step.id] = previousStepRun.result;
+        }
+      }
       const client = getClientForServer(chain.serverId);
       if (!client) {
         response.status(409).json({ error: "请先连接流程所用的 MCP 服务器。" });
@@ -121,25 +171,21 @@ export function createToolChainsRouter(
 
       const run: ToolChainRun = {
         id: randomUUID(),
+        serverId: chain.serverId,
         status: "running",
         startedAt: new Date().toISOString(),
-        steps: chain.steps.map((step): ToolChainStepRun => ({
+        steps: chain.steps.map((step, index): ToolChainStepRun => ({
+          ...(index < startIndex && previousRun ? previousRun.steps[index] : {}),
           stepId: step.id,
           tool: step.tool,
-          status: "pending",
+          status: index < startIndex ? "success" : "pending",
         })),
       };
-      const workflow: WorkflowDefinition = {
-        id: chain.id,
-        name: chain.name,
-        inputs: [],
-        steps: chain.steps,
-      };
-      const priorResults: Record<string, unknown> = {};
       const serverName = getServerName(chain.serverId)?.trim() || client.getServerVersion()?.name || chain.serverId;
       await chains.saveRun(id, run);
 
       for (const [index, step] of chain.steps.entries()) {
+        if (index < startIndex) continue;
         const stepRun = run.steps[index]!;
         stepRun.status = "running";
         stepRun.startedAt = new Date().toISOString();
@@ -244,6 +290,10 @@ function textFromResult(value: unknown): string {
     .filter((item) => isRecord(item) && item.type === "text" && typeof item.text === "string")
     .map((item) => (item as { text: string }).text)
     .join("\n");
+}
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function errorMessage(error: unknown): string {

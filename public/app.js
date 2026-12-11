@@ -495,6 +495,20 @@ function renderToolList(errorMessage = '') {
     row.append(button);
     if (activeCatalog === 'tools' && tool.name) {
       const serverId = activeProfile?.id || activeProfile?.name || '';
+      const addToChain = document.createElement('button');
+      addToChain.type = 'button';
+      addToChain.className = 'tool-chain-add';
+      addToChain.textContent = '+';
+      addToChain.setAttribute('aria-label', `加入工具流程 ${tool.name}`);
+      addToChain.title = '加入工具流程';
+      addToChain.disabled = !connectionActive || !serverId;
+      addToChain.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('tool-chain:add-tool', {
+          detail: { serverId, toolName: tool.name },
+        }));
+      });
+      row.append(addToChain);
+
       const favoriteId = toolFavoriteId(serverId, tool.name);
       const isFavorite = Boolean(serverId) && toolFavorites.has(favoriteId);
       const favorite = document.createElement('button');

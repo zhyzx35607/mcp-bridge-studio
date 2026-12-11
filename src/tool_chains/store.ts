@@ -19,6 +19,7 @@ export type ToolChainStepRun = {
 
 export type ToolChainRun = {
   id: string;
+  serverId: string;
   status: "running" | "success" | "failed";
   startedAt: string;
   completedAt?: string;
@@ -58,6 +59,9 @@ function normalizeDefinition(value: unknown, id?: string, createdAt?: string): O
     inputs: Array.isArray(input.inputs) ? input.inputs : [],
     steps,
   });
+  if (normalizedWorkflow.steps.length < 2 || normalizedWorkflow.steps.length > 4) {
+    throw new Error("工具流程需要包含 2 到 4 个步骤。");
+  }
   const now = new Date().toISOString();
   return {
     id: normalizedWorkflow.id,
@@ -135,7 +139,7 @@ export class ToolChainStore {
       const updated: ToolChain = {
         ...normalized,
         updatedAt: new Date().toISOString(),
-        ...(previous.lastRun ? { lastRun: previous.lastRun } : {}),
+        ...(previous.lastRun && previous.serverId === normalized.serverId ? { lastRun: previous.lastRun } : {}),
       };
       chains[index] = updated;
       await this.write(chains);

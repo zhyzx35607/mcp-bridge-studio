@@ -101,6 +101,7 @@ function renderSaved(selectedId = state.selectedId) {
   for (const chain of state.chains) select.append(new Option(chain.name, chain.id));
   select.value = state.chains.some(({ id }) => id === selectedId) ? selectedId : '';
   state.selectedId = select.value;
+  select.disabled = state.running;
   byId('tool-chains-rename').disabled = !state.selectedId || state.running;
   byId('tool-chains-delete').disabled = !state.selectedId || state.running;
 }
@@ -122,7 +123,7 @@ function refreshReferenceSteps() {
 function updateStepCount() {
   const count = state.chain.steps.length;
   byId('tool-chains-step-count').textContent = `${count} 步`;
-  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length;
+  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length || count >= 4;
 }
 
 function renderSteps() {
@@ -158,6 +159,24 @@ function renderSteps() {
     titleText.append(element('strong', '', step.tool || '选择工具'), element('span', 'workflow-step-id', step.id));
     title.append(titleText);
     const controls = element('div', 'workflow-step-controls');
+    const moveUp = element('button', 'workflow-icon-button', '↑');
+    moveUp.type = 'button';
+    moveUp.title = '上移步骤';
+    moveUp.setAttribute('aria-label', `上移第 ${index + 1} 步`);
+    moveUp.disabled = state.running || index === 0;
+    moveUp.addEventListener('click', (event) => {
+      event.stopPropagation();
+      moveStep(index, -1);
+    });
+    const moveDown = element('button', 'workflow-icon-button', '↓');
+    moveDown.type = 'button';
+    moveDown.title = '下移步骤';
+    moveDown.setAttribute('aria-label', `下移第 ${index + 1} 步`);
+    moveDown.disabled = state.running || index === state.chain.steps.length - 1;
+    moveDown.addEventListener('click', (event) => {
+      event.stopPropagation();
+      moveStep(index, 1);
+    });
     const remove = element('button', 'workflow-icon-button', '×');
     remove.type = 'button';
     remove.title = '删除步骤';
@@ -169,7 +188,7 @@ function renderSteps() {
       if (state.activeStepId === step.id) state.activeStepId = state.chain.steps[Math.max(0, index - 1)]?.id || '';
       renderSteps();
     });
-    controls.append(remove);
+    controls.append(moveUp, moveDown, remove);
     head.append(title, controls);
 
     const picker = document.createElement('select');
@@ -211,7 +230,7 @@ function defaultArguments(tool) {
 }
 
 function readSteps() {
-  return [...byId('tool-chains-steps').querySelectorAll('.tool-chain-step')].map((row, index) => {
+  const steps = [...byId('tool-chains-steps').querySelectorAll('.tool-chain-step')].map((row, index) => {
     const tool = row.querySelector('[data-step-tool]').value;
     if (!tool) throw new Error(`请选择第 ${index + 1} 步的工具。`);
     let args;
@@ -223,6 +242,25 @@ function readSteps() {
     if (!isRecord(args)) throw new Error(`第 ${index + 1} 步的参数必须是 JSON 对象。`);
     return { id: row.dataset.stepId, tool, arguments: args };
   });
+  const stepIndices = new Map(steps.map((step, index) => [step.id, index]));
+  const findReferences = (value, found = []) => {
+    if (Array.isArray(value)) {
+      for (const item of value) findReferences(item, found);
+    } else if (isRecord(value)) {
+      if (typeof value.$step === 'string') found.push(value.$step);
+      else for (const item of Object.values(value)) findReferences(item, found);
+    }
+    return found;
+  };
+  steps.forEach((step, index) => {
+    for (const sourceId of findReferences(step.arguments)) {
+      const sourceIndex = stepIndices.get(sourceId);
+      if (sourceIndex === undefined || sourceIndex >= index) {
+        throw new Error(`第 ${index + 1} 步引用的结果必须来自它之前的步骤；请调整顺序或更新引用。`);
+      }
+    }
+  });
+  return steps;
 }
 
 function readForm() {
@@ -231,7 +269,7 @@ function readForm() {
   const serverId = byId('tool-chains-server').value;
   if (!serverId) throw new Error('请选择一个已连接的 MCP 服务器。');
   const steps = readSteps();
-  if (!steps.length) throw new Error('请至少添加一个工具步骤后再保存。');
+  if (steps.length < 2 || steps.length > 4) throw new Error('工具流程需要包含 2 到 4 个步骤。');
   state.chain = { ...state.chain, name, serverId, steps };
   return state.chain;
 }
@@ -252,6 +290,10 @@ function addStep() {
     setNotice('当前服务器没有可用工具。', true);
     return;
   }
+  if (state.chain.steps.length >= 4) {
+    setNotice('一个工具流程最多包含 4 个步骤。', true);
+    return;
+  }
   if (state.chain.steps.length) {
     try {
       state.chain.steps = readSteps();
@@ -265,6 +307,56 @@ function addStep() {
   state.chain.steps.push(step);
   state.activeStepId = step.id;
   renderSteps();
+}
+
+async function addToolFromCatalog({ serverId, toolName } = {}) {
+  try {
+    if (state.running) throw new Error('流程正在运行，暂时无法添加工具。');
+    if (!serverId || !toolName) throw new Error('无法识别要加入流程的工具。');
+    if (state.selectedId) {
+      startNewChain();
+    } else if (state.chain.steps.length) {
+      // Preserve edits made in the step cards before refreshContext redraws them.
+      state.chain = {
+        ...state.chain,
+        name: byId('tool-chains-name').value.trim() || state.chain.name,
+        serverId: byId('tool-chains-server').value || state.chain.serverId,
+        steps: readSteps(),
+      };
+    }
+    await refreshContext();
+    if (!state.sessions.some(({ id }) => id === serverId)) throw new Error('请先连接该工具所属的 MCP 服务器。');
+    const tool = state.tools.find((entry) => entry.serverId === serverId && entry.name === toolName);
+    if (!tool) throw new Error(`服务器当前没有可用工具“${toolName}”。`);
+
+    if (state.chain.steps.length && state.chain.serverId !== serverId) startNewChain();
+    if (state.chain.steps.length >= 4) throw new Error('一个工具流程最多包含 4 个步骤。');
+    if (state.chain.steps.length) state.chain.steps = readSteps();
+
+    state.chain.serverId = serverId;
+    const step = { id: makeId('step'), tool: tool.name, arguments: defaultArguments(tool) };
+    state.chain.steps.push(step);
+    state.activeStepId = step.id;
+    renderServers();
+    writeDetails();
+    byId('tool-chains-tab').click();
+    setNotice(`已将“${tool.name}”加入工具流程；可继续添加步骤、调整顺序并保存。`);
+  } catch (error) {
+    setNotice(error instanceof Error ? error.message : '无法将工具加入流程。', true);
+  }
+}
+
+function moveStep(index, offset) {
+  try {
+    const steps = readSteps();
+    const target = index + offset;
+    if (target < 0 || target >= steps.length) return;
+    [steps[index], steps[target]] = [steps[target], steps[index]];
+    state.chain.steps = steps;
+    renderSteps();
+  } catch (error) {
+    setNotice(error.message, true);
+  }
 }
 
 function insertReference() {
@@ -318,7 +410,12 @@ function renderResults(run) {
     host.append(element('div', 'workflow-result-placeholder', '运行流程后可查看每一步发送的参数、调用结果和失败原因。'));
     return;
   }
-  byId('tool-chains-run-state').textContent = runStatusLabel(run.status);
+  const total = state.chain.steps.length;
+  const completed = (run.steps || []).filter((entry) => entry.status === 'success').length;
+  const activeIndex = (run.steps || []).findIndex((entry) => entry.status === 'running');
+  byId('tool-chains-run-state').textContent = run.status === 'running'
+    ? (activeIndex >= 0 ? `第 ${activeIndex + 1}/${total} 步运行中` : `${completed}/${total} 步已完成`)
+    : `${runStatusLabel(run.status)} · ${completed}/${total} 步成功`;
   const stepsById = new Map(state.chain.steps.map((step, index) => [step.id, { step, index }]));
   for (const entry of run.steps || []) {
     const metadata = stepsById.get(entry.stepId);
@@ -328,9 +425,20 @@ function renderResults(run) {
     if (entry.error) card.append(element('p', 'tool-chain-error', entry.error));
     const details = element('details', 'workflow-result-details');
     const summary = element('summary', '', '已发送的参数');
+    details.open = true;
     details.append(summary, element('pre', '', JSON.stringify(entry.arguments ?? {}, null, 2)));
     card.append(details);
     if (entry.result !== undefined) card.append(element('pre', 'workflow-output', JSON.stringify(entry.result, null, 2)));
+    if (entry.durationMs !== undefined) card.append(element('p', 'workflow-result-meta', `耗时 ${entry.durationMs} 毫秒`));
+    if (entry.status === 'failed' && run.status === 'failed') {
+      const retry = element('button', 'workflow-button secondary small', '重新运行此步骤');
+      retry.type = 'button';
+      retry.dataset.retryStep = entry.stepId;
+      retry.setAttribute('aria-label', `重新运行第 ${index + 1} 步 ${entry.tool}`);
+      retry.disabled = state.running;
+      retry.addEventListener('click', () => void runChain({ fromStepId: entry.stepId }));
+      card.append(retry);
+    }
     host.append(card);
   }
   if (!run.steps?.length) host.append(element('div', 'workflow-result-placeholder', '流程没有返回步骤结果。'));
@@ -341,7 +449,10 @@ function renderRunState() {
   byId('tool-chains-save').disabled = state.running;
   byId('tool-chains-rename').disabled = state.running || !state.selectedId;
   byId('tool-chains-delete').disabled = state.running || !state.selectedId;
-  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length;
+  byId('tool-chains-add-step').disabled = state.running || !toolListFor().length || state.chain.steps.length >= 4;
+  byId('tool-chains-saved').disabled = state.running;
+  byId('tool-chains-new').disabled = state.running;
+  byId('tool-chains-server').disabled = state.running;
 }
 
 async function saveChain() {
@@ -423,22 +534,90 @@ function startNewChain() {
   renderRunState();
 }
 
-async function runChain() {
+async function runChain({ fromStepId } = {}) {
+  let chainId = '';
+  let previousRun;
+  let optimisticStarted = false;
+  let requestCompleted = false;
   try {
     if (!state.selectedId) throw new Error('请先保存工具流程，再运行。');
+    chainId = state.selectedId;
+    const currentRun = state.chain.lastRun;
+    previousRun = currentRun;
+    if (fromStepId && currentRun?.status === 'failed') {
+      const retryIndex = currentRun.steps.findIndex((entry) => entry.stepId === fromStepId && entry.status === 'failed');
+      if (retryIndex >= 0) {
+        state.chain.lastRun = {
+          ...currentRun,
+          status: 'running',
+          steps: currentRun.steps.map((entry, index) => index < retryIndex ? entry : {
+            stepId: entry.stepId,
+            tool: entry.tool,
+            status: index === retryIndex ? 'running' : 'pending',
+            ...(index === retryIndex ? { startedAt: new Date().toISOString() } : {}),
+          }),
+        };
+      }
+    } else if (!fromStepId) {
+      state.chain.lastRun = {
+        id: 'starting',
+        status: 'running',
+        startedAt: new Date().toISOString(),
+        steps: state.chain.steps.map((step) => ({ stepId: step.id, tool: step.tool, status: 'pending' })),
+      };
+    }
+    optimisticStarted = true;
     state.running = true;
     renderRunState();
-    const payload = await api(`/api/tool-chains/${encodeURIComponent(state.selectedId)}/run`, { method: 'POST' });
-    state.chain = payload.chain;
-    renderResults(payload.chain.lastRun);
+    renderResults(state.chain.lastRun);
+    let finished = false;
+    const runRequest = api(`/api/tool-chains/${encodeURIComponent(chainId)}/run`, {
+      method: 'POST',
+      ...(fromStepId ? { body: { fromStepId } } : {}),
+    }).then((payload) => {
+      finished = true;
+      return { payload };
+    }, (error) => {
+      finished = true;
+      return { error };
+    });
+    while (!finished) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      try {
+        const progress = await api(`/api/tool-chains/${encodeURIComponent(chainId)}`);
+        if (progress.chain?.lastRun && state.selectedId === chainId) {
+          state.chain = progress.chain;
+          renderResults(progress.chain.lastRun);
+        }
+      } catch { /* The final run response below reports request errors. */ }
+    }
+    const outcome = await runRequest;
+    if (outcome.error) throw outcome.error;
+    requestCompleted = true;
+    const payload = outcome.payload;
+    if (state.selectedId === chainId) state.chain = payload.chain;
+    if (state.selectedId === chainId) renderResults(payload.chain.lastRun);
     if (payload.chain.lastRun?.status === 'failed') setNotice('流程已运行，但有步骤失败。', true);
     else setNotice('工具流程运行完成。');
     await refreshChains(state.selectedId);
   } catch (error) {
+    if (optimisticStarted && !requestCompleted && state.selectedId === chainId) {
+      try {
+        const latest = await api(`/api/tool-chains/${encodeURIComponent(chainId)}`);
+        if (state.selectedId === chainId && latest.chain) {
+          state.chain = latest.chain;
+          if (!latest.chain.lastRun) state.chain.lastRun = previousRun;
+        }
+      } catch {
+        if (state.selectedId === chainId) state.chain.lastRun = previousRun;
+      }
+      if (state.selectedId === chainId) renderResults(state.chain.lastRun);
+    }
     setNotice(`无法运行工具流程：${error.message}`, true);
   } finally {
     state.running = false;
     renderRunState();
+    renderResults(state.chain.lastRun);
   }
 }
 
@@ -467,6 +646,7 @@ function bind() {
   byId('tool-chains-add-step').addEventListener('click', addStep);
   byId('tool-chains-insert-reference').addEventListener('click', insertReference);
   byId('tool-chains-run').addEventListener('click', () => void runChain());
+  window.addEventListener('tool-chain:add-tool', (event) => void addToolFromCatalog(event.detail));
 }
 
 bind();
