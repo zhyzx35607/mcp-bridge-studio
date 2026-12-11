@@ -17,7 +17,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
       - run: npm run test:resource-packs-exports
       - run: npm run test:tool-recipes
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs

@@ -93,8 +93,14 @@ try {
   assert.match(await page.locator("#tool-catalog-detail").textContent(), /必填/);
   assert.ok(await page.locator(".tool-catalog-example").count(), "the detail view provides practical argument examples");
   assert.equal(await page.locator("[data-call-snippets]").isVisible(), false, "reusable snippets are shown after a successful call");
+  const favoriteResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/tool-favorites") && response.request().method() === "POST");
   await page.locator(".tool-catalog-detail-favorite").click();
+  const favoriteResponse = await favoriteResponsePromise;
+  assert.equal(favoriteResponse.status(), 201, "the catalog tool is persisted as a favorite");
+  await page.locator('.tool-catalog-detail-favorite[aria-pressed="true"]').waitFor();
   await page.locator('#tool-catalog-filters [data-filter="favorites"]').click();
+  await page.locator(".tool-catalog-item").waitFor({ state: "visible" });
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "favorites filter shows the favorited tool");
   await page.locator('#tool-catalog-filters [data-filter="all"]').click();
 
