@@ -344,9 +344,13 @@ async function renameSavedConnection(connection) {
   const name = window.prompt('输入新的连接名称', connection.name)?.trim();
   if (!name || name === connection.name) return;
   try {
-    await api(`/api/connections/${encodeURIComponent(connection.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+    const payload = await api(`/api/connections/${encodeURIComponent(connection.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
     await loadProfiles();
-    if (activeProfile?.id === connection.id) activeProfile = { ...activeProfile, name };
+    if (payload.connection && byId('saved-profile').value === connection.id) fillProfile(payload.connection);
+    if (activeProfile?.id === connection.id) {
+      activeProfile = payload.connection || { ...activeProfile, name };
+      setConnection(connectionActive ? 'connected' : 'idle', connectionActive ? '已连接' : '连接服务器');
+    }
     byId('connection-hint').textContent = `已将连接重命名为「${name}」。`;
   } catch (error) {
     showPageError(`无法重命名连接。${error instanceof Error ? error.message : ''}`);

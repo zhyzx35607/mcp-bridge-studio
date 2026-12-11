@@ -461,6 +461,7 @@ npm run smoke:tool-chains
 npm run smoke:tool-workflows
 npm run test:workflow
 npm run test:playground
+npm run smoke:connections
 npm run test:protocol
 npm run test:resource-packs-exports
 npm run smoke:resource-packs
