@@ -27,6 +27,7 @@ let lastRequest = '';
 let lastToolCall = null;
 let rawResult = '';
 let currentToolSnippets = null;
+let currentCurlExport = null;
 let currentSnippetLanguage = 'python';
 let activeCall = 0;
 let recentCalls = [];
@@ -1780,6 +1781,13 @@ function resetResult() {
   byId('result-kind').textContent = '暂无结果';
   byId('record-tool-step').disabled = true;
   byId('copy-result').classList.add('hidden');
+  byId('generate-curl-export').classList.add('hidden');
+  byId('generate-curl-export').textContent = '生成 HTTP 请求示例';
+  byId('generate-curl-export').setAttribute('aria-expanded', 'false');
+  byId('curl-command-export').classList.add('hidden');
+  byId('curl-command-code').textContent = '';
+  byId('curl-export-description').textContent = '';
+  currentCurlExport = null;
   byId('request-details').classList.add('hidden');
   byId('result-duration').textContent = '';
   lastOutput = '';
@@ -1813,6 +1821,20 @@ function showToolSnippets(snippets) {
   updateSnippetLanguageButtons();
 }
 
+function showCurlCommandExport(curlExport) {
+  currentCurlExport = curlExport && typeof curlExport.description === 'string' ? curlExport : null;
+  const command = typeof currentCurlExport?.command === 'string' ? currentCurlExport.command : '';
+  byId('generate-curl-export').classList.toggle('hidden', !currentCurlExport);
+  byId('generate-curl-export').textContent = '生成 HTTP 请求示例';
+  byId('generate-curl-export').setAttribute('aria-expanded', 'false');
+  byId('curl-command-export').classList.add('hidden');
+  byId('curl-export-description').textContent = currentCurlExport?.description || '';
+  byId('curl-command-code').textContent = command;
+  byId('curl-command-code').classList.toggle('hidden', !command);
+  byId('curl-export-unsupported').classList.toggle('hidden', Boolean(command));
+  byId('copy-curl-command').classList.toggle('hidden', !command);
+}
+
 function formatMediaSize(sizeBytes) {
   if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return '';
   if (sizeBytes < 1024) return `${sizeBytes} B`;
@@ -1841,7 +1863,7 @@ function appendMediaInfo(block, media, mimeType) {
   block.append(download);
 }
 
-function renderResult(result, request, durationMs, artifacts = [], mediaResults = [], snippets = null) {
+function renderResult(result, request, durationMs, artifacts = [], mediaResults = [], snippets = null, curlExport = null) {
   const content = byId('result-content');
   content.replaceChildren();
   const outputStrings = [];
@@ -2009,6 +2031,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
   byId('copy-result').classList.toggle('hidden', !lastOutput);
   const hasSnippets = !reportedError && typeof snippets?.python === 'string' && typeof snippets?.typescript === 'string';
   showToolSnippets(hasSnippets ? snippets : null);
+  showCurlCommandExport(reportedError ? null : curlExport);
   setResultState(reportedError ? 'error' : 'success', reportedError ? '工具错误' : '已完成');
 }
 
@@ -2051,7 +2074,7 @@ async function runTool(event) {
         durationMs: payload.durationMs ?? 0,
         isError: result?.isError === true,
       };
-      renderResult(result, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets);
+      renderResult(result, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets, payload.curlExport);
       byId('record-tool-step').disabled = false;
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
       await refreshGallery();
@@ -2074,6 +2097,7 @@ async function runTool(event) {
     lastOutput = pre.textContent;
     byId('result-duration').textContent = '';
     byId('copy-result').classList.remove('hidden');
+    showCurlCommandExport(null);
     setResultState('error', '失败');
   } finally {
     if (requestId === activeCall) {
@@ -2615,6 +2639,16 @@ document.querySelectorAll('#tool-snippet-export [data-snippet-language]').forEac
 });
 byId('copy-tool-snippet').addEventListener('click', (event) => {
   copyText(byId('tool-snippet-code').textContent, event.currentTarget, '复制示例 ', ['已复制 ', '复制失败 ']);
+});
+byId('generate-curl-export').addEventListener('click', (event) => {
+  const section = byId('curl-command-export');
+  const expanded = section.classList.toggle('hidden') === false;
+  event.currentTarget.textContent = expanded ? '收起 HTTP 示例' : '生成 HTTP 请求示例';
+  event.currentTarget.setAttribute('aria-expanded', String(expanded));
+});
+byId('copy-curl-command').addEventListener('click', (event) => {
+  if (!currentCurlExport?.command) return;
+  copyText(currentCurlExport.command, event.currentTarget, '复制 curl 命令 ', ['已复制 ', '复制失败 ']);
 });
 byId('copy-result').addEventListener('click', async () => {
   if (!lastOutput) return;

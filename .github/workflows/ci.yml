@@ -35,6 +35,7 @@ jobs:
       - run: npm run smoke:tool-batch
       - run: npm run smoke:tool-media-results
       - run: npm run smoke:tool-snippet-export
+      - run: npm run smoke:curl-command-export
       - run: npm run typecheck
       - run: node scripts/smoke-tool-recipes.mjs
       - run: npm run smoke:resource-packs

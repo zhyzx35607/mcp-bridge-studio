@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ArtifactStore } from "../artifact_gallery/store.js";
 import { ToolMediaResultStore } from "../tool_media_results/store.js";
 import { generateToolSnippets } from "../tool_snippet_export/snippets.js";
+import { generateCurlCommandExport } from "../curl_command_export/generator.js";
 import type { ToolCallHistoryInput } from "../tool_call_history/store.js";
 
 type ToolCallHistoryLogger = (call: ToolCallHistoryInput) => void | Promise<void>;
@@ -392,6 +393,9 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
         ...(result.isError === true
           ? {}
           : { snippets: generateToolSnippets(name, args as Record<string, unknown>, connection.profile) }),
+        ...(result.isError === true
+          ? {}
+          : { curlExport: generateCurlCommandExport(name, args as Record<string, unknown>, result, connection.profile) }),
       });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;

@@ -36,6 +36,7 @@ import { ToolMediaResultStore } from "./tool_media_results/store.js";
 import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
 import { mountResourceBrowser } from "./resource_browser/router.js";
 import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
+import { generateCurlCommandExport } from "./curl_command_export/generator.js";
 import { renderServerToolCatalogMarkdown } from "./server_tool_catalog/markdown.js";
 import { ToolCallHistoryStore, type ToolCallHistoryEntry, type ToolCallHistoryInput } from "./tool_call_history/store.js";
 import { mountToolCallHistory } from "./tool_call_history/router.js";
@@ -388,6 +389,7 @@ async function main(): Promise<void> {
         artifacts: artifacts.capture(name, result),
         media: toolMedia.capture(name, result),
         ...(profile && result.isError !== true ? { snippets: generateToolSnippets(name, args, profile) } : {}),
+        ...(profile && result.isError !== true ? { curlExport: generateCurlCommandExport(name, args, result, profile) } : {}),
       });
     } catch (error) {
       const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
@@ -434,6 +436,9 @@ async function main(): Promise<void> {
         media: toolMedia.capture(request.params.name, result),
         ...(connectedProfile && result.isError !== true
           ? { snippets: generateToolSnippets(request.params.name, supplied ?? {}, connectedProfile) }
+          : {}),
+        ...(connectedProfile && result.isError !== true
+          ? { curlExport: generateCurlCommandExport(request.params.name, supplied ?? {}, result, connectedProfile) }
           : {}),
       });
     } catch (error) {
