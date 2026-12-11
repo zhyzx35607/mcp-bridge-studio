@@ -36,6 +36,7 @@ import { ToolMediaResultStore } from "./tool_media_results/store.js";
 import { mountToolMediaResults } from "./tool_media_results_ui/router.js";
 import { mountResourceBrowser } from "./resource_browser/router.js";
 import { generateToolSnippets } from "./tool_snippet_export/snippets.js";
+import { renderServerToolCatalogMarkdown } from "./server_tool_catalog/markdown.js";
 import { ToolCallHistoryStore, type ToolCallHistoryEntry, type ToolCallHistoryInput } from "./tool_call_history/store.js";
 import { mountToolCallHistory } from "./tool_call_history/router.js";
 import { mountCallHistorySearch } from "./call_history_search/router.js";
@@ -299,20 +300,38 @@ async function main(): Promise<void> {
     }
   });
 
+  const getToolCatalog = async () => {
+    const entries = await Promise.all(playground.getConnectedClients().map(async ({ profile, client: sessionClient }) => {
+      const { tools } = await sessionClient.listTools();
+      return tools.map((tool) => toCatalogTool(tool, profile.id, profile.name));
+    }));
+    if (client && options.command) {
+      const { tools } = await client.listTools();
+      entries.push(tools.map((tool) => toCatalogTool(tool, `cli-${path.basename(options.command!)}`, path.basename(options.command!))));
+    }
+    if (importedOpenApi) {
+      entries.push(importedOpenApi.tools.map((tool) => toCatalogTool(tool, "openapi", importedOpenApi!.title)));
+    }
+    return entries.flat();
+  };
+
   app.get("/api/tool-catalog", async (_request, response) => {
     try {
-      const entries = await Promise.all(playground.getConnectedClients().map(async ({ profile, client: sessionClient }) => {
-        const { tools } = await sessionClient.listTools();
-        return tools.map((tool) => toCatalogTool(tool, profile.id, profile.name));
-      }));
-      if (client && options.command) {
-        const { tools } = await client.listTools();
-        entries.push(tools.map((tool) => toCatalogTool(tool, `cli-${path.basename(options.command!)}`, path.basename(options.command!))));
-      }
-      if (importedOpenApi) {
-        entries.push(importedOpenApi.tools.map((tool) => toCatalogTool(tool, "openapi", importedOpenApi!.title)));
-      }
-      response.json({ tools: entries.flat() });
+      response.json({ tools: await getToolCatalog() });
+    } catch (error) {
+      response.status(502).json({ error: errorMessage(error) });
+    }
+  });
+
+  app.get("/api/tool-catalog/markdown", async (_request, response) => {
+    try {
+      const tools = await getToolCatalog();
+      response
+        .attachment("MCP工具目录.md")
+        .set("Content-Type", "text/markdown; charset=utf-8")
+        .set("Cache-Control", "no-store")
+        .set("X-Content-Type-Options", "nosniff")
+        .send(renderServerToolCatalogMarkdown(tools));
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
     }

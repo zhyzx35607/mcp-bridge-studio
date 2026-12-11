@@ -107,6 +107,26 @@ function profileOptionLabel(profile) {
   return `${profile.name} · ${profile.transport === 'http' ? 'HTTP' : 'stdio'}`;
 }
 
+async function exportToolCatalog() {
+  try {
+    const response = await fetch('/api/tool-catalog/markdown', { headers: { Accept: 'text/markdown' } });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || `服务器返回了 HTTP ${response.status} 错误。`);
+    }
+    const file = await response.blob();
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'MCP工具目录.md';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setNotice('已导出工具目录 Markdown 文件。');
+  } catch (error) {
+    setNotice(error.message || '导出工具目录失败。', true);
+  }
+}
+
 function renderProfiles() {
   const select = byId('tool-catalog-profile');
   const selected = select.value;
@@ -124,6 +144,7 @@ function renderSessionSummary() {
   const count = tools.length;
   byId('tool-catalog-count').textContent = String(count);
   byId('tool-catalog-favorite-count').textContent = String(favoriteEntries.length);
+  byId('tool-catalog-export').disabled = count === 0;
   const header = document.querySelector('.tool-catalog-heading p');
   const serverCount = sessions.length;
   header.textContent = serverCount
@@ -219,6 +240,12 @@ function createToolRow(tool) {
   const description = document.createElement('span');
   description.className = 'tool-catalog-item-description';
   description.textContent = tool.description || '暂无说明。';
+  const parameterPreview = document.createElement('span');
+  parameterPreview.className = 'tool-catalog-item-description tool-catalog-item-parameters';
+  const parameters = Array.isArray(tool.inputFields) ? tool.inputFields : [];
+  parameterPreview.textContent = parameters.length
+    ? `参数：${parameters.map((field) => `${field.name}${field.required ? '（必填）' : '（选填）'}${field.description ? ` — ${field.description}` : ''}`).join('；')}`
+    : '参数：无需输入。';
   const meta = document.createElement('span');
   meta.className = 'tool-catalog-item-tags';
   for (const tag of tagsFor(tool).slice(0, 3)) {
@@ -226,7 +253,7 @@ function createToolRow(tool) {
     chip.textContent = tag;
     meta.append(chip);
   }
-  select.append(name, server, description, meta);
+  select.append(name, server, description, parameterPreview, meta);
   select.addEventListener('click', () => { selectedId = id; render(); });
   const favorite = document.createElement('button');
   favorite.type = 'button';
@@ -2068,6 +2095,7 @@ for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-
 }
 byId('tool-catalog-refresh').addEventListener('click', refreshCatalog);
 byId('tool-catalog-connect-button').addEventListener('click', connectProfile);
+byId('tool-catalog-export').addEventListener('click', exportToolCatalog);
 byId('tool-catalog-search').addEventListener('input', renderList);
 byId('tool-catalog-filters').addEventListener('click', (event) => {
   const button = event.target.closest('[data-filter]');

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -86,11 +86,28 @@ try {
   assert.ok(catalog.tools.some((tool) => tool.serverId === secondProfile.id && tool.name === "read_notes_directory"), "the catalog combines tools from both live sessions");
   assert.ok(catalog.tools.some((tool) => tool.name === "greet"), "the first live session remains connected");
 
+  const markdownDownloadPromise = page.waitForEvent("download");
+  await page.locator("#tool-catalog-export").click();
+  const markdownDownload = await markdownDownloadPromise;
+  assert.equal(markdownDownload.suggestedFilename(), "MCP工具目录.md");
+  const markdownPath = await markdownDownload.path();
+  assert.ok(markdownPath, "the catalog export is available as a downloaded file");
+  const markdown = await readFile(markdownPath, "utf8");
+  assert.match(markdown, /# MCP 服务器工具目录/);
+  assert.match(markdown, /read_notes_directory/);
+  assert.match(markdown, /读取目录中的 Markdown 笔记/);
+  assert.match(markdown, /directory.*string，必填.*示例笔记目录路径/);
+
+  await page.locator('#tool-catalog-filters [data-filter="all"]').click();
   await page.locator("#tool-catalog-search").fill("read notes");
   const readTool = page.locator(".tool-catalog-item").filter({ hasText: "read_notes_directory" });
+  assert.match(await readTool.locator(".tool-catalog-item-parameters").textContent(), /directory（必填）.*示例笔记目录路径/);
   await readTool.locator(".tool-catalog-item-main").click();
   await page.locator("#tool-catalog-detail h3").getByText("read_notes_directory", { exact: true }).waitFor();
-  assert.match(await page.locator("#tool-catalog-detail").textContent(), /必填/);
+  const readToolDetail = await page.locator("#tool-catalog-detail").textContent();
+  assert.match(readToolDetail, /读取目录中的 Markdown 笔记/);
+  assert.match(readToolDetail, /示例笔记目录路径/);
+  assert.match(readToolDetail, /必填/);
   assert.ok(await page.locator(".tool-catalog-example").count(), "the detail view provides practical argument examples");
   assert.equal(await page.locator("[data-call-snippets]").isVisible(), false, "reusable snippets are shown after a successful call");
   const favoriteResponsePromise = page.waitForResponse((response) =>
