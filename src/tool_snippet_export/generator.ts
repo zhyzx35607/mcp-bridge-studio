@@ -98,15 +98,21 @@ function safeToolArguments(value: unknown): unknown {
   ]));
 }
 
+function pythonString(value: string): string {
+  // JSON string escaping is also valid in Python; escape Unicode line separators
+  // explicitly so server-supplied names and arguments cannot break the source.
+  return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
 function pythonValue(value: unknown): string {
   if (value === null) return "None";
   if (value === true) return "True";
   if (value === false) return "False";
-  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "string") return pythonString(value);
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "None";
   if (Array.isArray(value)) return `[${value.map(pythonValue).join(", ")}]`;
   if (typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>).map(([key, item]) => `${JSON.stringify(key)}: ${pythonValue(item)}`).join(", ")}}`;
+    return `{${Object.entries(value as Record<string, unknown>).map(([key, item]) => `${pythonString(key)}: ${pythonValue(item)}`).join(", ")}}`;
   }
   return "None";
 }
@@ -114,11 +120,11 @@ function pythonValue(value: unknown): string {
 function connectionConfig(profile: ConnectionProfile): { python: string; typescript: string; description: string } {
   if (profile.transport === "stdio") {
     const args = safeArgs(profile.args);
-    const command = JSON.stringify(safeConnectionText(profile.command));
+    const command = pythonString(safeConnectionText(profile.command));
     const pythonArgs = JSON.stringify(args);
     const tsArgs = JSON.stringify(args, null, 2);
     const cwd = profile.cwd ? safeConnectionText(profile.cwd) : undefined;
-    const cwdPython = cwd ? `, cwd=${JSON.stringify(cwd)}` : "";
+    const cwdPython = cwd ? `, cwd=${pythonString(cwd)}` : "";
     const cwdTs = cwd ? `, cwd: ${JSON.stringify(cwd)}` : "";
     return {
       description: "当前连接：stdio；启动命令已沿用，凭据参数已替换为填写占位符。",
@@ -134,10 +140,10 @@ function connectionConfig(profile: ConnectionProfile): { python: string; typescr
     ? `// 连接凭据参数已替换为 <填写连接凭据>，请填写当前服务所需的实际值。\n`
     : "";
   const basicAuthNote = endpoint.basicAuth
-    ? "\n# 原连接 URL 含 Basic Auth；请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD。"
+    ? "\n# 原连接 URL 含 Basic Auth；请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD。\n"
     : "";
   const typescriptBasicAuthNote = endpoint.basicAuth
-    ? "\n// 原连接 URL 含 Basic Auth；请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD。"
+    ? "\n// 原连接 URL 含 Basic Auth；请设置 MCP_AUTH_USERNAME 和 MCP_AUTH_PASSWORD。\n"
     : "";
   const credentialDescription = [
     endpoint.credentialParameters.length
@@ -165,7 +171,7 @@ if (authUsername !== undefined && authPassword !== undefined) {
   const typescriptOptions = endpoint.basicAuth ? ", { requestInit: { headers } }" : "";
   return {
     description: `当前连接：Streamable HTTP；已沿用脱敏后的服务地址与路径${credentialDescription ? `；${credentialDescription}` : "；未导出连接密钥"}。`,
-    python: `${pythonCredentialNote}${basicAuthNote}url = ${JSON.stringify(endpoint.url)}\n${pythonAuth}`,
+    python: `${pythonCredentialNote}${basicAuthNote}url = ${pythonString(endpoint.url)}\n${pythonAuth}`,
     typescript: `${typescriptCredentialNote}${typescriptBasicAuthNote}const url = new URL(${JSON.stringify(endpoint.url)});\n${typescriptAuth}const transport = new StreamableHTTPClientTransport(url${typescriptOptions});`,
   };
 }
@@ -195,7 +201,7 @@ function safeHttpEndpoint(value: string): { url: string; credentialParameters: s
 }
 
 export function generateToolSnippets(input: ToolSnippetInput): ToolSnippets {
-  const name = JSON.stringify(input.toolName);
+  const name = pythonString(input.toolName);
   const args = safeToolArguments(input.arguments) as Record<string, unknown>;
   const connection = connectionConfig(input.profile);
   const pythonArgs = pythonValue(args);
