@@ -5,3 +5,5 @@ dist/
 .cache/playwright/
 .DS_Store
 .cache/tmp/
+/node-compile-cache/
+/tsx-0/
