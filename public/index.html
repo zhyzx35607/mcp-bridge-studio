@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/tool-batch.css" />
     <link rel="stylesheet" href="/tool-chains.css" />
     <link rel="stylesheet" href="/tool-parameter-presets.css" />
+    <link rel="stylesheet" href="/tool-call-presets.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -61,7 +62,7 @@
         </aside>
 
         <section class="content" aria-live="polite">
-          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="favorites-tab" class="workspace-tab" role="tab" aria-selected="false">收藏</button><button type="button" id="parameter-presets-tab" class="workspace-tab" role="tab" aria-selected="false">参数预设</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="result-pinboard-tab" class="workspace-tab" role="tab" aria-selected="false">结果工作台</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="tool-chains-tab" class="workspace-tab" role="tab" aria-selected="false">工具流程</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
+          <div class="content-topline"><div class="content-navigation"><div class="breadcrumbs"><span>工作区</span><span class="crumb-slash">/</span><strong id="crumb-tool">工具浏览</strong></div><div class="workspace-tabs" role="tablist" aria-label="工作区视图"><button type="button" id="explorer-tab" class="workspace-tab active" role="tab" aria-selected="true">工具浏览</button><button type="button" id="tool-catalog-tab" class="workspace-tab" role="tab" aria-selected="false">工具目录</button><button type="button" id="favorites-tab" class="workspace-tab" role="tab" aria-selected="false">收藏</button><button type="button" id="parameter-presets-tab" class="workspace-tab" role="tab" aria-selected="false">参数预设</button><button type="button" id="tool-call-presets-tab" class="workspace-tab" role="tab" aria-selected="false">调用模板</button><button type="button" id="call-history-tab" class="workspace-tab" role="tab" aria-selected="false">调用记录</button><button type="button" id="result-pinboard-tab" class="workspace-tab" role="tab" aria-selected="false">结果工作台</button><button type="button" id="recipes-tab" class="workspace-tab" role="tab" aria-selected="false">配方</button><button type="button" id="tool-recipes-tab" class="workspace-tab" role="tab" aria-selected="false">工具配方</button><button type="button" id="workflows-tab" class="workspace-tab" role="tab" aria-selected="false">工作流</button><button type="button" id="tool-chains-tab" class="workspace-tab" role="tab" aria-selected="false">工具流程</button><button type="button" id="gallery-tab" class="workspace-tab" role="tab" aria-selected="false">画廊 <span id="gallery-tab-count">0</span></button><button type="button" id="openapi-tab" class="workspace-tab" role="tab" aria-selected="false">OpenAPI</button><a class="workspace-tab" href="/reading-packs/">阅读包</a><a id="resource-browser-tab" class="workspace-tab" href="/resource-browser/">资源浏览</a></div></div><div class="endpoint"><span class="endpoint-dot"></span><code id="endpoint-label">尚未连接服务器</code><span class="endpoint-label" id="transport-kind">未连接</span></div></div>
           <section class="connect-panel panel" aria-label="MCP 服务器连接">
             <div class="connect-panel-heading">
               <div><div class="section-kicker">服务器连接</div><h2>连接 MCP 服务器</h2></div>
@@ -129,6 +130,22 @@
             <div id="parameter-presets-notice" class="tool-catalog-notice hidden" role="status"></div>
             <label class="parameter-presets-search"><span aria-hidden="true">⌕</span><input id="parameter-presets-search" type="search" placeholder="搜索预设、工具或服务器…" autocomplete="off" aria-label="搜索参数预设" /></label>
             <div id="parameter-presets-list" class="parameter-presets-list" aria-live="polite"><div class="tool-catalog-empty">正在读取参数预设…</div></div>
+          </section>
+          <section class="tool-call-presets-view hidden" id="tool-call-presets-view" aria-labelledby="tool-call-presets-title">
+            <header class="tool-catalog-heading tool-call-presets-heading">
+              <div><div class="section-kicker">可重复执行的 MCP 调用</div><h2 id="tool-call-presets-title">工具调用模板</h2><p>保存工具参数并填入变量，快速再次执行调用。</p></div>
+            </header>
+            <div id="tool-call-presets-notice" class="tool-catalog-notice hidden" role="status"></div>
+            <form id="tool-call-preset-form" class="panel">
+              <div class="connection-fields">
+                <label class="field"><span class="field-label">已连接服务器</span><select class="field-control" name="serverId" required><option value="">选择服务器…</option></select></label>
+                <label class="field"><span class="field-label">工具</span><select class="field-control" name="toolName" required><option value="">选择工具…</option></select></label>
+                <label class="field"><span class="field-label">模板名称</span><input class="field-control" name="name" type="text" required maxlength="120" placeholder="例如：常用文本回显" /></label>
+                <label class="field"><span class="field-label">JSON 参数</span><textarea class="field-control connection-code" name="arguments" rows="7" required spellcheck="false" placeholder='{"text":"{{message}}"}'></textarea></label>
+              </div>
+              <div class="connection-footer"><span class="form-note">用 {{变量名}} 标记每次执行时填写的值。</span><button id="tool-call-preset-save" class="run-button" type="submit">保存模板</button></div>
+            </form>
+            <div id="tool-call-presets-list" class="tool-call-presets-list" aria-live="polite"></div>
           </section>
           <div class="empty-state" id="empty-state">
             <div class="empty-orbit"><span class="orbit-dot"></span><span class="orbit-core"><i></i><i></i><i></i></span></div>
@@ -434,5 +451,6 @@
     <script type="module" src="/tool-catalog.js"></script>
     <script type="module" src="/tool-chains.js"></script>
     <script type="module" src="/tool-parameter-presets.js"></script>
+    <script type="module" src="/tool-call-presets.js"></script>
   </body>
 </html>
