@@ -527,6 +527,7 @@ function renderToolList(errorMessage = '') {
 }
 
 window.addEventListener('tool-favorites:updated', refreshToolFavorites);
+window.addEventListener('tool-form-presets:updated', renderHomeFavorites);
 
 function fillProfile(profile) {
   byId('saved-profile').value = profile.id || '';

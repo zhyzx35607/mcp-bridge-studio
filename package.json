@@ -30,6 +30,7 @@
     "smoke:tool-batch": "node tests/tool-batch-browser-smoke.mjs",
     "smoke:tool-forms": "node tests/tool-forms-browser-smoke.mjs",
     "smoke:tool-form-presets": "node tests/tool-form-presets-e2e-smoke.mjs",
+    "test:tool-form-presets-store": "node --import tsx tests/tool-form-presets-store.test.mjs",
     "smoke:tool-media-results": "node tests/tool-media-results-browser-smoke.mjs",
     "smoke:tool-snippet-export": "node --import tsx tests/tool-snippet-export-browser-smoke.mjs",
     "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",

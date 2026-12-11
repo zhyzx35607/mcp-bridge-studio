@@ -830,6 +830,7 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
     try {
       const preset = await createToolFormPreset(tool.serverId, tool.name, args, name);
       await refresh(preset.id);
+      window.dispatchEvent(new Event('tool-form-presets:updated'));
       status.textContent = `已保存预设“${preset.name}”。`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : '无法保存参数预设。';
@@ -856,6 +857,7 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
         body: JSON.stringify({ serverId: tool.serverId, toolName: tool.name, name }),
       });
       await refresh(payload.preset.id);
+      window.dispatchEvent(new Event('tool-form-presets:updated'));
       status.textContent = `已重命名为“${payload.preset.name}”。`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : '无法重命名参数预设。';
@@ -872,6 +874,7 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
         body: JSON.stringify({ serverId: tool.serverId, toolName: tool.name }),
       });
       await refresh();
+      window.dispatchEvent(new Event('tool-form-presets:updated'));
       status.textContent = `已删除预设“${preset.name}”。`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : '无法删除参数预设。';
@@ -1645,6 +1648,7 @@ function renderHistoryEntry(call) {
     savePreset.disabled = true;
     try {
       await createToolFormPreset(call.serverId, call.toolName, call.arguments || {}, name);
+      window.dispatchEvent(new Event('tool-form-presets:updated'));
       status.textContent = `已保存预设“${name}”。`;
       setNotice(`已从调用记录保存“${name}”预设。`);
     } catch (error) {

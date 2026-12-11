@@ -14,9 +14,10 @@ const serverId = "tool-form-presets-e2e";
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const serverPath = resolve(projectRoot, "examples/tool-forms-server.mjs");
+const tsxLoader = resolve(projectRoot, "node_modules/tsx/dist/loader.mjs");
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
 
-const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+const child = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
   cwd: appDirectory,
   env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
   detached: process.platform !== "win32",
@@ -88,23 +89,64 @@ try {
   await saveDialog.accept("端到端参数");
   await saveClick;
 
-  await field("text").fill("临时值");
-  const presetSelect = form.locator("[data-tool-preset-select]");
-  await presetSelect.locator("option").filter({ hasText: "端到端参数" }).waitFor({ state: "attached" });
-  await presetSelect.selectOption({ label: "端到端参数" });
-  await form.locator("[data-apply-tool-preset]").click();
+  const renameDialogPromise = page.waitForEvent("dialog");
+  const renameResponsePromise = page.waitForResponse((response) =>
+    response.url().includes("/api/tool-form-presets/") && response.request().method() === "PATCH",
+  );
+  const renameClick = form.locator("[data-rename-tool-preset]").click();
+  const renameDialog = await renameDialogPromise;
+  assert.equal(renameDialog.type(), "prompt", "可从真实工具表单重命名预设");
+  await renameDialog.accept("端到端参数改名");
+  await renameClick;
+  const renameResponse = await renameResponsePromise;
+  assert.ok(renameResponse.ok(), "预设重命名写入持久化存储");
+
+  await field("text").fill("刷新前临时值");
+  await page.reload();
+  await page.locator("#tool-catalog-tab").click();
+  await page.locator("#tool-catalog-search").fill("echo_schema");
+  await page.locator(".tool-catalog-item-main").filter({ hasText: "echo_schema" }).click();
+
+  const reopenedForm = page.locator(".tool-catalog-input-form");
+  const reopenedField = (path) => reopenedForm.locator(`[data-field="${path}"]`);
+  const presetSelect = reopenedForm.locator("[data-tool-preset-select]");
+  await presetSelect.locator("option").filter({ hasText: "端到端参数改名" }).waitFor({ state: "attached" });
+  await presetSelect.selectOption({ label: "端到端参数改名" });
+  await reopenedForm.locator("[data-apply-tool-preset]").click();
   await page.waitForFunction(() => document.querySelector('.tool-catalog-input-form [data-field="text"]')?.value === "参数预设回归");
+  await reopenedField("text").fill("调用前修改");
+  await reopenedField("count").fill("13");
+
+  const calledArguments = { ...expectedArguments, text: "调用前修改", count: 13 };
 
   const callUrl = `${baseUrl}/api/tool-catalog/${serverId}/echo_schema/call`;
   const callResponsePromise = page.waitForResponse((response) => response.url() === callUrl);
-  await form.locator("button[type=submit]").click();
+  await reopenedForm.locator("button[type=submit]").click();
   const callResponse = await callResponsePromise;
   assert.ok(callResponse.ok(), `预设再次执行返回 HTTP ${callResponse.status()}`);
   const call = await callResponse.json();
-  assert.deepEqual(call.result.structuredContent.received, expectedArguments, "本地 MCP 工具收到预设中保存的参数");
-  assert.deepEqual(JSON.parse(callResponse.request().postData()).arguments, expectedArguments, "表单提交的参数与预设一致");
+  assert.deepEqual(call.result.structuredContent.received, calledArguments, "本地 MCP 工具收到调用前修改过的参数");
+  assert.deepEqual(JSON.parse(callResponse.request().postData()).arguments, calledArguments, "现有调用表单提交修改后的参数");
 
-  console.log("工具参数预设端到端冒烟通过：真实表单保存并选择预设，本地 MCP 工具收到预期参数。");
+  const savedPresets = await request(`/api/tool-form-presets?serverId=${serverId}&toolName=echo_schema`);
+  assert.equal(savedPresets.presets.length, 1, "页面刷新后预设仍保存在本地");
+  assert.deepEqual(savedPresets.presets[0].arguments, expectedArguments, "编辑表单参数不会覆盖已保存的预设");
+
+  const deleteDialogPromise = page.waitForEvent("dialog");
+  const deleteResponsePromise = page.waitForResponse((response) =>
+    response.url().includes("/api/tool-form-presets/") && response.request().method() === "DELETE",
+  );
+  const deleteClick = reopenedForm.locator("[data-delete-tool-preset]").click();
+  const deleteDialog = await deleteDialogPromise;
+  assert.equal(deleteDialog.type(), "confirm", "删除预设前显示确认提示");
+  await deleteDialog.accept();
+  await deleteClick;
+  const deleteResponse = await deleteResponsePromise;
+  assert.ok(deleteResponse.ok(), "预设删除写入持久化存储");
+  const remainingPresets = await request(`/api/tool-form-presets?serverId=${serverId}&toolName=echo_schema`);
+  assert.deepEqual(remainingPresets.presets, [], "删除后预设列表不再包含该项");
+
+  console.log("工具参数预设端到端冒烟通过：真实表单保存、重命名、选择、执行和删除预设。");
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) {
