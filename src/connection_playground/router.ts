@@ -223,6 +223,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       resources: catalog.resources,
       resourceTemplates: catalog.resourceTemplates,
       prompts: catalog.prompts,
+      supportsPrompts: Boolean(active?.client.getServerCapabilities()?.prompts),
       ...(connectionError ? { error: connectionError } : {}),
     };
   }

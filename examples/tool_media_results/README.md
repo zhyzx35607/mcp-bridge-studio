@@ -20,6 +20,12 @@ npm run dev
 | 参数 | `examples/tool_media_results/server.mjs` |
 | 工作目录 | 仓库根目录 |
 
+服务也可以由任何 MCP stdio 客户端按上述命令启动。要在仓库根目录通过官方 SDK 实际启动并调用它，可运行：
+
+```sh
+node scripts/smoke-tool-media-results.mjs
+```
+
 连接后运行 `show_media_gallery`。结果依次包含说明文字、图片、另一段文字和 WAV 音频。运行 `get_text_note` 可检查普通文字结果，运行 `get_unsupported_audio` 可下载浏览器不支持直接播放的短 CAF 音频。
 
 ## 返回文件
