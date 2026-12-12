@@ -2100,7 +2100,15 @@ function renderCatalogCallResult(result, mediaResults, target) {
         image.className = 'tool-media-image';
         image.src = descriptor.previewUrl;
         image.alt = descriptor.name || '工具返回的图片';
-        block.append(image);
+        const imageButton = document.createElement('button');
+        imageButton.type = 'button';
+        imageButton.className = 'result-image-button';
+        imageButton.setAttribute('aria-label', `放大查看${descriptor.name || '工具返回的图片'}`);
+        imageButton.append(image);
+        imageButton.addEventListener('click', () => {
+          window.dispatchEvent(new CustomEvent('tool-media-results:open-image', { detail: { media: descriptor } }));
+        });
+        block.append(imageButton);
       } else {
         const audio = document.createElement('audio');
         audio.className = 'tool-media-audio';

@@ -2677,6 +2677,16 @@ byId('compare-artifacts').addEventListener('click', () => {
   if (compareArtifactIds.size === 2) openArtifactDialog(null, true);
 });
 byId('close-artifact-dialog').addEventListener('click', () => byId('artifact-viewer').close());
+window.addEventListener('tool-media-results:open-image', (event) => {
+  const media = event.detail?.media;
+  if (media?.type !== 'image' || typeof media.previewUrl !== 'string' || typeof media.downloadUrl !== 'string') return;
+  openArtifactDialog({
+    name: typeof media.name === 'string' ? media.name : '工具返回的图片',
+    toolLabel: 'MCP 工具调用结果',
+    previewUrl: media.previewUrl,
+    downloadUrl: media.downloadUrl,
+  });
+});
 byId('copy-request').addEventListener('click', () => copyText(lastRequest, byId('copy-request'), '复制请求示例 '));
 document.querySelectorAll('#tool-snippet-export [data-snippet-language]').forEach((tab) => {
   tab.addEventListener('click', () => {

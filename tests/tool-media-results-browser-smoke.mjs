@@ -165,6 +165,17 @@ try {
   assert.match(await catalogBlocks.nth(1).textContent(), /image\/png/);
   assert.match(await catalogBlocks.nth(2).textContent(), /目录详情中的媒体调用说明/);
   assert.match(await catalogBlocks.nth(3).textContent(), /audio\/wav/);
+  const catalogImageButton = catalogBlocks.nth(1).locator(".result-image-button");
+  assert.match(await catalogImageButton.getAttribute("aria-label"), /^放大查看/);
+  await catalogImageButton.click();
+  await page.locator("#artifact-viewer").waitFor({ state: "visible" });
+  await page.locator("#artifact-viewer .artifact-zoom-slider").evaluate((slider) => {
+    slider.value = "150";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#artifact-viewer .artifact-viewer-image").evaluate((image) => image.style.transform), "scale(1.5)", "目录结果图片可打开并放大预览");
+  await page.locator("#close-artifact-dialog").click();
+  await page.locator("#artifact-viewer").waitFor({ state: "hidden" });
   const catalogImageUrl = new URL(await catalogResult.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
   const catalogAudioUrl = new URL(await catalogResult.locator(".tool-media-audio source").getAttribute("src"), baseUrl).href;
   await assertMediaResponse(catalogImageUrl, imagePath, "image/png", "inline");
