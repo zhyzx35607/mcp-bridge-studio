@@ -2,6 +2,48 @@
 
 MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的工作台。它可以连接 stdio 与 Streamable HTTP 服务器，让用户在浏览器中浏览工具和资源、填写参数并查看真实调用结果，也可以将本地 stdio 服务器桥接为 MCP HTTP 服务。
 
+## 快速开始
+
+需要 Node.js 22 或更新版本。在仓库根目录安装依赖并启动工作台：
+
+```sh
+npm ci
+npm run dev
+```
+
+浏览器打开 <http://127.0.0.1:3000>，即可开始体验。
+
+### 调用问候工具
+
+在工具调试页连接随附的问候示例服务器：
+
+| 字段 | 值 |
+| --- | --- |
+| 名称 | 问候示例 |
+| 命令 | `node` |
+| 参数 | `examples/connection-playground-server.mjs` |
+| 工作目录 | 仓库根目录 |
+
+连接后选择 `greet`，只需填写必填参数 `name` 为 `Ada`，即可看到 `Hello, Ada.`。`tone` 和 `excited` 是可选参数。
+
+### 串联两个工具
+
+连接下面的示例服务器，然后在工作区打开“工具流程”，新建流程并按顺序添加两个工具。第二步的 `notes` 参数引用第一步的实际结果：
+
+| 字段 | 值 |
+| --- | --- |
+| 名称 | 工具流程示例 |
+| 命令 | `node` |
+| 参数 | `examples/tool-recipes/server.mjs` |
+| 工作目录 | 仓库根目录 |
+
+| 步骤 ID | 工具 | 参数 |
+| --- | --- | --- |
+| `read-notes` | `read_notes_directory` | `directory`：`examples/tool-recipes/notes` |
+| `write-index` | `write_markdown_index` | `outputPath`：`.tmp/notes-index.md`；`notes`：`{ "$step": "read-notes", "path": "structuredContent.notes" }` |
+
+保存并运行后，索引会写入 `.tmp/notes-index.md`。`npm run smoke:tool-workflows` 验证两步真实 MCP 调用及结果传递；`npm run smoke:tool-chains` 覆盖“工具流程”的浏览器端到端流程。更多说明见[工具流程](#创建保存和运行工具流程)。
+
 ## 功能亮点
 
 - **工具目录与参数表单**：搜索、筛选和收藏 MCP 工具。收藏保存在应用工作区，首页可直接打开收藏工具；工作台依据输入 schema 生成中文表单，支持字符串、数字、布尔值、枚举、数组和嵌套对象，填写后即可通过对应连接调用工具。
@@ -46,7 +88,7 @@ npm run dev
 | 参数 | `examples/connection-playground-server.mjs` |
 | 工作目录 | 仓库根目录 |
 
-在“常用连接”中保存连接后，选择 `greet` 工具，填写姓名和语气即可查看真实调用结果、JSON-RPC 请求和执行耗时。该服务器也提供可读取的欢迎资源。
+在“常用连接”中保存连接后，选择 `greet` 工具，填写必填的姓名即可查看真实调用结果、JSON-RPC 请求和执行耗时；语气与感叹号选项可以按需调整。该服务器也提供可读取的欢迎资源。
 
 ### 保存并重新打开常用连接
 
@@ -397,7 +439,7 @@ npm run smoke:tool-snippet-export
 
 ## MCP 工具批量运行
 
-在“工具目录”中选择同一个 MCP 工具，点击“批量运行”即可粘贴多行参数或导入 CSV。界面会展示列映射、默认值和逐行预览；执行前会再次列出工具、目标服务器和行数。导入数据只会保存成待执行批次，确认后才会调用真实 MCP 工具。结果按行保存在 `.tmp/tool-batches.json`，可勾选失败行、修正参数后重跑，也可下载包含原始参数、状态、文本结果和错误信息的 CSV。
+在“工具目录”中选择同一个 MCP 工具，点击“批量运行”即可粘贴 CSV/TSV 表格内容或导入 CSV/TSV 文件。首行填写列名，之后每行代表一次工具调用；界面会展示列映射、默认值和逐行预览。执行前会再次列出工具、目标服务器和行数。导入数据只会保存成待执行批次，确认后才会调用真实 MCP 工具。结果按行保存在 `.tmp/tool-batches.json`，可勾选失败行、修正参数后重跑，也可下载包含原始参数、状态、文本结果和错误信息的 CSV。
 
 仓库附带真实 MCP SDK 编写的只读文件检索服务器。先启动 Studio，在工具调试页保存并连接以下服务器：
 
@@ -405,7 +447,8 @@ npm run smoke:tool-snippet-export
 | --- | --- |
 | 名称 | 本地文件检索示例 |
 | 命令 | `node` |
-| 参数 | `examples/tool-batch/server.mjs examples/tool-batch/library` |
+| 参数（第 1 行） | `examples/tool-batch/server.mjs` |
+| 参数（第 2 行） | `examples/tool-batch/library` |
 | 工作目录 | 仓库根目录 |
 
 打开“工具目录”，选择 `read_file`，在批量运行表格中导入 `path` 列。示例文件位于 `examples/tool-batch/library/`。运行 `npm run smoke:tool-batch` 可通过浏览器连接真实本地 MCP 服务器，验证五行参数、失败行修正与单行重跑、结果 CSV 下载。
@@ -428,8 +471,8 @@ npm run smoke:resource-packs
 
 ```sh
 npm run build
-PATH="$PWD/bin:$PATH" mcp-bridge resources list
-mcp-bridge resources read 'example://resource-reader/people/Ada'
+./bin/mcp-bridge resources list
+./bin/mcp-bridge resources read 'example://resource-reader/people/Ada'
 ```
 
 在命令末尾添加 `--json` 可输出 JSON。`resources list` 会根据服务器分页信息读取全部资源与模板。要连接随附示例，在连接表单中使用命令 `node`、参数 `examples/resource-reader/server.mjs` 和仓库根目录作为工作目录。连接后可读取 Markdown 指南，或使用“人物档案”模板获取 JSON。
@@ -440,7 +483,7 @@ node scripts/smoke-resource-reader.mjs
 
 ## 连接其他服务器与 HTTP 桥接
 
-stdio 连接需要可执行命令、逐行填写的参数和可选工作目录。Streamable HTTP 连接需要填写服务地址。连接配置可以保存在当前工作区，之后可从浏览器重新连接。
+stdio 连接需要填写可执行命令；命令参数框中每行填写一个参数，并可设置工作目录。Streamable HTTP 连接需要填写服务地址。连接配置可以保存在当前工作区，之后可从浏览器重新连接。
 
 MCP Bridge Studio 还可以将单个 stdio 服务器通过 Streamable HTTP 暴露给 MCP 客户端。下面的文件系统示例只开放指定目录：
 

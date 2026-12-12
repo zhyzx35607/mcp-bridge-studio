@@ -27,6 +27,37 @@ function renderTools() {
   for (const tool of tools) toolSelect.add(new Option(tool.name, tool.name));
 }
 
+function renderPresetResult(preset, card, status) {
+  const existing = card.querySelector('.tool-call-preset-result');
+  if (!preset.lastRun?.historyCallId) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    existing.open = false;
+    existing.querySelector('[data-preset-result-detail]').textContent = '选择后从调用历史读取结果。';
+    return;
+  }
+
+  const resultDetails = document.createElement('details');
+  resultDetails.className = 'tool-call-preset-result';
+  const resultSummary = document.createElement('summary');
+  resultSummary.textContent = '查看最近一次执行结果';
+  resultSummary.dataset.presetResult = '';
+  const resultView = document.createElement('pre');
+  resultView.dataset.presetResultDetail = '';
+  resultView.textContent = '选择后从调用历史读取结果。';
+  resultDetails.append(resultSummary, resultView);
+  resultSummary.addEventListener('click', (event) => {
+    if (!resultDetails.open) {
+      event.preventDefault();
+      resultDetails.open = true;
+      void loadHistoryResult(preset, resultView, status);
+    }
+  });
+  card.append(resultDetails);
+}
+
 function renderPresets() {
   const connectionNames = new Map(state.sessions.map(({ id, name }) => [id, name]));
   const list = byId('tool-call-presets-list');
@@ -100,26 +131,7 @@ function renderPresets() {
     run.addEventListener('click', () => void runPreset(preset, card, run, status));
     actions.append(run);
     card.append(heading, connection, argumentsDetails, variables, status, actions);
-
-    if (preset.lastRun?.historyCallId) {
-      const resultDetails = document.createElement('details');
-      resultDetails.className = 'tool-call-preset-result';
-      const resultSummary = document.createElement('summary');
-      resultSummary.textContent = '查看最近一次执行结果';
-      resultSummary.dataset.presetResult = '';
-      const resultView = document.createElement('pre');
-      resultView.dataset.presetResultDetail = '';
-      resultView.textContent = '选择后从调用历史读取结果。';
-      resultDetails.append(resultSummary, resultView);
-      resultSummary.addEventListener('click', (event) => {
-        if (!resultDetails.open) {
-          event.preventDefault();
-          resultDetails.open = true;
-          void loadHistoryResult(preset, resultView, status);
-        }
-      });
-      card.append(resultDetails);
-    }
+    renderPresetResult(preset, card, status);
     return card;
   }));
 }
@@ -163,7 +175,7 @@ async function runPreset(preset, card, button, status) {
       executedAt: payload.executedAt,
     };
     status.textContent = payload.status === 'success' ? '执行成功。' : '工具返回了错误结果。';
-    renderPresets();
+    renderPresetResult(preset, card, status);
   } catch (error) {
     status.classList.add('error');
     status.textContent = error instanceof Error ? error.message : '工具调用失败。';
@@ -173,11 +185,15 @@ async function runPreset(preset, card, button, status) {
 }
 
 async function loadHistoryResult(preset, resultView, status) {
+  const historyCallId = preset.lastRun?.historyCallId;
+  if (!historyCallId) return;
   resultView.textContent = '正在读取调用历史…';
   try {
-    const payload = await api(`/api/tool-call-history/${encodeURIComponent(preset.lastRun.historyCallId)}`);
+    const payload = await api(`/api/tool-call-history/${encodeURIComponent(historyCallId)}`);
+    if (preset.lastRun?.historyCallId !== historyCallId) return;
     resultView.textContent = JSON.stringify(payload.call, null, 2);
   } catch (error) {
+    if (preset.lastRun?.historyCallId !== historyCallId) return;
     resultView.textContent = error instanceof Error ? error.message : '无法读取调用结果。';
     status.classList.add('error');
     status.textContent = resultView.textContent;
