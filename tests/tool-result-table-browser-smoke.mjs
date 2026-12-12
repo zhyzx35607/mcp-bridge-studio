@@ -77,6 +77,7 @@ try {
   assert.match(await grid.locator("tbody tr").first().textContent(), /订单-001/, "第一次点击金额列后按数值升序排序");
   await amountHeader.click();
   assert.match(await grid.locator("tbody tr").first().textContent(), /订单-003/, "第二次点击金额列后按数值降序排序");
+  await page.locator(".tool-result-table-columns > summary").click();
   await page.getByLabel("状态", { exact: true }).uncheck();
   await page.waitForFunction(() => !document.querySelector(".tool-result-table-grid thead")?.textContent?.includes("状态"));
 
