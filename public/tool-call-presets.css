@@ -50,6 +50,7 @@
 .tool-call-preset-heading code { overflow: hidden; color: #a7cf91; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .tool-call-preset-connection, .tool-call-preset-meta { margin: 0; color: #89958b; font: 9px/1.5 'DM Mono', monospace; }
 .tool-call-preset-connection[data-status="connected"] { color: #a7cf91; }
+.tool-call-preset-connection[data-status="available"] { color: #a7cf91; }
 .tool-call-preset-connection[data-status="disconnected"] { color: #d5a27a; }
 .tool-call-preset-arguments, .tool-call-preset-result { min-width: 0; color: #a4b0a6; font-size: 9px; }
 .tool-call-preset-arguments summary, .tool-call-preset-result summary { cursor: pointer; }
@@ -72,12 +73,16 @@
 .tool-call-preset-variable input { width: 100%; min-width: 0; min-height: 32px; padding: 7px 8px; color: #e2eae2; border: 1px solid #323c35; border-radius: 5px; outline: 0; background: #101512; font: 10px 'DM Mono', monospace; }
 .tool-call-preset-variable input:focus { border-color: #799269; box-shadow: 0 0 0 2px #a7ed7214; }
 .tool-call-preset-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.tool-call-preset-delete { color: #e6a49a; }
+.tool-call-preset-delete:hover { border-color: #8b5148; background: #291b19; }
 .tool-call-preset-status { min-height: 1em; color: #a8c99a; font: 9px/1.5 'DM Mono', monospace; }
 .tool-call-preset-status.error { color: #f2aaa0; }
 .tool-call-preset-result-link { color: #a7cf91; font: 9px 'DM Mono', monospace; }
+.tool-call-preset-form-actions { display: flex; align-items: center; gap: 7px; }
 @media (max-width: 720px) {
   .tool-call-presets-view { padding-top: 20px; }
   .tool-call-presets-heading { align-items: flex-start; }
   .tool-call-preset-actions { justify-content: flex-start; }
   .tool-call-preset-actions .workflow-button { flex: 1; }
+  .tool-call-preset-form-actions { flex-wrap: wrap; }
 }

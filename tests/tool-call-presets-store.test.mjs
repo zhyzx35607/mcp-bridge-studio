@@ -32,7 +32,18 @@ try {
   const copied = await store.duplicate(saved.id, "检索周报");
   assert.ok(copied);
   assert.notEqual(copied.id, saved.id);
+  assert.equal(copied.name, "检索周报");
+  assert.deepEqual(copied.arguments, saved.arguments);
+  assert.deepEqual(copied.variables, saved.variables);
+  assert.equal(copied.lastRun, undefined);
   assert.equal((await store.update(copied.id, { name: "检索月报" }))?.name, "检索月报");
+  const updated = await store.update(copied.id, {
+    arguments: { query: "{{term}}", filters: { limit: "{{limit}}" } },
+  });
+  assert.deepEqual(updated?.variables.map(({ name }) => name), ["limit", "term"]);
+  assert.deepEqual(resolveToolCallPresetArguments(updated, { term: "交付", limit: 3 }), {
+    query: "交付", filters: { limit: 3 },
+  });
   await store.recordRun(saved.id, {
     historyCallId: "history-123", status: "success", executedAt: "2026-12-11T00:00:00.000Z",
   });
@@ -44,6 +55,8 @@ try {
   const data = await readFile(resolve(storageDirectory, "tool-call-presets.json"), "utf8");
   assert.equal(data.includes("never-save-this"), false);
   assert.equal(await reloaded.remove(copied.id), true);
+  assert.equal(await reloaded.get(copied.id), undefined);
+  assert.equal(await reloaded.remove(copied.id), false);
 } finally {
   await rm(storageDirectory, { recursive: true, force: true });
 }

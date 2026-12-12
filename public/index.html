@@ -138,12 +138,12 @@
             <div id="tool-call-presets-notice" class="tool-catalog-notice hidden" role="status"></div>
             <form id="tool-call-preset-form" class="panel">
               <div class="connection-fields">
-                <label class="field"><span class="field-label">已连接服务器</span><select class="field-control" name="serverId" required><option value="">选择服务器…</option></select></label>
+                <label class="field"><span class="field-label">工具来源</span><select class="field-control" name="serverId" required><option value="">选择服务器…</option></select></label>
                 <label class="field"><span class="field-label">工具</span><select class="field-control" name="toolName" required><option value="">选择工具…</option></select></label>
                 <label class="field"><span class="field-label">模板名称</span><input class="field-control" name="name" type="text" required maxlength="120" placeholder="例如：常用文本回显" /></label>
                 <label class="field"><span class="field-label">JSON 参数</span><textarea class="field-control connection-code" name="arguments" rows="7" required spellcheck="false" placeholder='{"text":"{{message}}"}'></textarea></label>
               </div>
-              <div class="connection-footer"><span class="form-note">用 {{变量名}} 标记每次执行时填写的值。</span><button id="tool-call-preset-save" class="run-button" type="submit">保存模板</button></div>
+              <div class="connection-footer"><span class="form-note">用 {{变量名}} 标记每次执行时填写的值。</span><div class="tool-call-preset-form-actions"><button id="tool-call-preset-cancel" class="workflow-button secondary hidden" type="button">取消编辑</button><button id="tool-call-preset-save" class="run-button" type="submit">保存模板</button></div></div>
             </form>
             <div id="tool-call-presets-list" class="tool-call-presets-list" aria-live="polite"></div>
           </section>
