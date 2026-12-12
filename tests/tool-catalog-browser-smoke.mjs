@@ -120,6 +120,11 @@ try {
   await page.locator(".tool-catalog-item").waitFor({ state: "visible" });
   assert.equal(await page.locator(".tool-catalog-item").count(), 1, "favorites filter shows the favorited tool");
   await page.locator('#tool-catalog-filters [data-filter="all"]').click();
+  const detailUnfavoriteResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/tool-favorites") && response.request().method() === "DELETE");
+  await page.locator(".tool-catalog-detail-favorite").click();
+  assert.ok((await detailUnfavoriteResponsePromise).ok(), "the catalog tool detail can remove a favorite");
+  await page.locator('.tool-catalog-detail-favorite[aria-pressed="false"]').waitFor();
 
   await page.locator('#tool-catalog-detail [data-field="directory"]').fill(fixtureDirectory);
   const callResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${encodeURIComponent(secondProfile.id)}/read_notes_directory/call`));
