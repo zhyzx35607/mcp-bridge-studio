@@ -46,6 +46,13 @@ try {
   const ordersTool = page.locator(".tool-item").filter({ hasText: "list_orders" });
   await ordersTool.waitFor({ state: "visible" });
   await ordersTool.click();
+  let toolCallCount = 0;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname.startsWith("/api/playground/tools/") && url.pathname.endsWith("/call")) {
+      toolCallCount += 1;
+    }
+  });
   const callPromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/playground/tools/list_orders/call` && response.request().method() === "POST");
   await page.locator("#run-button").click();
   const callResponse = await callPromise;
@@ -94,6 +101,7 @@ try {
   assert.ok(rows.every((row) => row[3].includes("杭州")), "CSV 中的嵌套 JSON 保留中文城市值");
   const amounts = rows.map((row) => Number(row[2]));
   assert.ok(amounts[0] > amounts[1], "CSV 遵循当前金额降序排列");
+  assert.equal(toolCallCount, 1, "切换表格、筛选、排序、隐藏列和导出 CSV 均未再次调用 MCP 工具");
 
   const statusTool = page.locator(".tool-item").filter({ hasText: "get_status" });
   await statusTool.click();
@@ -101,10 +109,11 @@ try {
   await page.locator("#run-button").click();
   const statusResponse = await statusCallPromise;
   assert.ok(statusResponse.ok(), `普通文本 MCP 调用返回 HTTP ${statusResponse.status()}`);
+  assert.equal(toolCallCount, 2, "普通文本回归只增加了预期的一次 MCP 调用");
   await page.locator("#result-content").getByText("服务运行正常，当前没有可转换成表格的列表。", { exact: true }).waitFor();
 
   await browser.close();
-  console.log("工具结果表格浏览器冒烟通过：真实 MCP 调用、筛选、排序、隐藏列、CSV 独立解析及普通文本回归均正常。");
+  console.log("工具结果表格浏览器冒烟通过：真实 MCP 调用、筛选、排序、隐藏列、CSV 独立解析、操作不重调工具及普通文本回归均正常。");
 } catch (error) {
   if (appOutput) error.message += `\n应用日志：\n${appOutput}`;
   throw error;

@@ -3,6 +3,7 @@ dist/
 .tmp/
 .cache/npm/
 .cache/playwright/
+.npm-cache/
 .DS_Store
 .cache/tmp/
 /node-compile-cache/
