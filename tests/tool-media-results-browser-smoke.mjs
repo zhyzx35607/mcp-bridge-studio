@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const scratchRoot = resolve(projectRoot, ".tmp");
-await mkdir(scratchRoot, { recursive: true });
-const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-media-results-browser-smoke-"));
+const tsxLoader = createRequire(import.meta.url).resolve("tsx");
+const tempRoot = resolve(process.env.TMPDIR || tmpdir());
+const workDirectory = await mkdtemp(resolve(tempRoot, "tool-media-results-browser-smoke-"));
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const exampleServer = resolve(projectRoot, "examples/tool_media_results/server.mjs");
 const imagePath = resolve(projectRoot, "examples/tool_media_results/assets/暮色山谷.png");
 const audioPath = resolve(projectRoot, "examples/tool_media_results/assets/提示音.wav");
 const unsupportedAudioPath = resolve(projectRoot, "examples/tool_media_results/assets/短音符.caf");
-const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+const app = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
   env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
   detached: process.platform !== "win32",
@@ -25,7 +27,6 @@ const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "sr
 let appOutput = "";
 app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
 app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".cache/playwright");
 const { chromium } = await import("playwright");
 let browser;
 
@@ -41,6 +42,16 @@ try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
+  const consoleErrors = [];
+  const pageErrors = [];
+  const failedResponses = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 500) failedResponses.push(`${response.status()} ${response.url()}`);
+  });
   await page.goto(baseUrl);
 
   await page.locator("#profile-name").fill("媒体结果示例");
@@ -86,7 +97,7 @@ try {
   assert.equal(await page.locator("#raw-result-details").isVisible(), true, "保留原始 JSON 结果入口");
   await page.locator("#raw-result-details").locator("summary").click();
   await page.waitForFunction(() => document.querySelector("#raw-result-json")?.textContent?.includes("iVBORw0KGgo"));
-  assert.match(await page.locator("#raw-result-json").textContent(), /iVBORw0KGgo/, "原始 JSON 保留图片数据");
+  assert.deepEqual(JSON.parse(await page.locator("#raw-result-json").textContent()), payload.result, "原始 JSON 与真实 MCP 返回值完全一致，包含内容顺序和媒体原始数据");
 
   const imageUrl = new URL(await page.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
   const audioUrl = new URL(await page.locator(".tool-media-audio source").getAttribute("src"), baseUrl).href;
@@ -225,6 +236,9 @@ try {
   assert.match(download.suggestedFilename(), /\.caf$/, "下载文件扩展名与音频格式一致");
   assert.deepEqual(await readFile(await download.path()), await readFile(unsupportedAudioPath), "浏览器下载文件与示例服务器的 CAF 原始文件字节一致");
 
+  assert.deepEqual(consoleErrors, [], "浏览器没有 console.error");
+  assert.deepEqual(pageErrors, [], "页面没有未处理异常");
+  assert.deepEqual(failedResponses, [], "页面没有 HTTP 5xx 响应");
   await browser.close();
   console.log("工具媒体结果浏览器冒烟通过：真实 MCP 调用展示图片和音频，验证播放、预览下载 MIME、无法播放的音频下载、原始结果入口和纯文字回归。");
 } finally {
@@ -235,7 +249,6 @@ try {
     signalProcessTree(app, "SIGKILL");
   }
   await rm(workDirectory, { recursive: true, force: true });
-  await rmdir(scratchRoot).catch(() => {});
 }
 
 async function assertMediaResponse(url, expectedPath, mimeType, disposition) {

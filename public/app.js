@@ -392,12 +392,16 @@ async function loadState() {
     resourceTemplates = Array.isArray(payload.resourceTemplates) ? payload.resourceTemplates : [];
     prompts = Array.isArray(payload.prompts) ? payload.prompts : [];
     promptCatalogError = '';
-    try {
-      const promptCatalog = await api('/api/prompt-templates');
-      prompts = Array.isArray(promptCatalog.prompts) ? promptCatalog.prompts : prompts;
-    } catch (error) {
-      prompts = [];
-      if (connectionActive) promptCatalogError = error instanceof Error ? error.message : '无法列举服务器提示词。';
+    if (connectionActive && payload.supportsPrompts === false) {
+      promptCatalogError = '当前 MCP 服务器未声明提示词能力（prompts），无法列举提示词模板。';
+    } else if (connectionActive && payload.supportsPrompts) {
+      try {
+        const promptCatalog = await api('/api/prompt-templates');
+        prompts = Array.isArray(promptCatalog.prompts) ? promptCatalog.prompts : prompts;
+      } catch (error) {
+        prompts = [];
+        promptCatalogError = error instanceof Error ? error.message : '无法列举服务器提示词。';
+      }
     }
     setConnection(payload.connected ? 'connected' : (payload.error ? 'failed' : 'idle'), payload.connected ? '已连接' : (payload.error ? '连接失败' : '连接服务器'));
     if (activeProfile) fillProfile(activeProfile);
