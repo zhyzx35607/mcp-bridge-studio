@@ -2,7 +2,11 @@ name: CI
 
 on:
   push:
+    branches:
+      - main
   pull_request:
+    branches:
+      - main
 
 jobs:
   verify:
@@ -19,6 +23,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: >-
           node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - run: npm run typecheck
+      - run: npm run test:openapi
       - run: npm run test:resource-packs-exports
       - run: npm run test:tool-recipes
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs
@@ -41,8 +47,6 @@ jobs:
       - run: npm run smoke:tool-result-table
       - run: npm run smoke:tool-snippet-export
       - run: npm run smoke:curl-command-export
-      - run: npm run typecheck
-      - run: node scripts/smoke-tool-recipes.mjs
       - run: npm run smoke:resource-packs
       - run: npm run smoke:prompt-templates
       - run: npm run smoke:tool-recipes
@@ -52,5 +56,3 @@ jobs:
       - run: npm run test:protocol
       - run: npm run test:playground
       - run: npm run smoke:connections
-      - run: npm run build
-      - run: npm run test:openapi

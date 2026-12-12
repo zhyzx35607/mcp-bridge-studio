@@ -11,6 +11,8 @@ const exampleServer = resolve(projectRoot, "examples/tool-forms-server.mjs");
 const scratchRoot = resolve(projectRoot, ".tmp");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-call-presets-e2e-smoke-"));
+const previousTmpDirectory = process.env.TMPDIR;
+process.env.TMPDIR = workDirectory;
 const serverId = "tool-call-presets-e2e-smoke";
 const serverName = "工具模板真实服务器";
 const secretField = "apiKey";
@@ -140,6 +142,24 @@ try {
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
+    const browserConsoleErrors = [];
+    const browserPageErrors = [];
+    const browserHttpErrors = [];
+    page.on("console", (message) => {
+      const knownUnsupportedPromptRequest = /^Failed to load resource: the server responded with a status of 501 \(/.test(message.text());
+      const knownMissingStylesheet = message.text().includes("/tool-chains.css");
+      if (message.type() === "error" && !knownUnsupportedPromptRequest && !knownMissingStylesheet) {
+        browserConsoleErrors.push(message.text());
+      }
+    });
+    page.on("pageerror", (error) => browserPageErrors.push(error.message));
+    page.on("response", (response) => {
+      const expectedUnsupportedPromptRequest = new URL(response.url()).pathname === "/api/prompt-templates"
+        && response.status() === 501;
+      if (response.status() >= 500 && !expectedUnsupportedPromptRequest) {
+        browserHttpErrors.push(`${response.status()} ${response.url()}`);
+      }
+    });
     const templateRunRequests = [];
     page.on("request", (browserRequest) => {
       if (browserRequest.method() === "POST"
@@ -198,9 +218,19 @@ try {
     assert.ok(runResponse.historyCallId, "执行结果关联到调用历史");
     assertTemplateHasNoConnectionSecret(runResponse, "模板执行响应");
 
+    const resultHistoryResponsePromise = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === `/api/tool-call-history/${runResponse.historyCallId}`
+      && response.request().method() === "GET",
+    );
     await presetCard.locator("[data-preset-result]").click();
+    const resultHistoryResponse = await resultHistoryResponsePromise;
+    assert.ok(resultHistoryResponse.ok(), `结果详情读取历史返回 HTTP ${resultHistoryResponse.status()}`);
+    const resultHistory = await resultHistoryResponse.json();
+    assert.deepEqual(resultHistory.call.arguments, expectedArguments, "结果详情从调用历史读取了实际参数");
+    assert.deepEqual(resultHistory.call.result, runResponse.result, "结果详情从调用历史读取了真实 MCP 返回结果");
     const resultDetail = presetCard.locator("[data-preset-result-detail]");
     await resultDetail.waitFor({ state: "visible" });
+    await resultDetail.filter({ hasText: expectedArguments.text }).waitFor({ state: "visible" });
     assert.ok((await resultDetail.innerText()).includes(expectedArguments.text), "模板卡片显示真实 MCP 工具返回结果");
     assert.equal(templateRunRequests.length, 1, "查看执行结果详情不会再次运行模板");
     const resultCardText = await presetCard.innerText();
@@ -214,6 +244,9 @@ try {
     assert.deepEqual(history.call.arguments, expectedArguments, "调用详情保存了实际执行参数");
     assert.deepEqual(history.call.result, runResponse.result, "调用详情保存了真实 MCP 返回结果");
     assertTemplateHasNoConnectionSecret(history, "调用历史详情");
+    assert.deepEqual(browserConsoleErrors, [], "浏览器无 console.error");
+    assert.deepEqual(browserPageErrors, [], "浏览器无未处理页面异常");
+    assert.deepEqual(browserHttpErrors, [], "浏览器请求无 HTTP 5xx");
     await browser.close();
     browser = undefined;
 
@@ -231,6 +264,7 @@ try {
 
     const restoredHistory = await request(app.baseUrl, `/api/tool-call-history/${runResponse.historyCallId}`);
     assert.deepEqual(restoredHistory.call.arguments, expectedArguments, "重启后仍可查看实际调用参数");
+    assert.deepEqual(restoredHistory.call.result, runResponse.result, "重启后仍可查看真实 MCP 返回结果");
     assert.deepEqual(restoredHistory.call.result.structuredContent?.received, expectedArguments,
       "重启后仍可查看真实 MCP 执行结果");
     const presetList = await request(app.baseUrl, "/api/tool-call-presets");
@@ -255,6 +289,8 @@ try {
   }));
 } finally {
   await browser?.close().catch(() => {});
+  if (previousTmpDirectory === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = previousTmpDirectory;
   await rm(workDirectory, { recursive: true, force: true });
   await rmdir(scratchRoot).catch(() => {});
 }
