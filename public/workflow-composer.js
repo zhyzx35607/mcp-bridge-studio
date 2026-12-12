@@ -530,4 +530,3 @@ renderInputs();
 renderSteps();
 renderResults();
 bind();
-void refreshTools();

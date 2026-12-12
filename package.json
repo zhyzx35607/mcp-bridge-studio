@@ -36,7 +36,7 @@
     "test:tool-form-presets-store": "node --import tsx tests/tool-form-presets-store.test.mjs",
     "smoke:tool-call-presets": "node tests/tool-call-presets-e2e-smoke.mjs",
     "test:tool-call-presets-store": "node --import tsx tests/tool-call-presets-store.test.mjs",
-    "smoke:tool-media-results": "node tests/tool-media-results-browser-smoke.mjs",
+    "smoke:tool-media-results": "node scripts/smoke-tool-media-results.mjs && node tests/tool-media-results-browser-smoke.mjs",
     "test:tool-result-table-data": "node tests/tool-result-table-data-smoke.mjs",
     "smoke:tool-result-table": "node tests/tool-result-table-browser-smoke.mjs",
     "smoke:tool-snippet-export": "node --import tsx tests/tool-snippet-export-browser-smoke.mjs",
