@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const exampleServer = resolve(projectRoot, "examples/tool-forms-server.mjs");
-const scratchRoot = resolve(projectRoot, ".tmp");
-await mkdir(scratchRoot, { recursive: true });
+const scratchRoot = process.env.TMPDIR || tmpdir();
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-call-presets-e2e-smoke-"));
 const previousTmpDirectory = process.env.TMPDIR;
 process.env.TMPDIR = workDirectory;
@@ -138,6 +138,7 @@ try {
       nested: { region: "华东", weight: 1.5 },
     };
     const expectedTemplateArguments = { ...expectedArguments, text: "{{message}}" };
+    const expectedRunArguments = { ...expectedArguments, count: 3 };
 
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ headless: true });
@@ -202,6 +203,61 @@ try {
     assert.ok(cardText.includes("{{message}}"), "模板卡片展示含变量的参数预览");
     assert.ok(!cardText.includes(secret), "模板界面不显示连接密钥");
 
+    await presetCard.locator("[data-preset-edit]").click();
+    assert.equal(await form.locator('[name="name"]').inputValue(), "常用文本回显", "编辑操作载入模板名称");
+    assert.equal(await form.locator("#tool-call-preset-save").textContent(), "更新模板", "编辑时更新提交按钮文案");
+    await form.locator('[name="name"]').fill("取消后不应保存");
+    await form.locator("#tool-call-preset-cancel").click();
+    assert.equal(await form.locator('[name="name"]').inputValue(), "", "取消编辑清空表单内容");
+    assert.equal(await form.locator("#tool-call-preset-save").textContent(), "保存模板", "取消后恢复创建按钮文案");
+    assert.equal(await form.locator("#tool-call-preset-cancel").isVisible(), false, "取消后隐藏取消编辑按钮");
+
+    await presetCard.locator("[data-preset-edit]").click();
+    const updatedTemplateArguments = { ...expectedTemplateArguments, count: 3 };
+    await form.locator('[name="name"]').fill("日常文本回显");
+    await form.locator('[name="arguments"]').fill(JSON.stringify(updatedTemplateArguments, null, 2));
+    const updateResponsePromise = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/tool-call-presets/${preset.id}`) && response.request().method() === "PATCH",
+    );
+    await form.locator("#tool-call-preset-save").click();
+    const updateResponse = await updateResponsePromise;
+    assert.ok(updateResponse.ok(), `模板编辑返回 HTTP ${updateResponse.status()}`);
+    const updatePayload = await updateResponse.json();
+    assert.equal(updatePayload.preset.name, "日常文本回显", "编辑保存模板名称");
+    assert.deepEqual(updatePayload.preset.arguments, updatedTemplateArguments, "编辑保存新的工具参数");
+    assert.deepEqual(updatePayload.preset.variables.map(({ name }) => name), ["message"], "编辑后保留变量定义");
+    assertTemplateHasNoConnectionSecret(updatePayload, "模板编辑响应");
+    assert.equal(await form.locator("#tool-call-preset-save").textContent(), "保存模板", "更新后恢复创建按钮文案");
+    assert.equal(await form.locator("#tool-call-preset-cancel").isVisible(), false, "更新后隐藏取消编辑按钮");
+
+    const updatedCard = page.locator(`[data-preset-id="${preset.id}"]`);
+    await updatedCard.waitFor({ state: "visible" });
+    const duplicateResponsePromise = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/tool-call-presets/${preset.id}/duplicate`) && response.request().method() === "POST",
+    );
+    await updatedCard.locator("[data-preset-duplicate]").click();
+    const duplicateResponse = await duplicateResponsePromise;
+    assert.ok(duplicateResponse.ok(), `复制模板返回 HTTP ${duplicateResponse.status()}`);
+    const duplicatePayload = await duplicateResponse.json();
+    const duplicate = duplicatePayload.preset;
+    assert.ok(duplicate.id && duplicate.id !== preset.id, "复制模板创建独立标识");
+    assert.equal(duplicate.name, "日常文本回显（副本）", "副本使用清晰的默认名称");
+    assert.deepEqual(duplicate.arguments, updatedTemplateArguments, "副本保留编辑后的参数");
+    assert.equal(duplicate.lastRun, undefined, "副本不继承最近执行结果");
+    assertTemplateHasNoConnectionSecret(duplicatePayload, "模板复制响应");
+
+    const duplicateCard = page.locator(`[data-preset-id="${duplicate.id}"]`);
+    await duplicateCard.waitFor({ state: "visible" });
+    page.once("dialog", (dialog) => dialog.accept());
+    const deleteResponsePromise = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/tool-call-presets/${duplicate.id}`) && response.request().method() === "DELETE",
+    );
+    await duplicateCard.locator("[data-preset-delete]").click();
+    const deleteResponse = await deleteResponsePromise;
+    assert.ok(deleteResponse.ok(), `删除模板返回 HTTP ${deleteResponse.status()}`);
+    assert.equal((await deleteResponse.json()).removed, true, "删除操作确认移除模板");
+    await duplicateCard.waitFor({ state: "detached" });
+
     await presetCard.locator('[data-preset-variable="message"]').fill(expectedArguments.text);
     const runResponsePromise = page.waitForResponse((response) =>
       response.url().endsWith(`/api/tool-call-presets/${preset.id}/run`)
@@ -212,8 +268,8 @@ try {
     assert.ok(browserRunResponse.ok(), `模板执行返回 HTTP ${browserRunResponse.status()}`);
     const runResponse = await browserRunResponse.json();
     assert.equal(runResponse.status, "success", "真实 MCP 工具调用成功");
-    assert.deepEqual(runResponse.arguments, expectedArguments, "模板变量已替换为本次填写的参数");
-    assert.deepEqual(runResponse.result.structuredContent?.received, expectedArguments,
+    assert.deepEqual(runResponse.arguments, expectedRunArguments, "模板变量已替换为本次填写的参数");
+    assert.deepEqual(runResponse.result.structuredContent?.received, expectedRunArguments,
       "真实 MCP 服务器返回了本次填写的全部参数");
     assert.ok(runResponse.historyCallId, "执行结果关联到调用历史");
     assertTemplateHasNoConnectionSecret(runResponse, "模板执行响应");
@@ -226,22 +282,22 @@ try {
     const resultHistoryResponse = await resultHistoryResponsePromise;
     assert.ok(resultHistoryResponse.ok(), `结果详情读取历史返回 HTTP ${resultHistoryResponse.status()}`);
     const resultHistory = await resultHistoryResponse.json();
-    assert.deepEqual(resultHistory.call.arguments, expectedArguments, "结果详情从调用历史读取了实际参数");
+    assert.deepEqual(resultHistory.call.arguments, expectedRunArguments, "结果详情从调用历史读取了实际参数");
     assert.deepEqual(resultHistory.call.result, runResponse.result, "结果详情从调用历史读取了真实 MCP 返回结果");
     const resultDetail = presetCard.locator("[data-preset-result-detail]");
     await resultDetail.waitFor({ state: "visible" });
-    await resultDetail.filter({ hasText: expectedArguments.text }).waitFor({ state: "visible" });
-    assert.ok((await resultDetail.innerText()).includes(expectedArguments.text), "模板卡片显示真实 MCP 工具返回结果");
+    await resultDetail.filter({ hasText: expectedRunArguments.text }).waitFor({ state: "visible" });
+    assert.ok((await resultDetail.innerText()).includes(expectedRunArguments.text), "模板卡片显示真实 MCP 工具返回结果");
     assert.equal(templateRunRequests.length, 1, "查看执行结果详情不会再次运行模板");
     const resultCardText = await presetCard.innerText();
-    assert.ok(resultCardText.includes(expectedArguments.text), "模板卡片展示最近一次真实结果");
+    assert.ok(resultCardText.includes(expectedRunArguments.text), "模板卡片展示最近一次真实结果");
     assert.ok(!resultCardText.includes(secret), "结果界面不显示连接密钥");
 
     const history = await request(app.baseUrl, `/api/tool-call-history/${runResponse.historyCallId}`);
     assert.equal(history.call.serverId, serverId, "调用详情显示当前连接标识");
     assert.equal(history.call.serverName, serverName, "调用详情显示当前连接名称");
     assert.equal(history.call.toolName, "echo_schema", "调用详情显示工具名称");
-    assert.deepEqual(history.call.arguments, expectedArguments, "调用详情保存了实际执行参数");
+    assert.deepEqual(history.call.arguments, expectedRunArguments, "调用详情保存了实际执行参数");
     assert.deepEqual(history.call.result, runResponse.result, "调用详情保存了真实 MCP 返回结果");
     assertTemplateHasNoConnectionSecret(history, "调用历史详情");
     assert.deepEqual(browserConsoleErrors, [], "浏览器无 console.error");
@@ -258,14 +314,15 @@ try {
     await stopApp(app.child, app.baseUrl);
     app = await startApp();
     const restored = await request(app.baseUrl, `/api/tool-call-presets/${preset.id}`);
-    assert.equal(restored.preset.name, "常用文本回显", "重启后仍可读取已保存的模板");
+    assert.equal(restored.preset.name, "日常文本回显", "重启后仍可读取已编辑的模板名称");
+    assert.deepEqual(restored.preset.arguments, updatedTemplateArguments, "重启后仍可读取已编辑的模板参数");
     assert.equal(restored.preset.lastRun.historyCallId, runResponse.historyCallId, "重启后保留最近一次执行结果引用");
     assertTemplateHasNoConnectionSecret(restored, "重启后的模板响应");
 
     const restoredHistory = await request(app.baseUrl, `/api/tool-call-history/${runResponse.historyCallId}`);
-    assert.deepEqual(restoredHistory.call.arguments, expectedArguments, "重启后仍可查看实际调用参数");
+    assert.deepEqual(restoredHistory.call.arguments, expectedRunArguments, "重启后仍可查看实际调用参数");
     assert.deepEqual(restoredHistory.call.result, runResponse.result, "重启后仍可查看真实 MCP 返回结果");
-    assert.deepEqual(restoredHistory.call.result.structuredContent?.received, expectedArguments,
+    assert.deepEqual(restoredHistory.call.result.structuredContent?.received, expectedRunArguments,
       "重启后仍可查看真实 MCP 执行结果");
     const presetList = await request(app.baseUrl, "/api/tool-call-presets");
     assert.ok(presetList.presets.some((item) => item.id === preset.id), "重启后模板仍出现在列表中");
@@ -292,7 +349,6 @@ try {
   if (previousTmpDirectory === undefined) delete process.env.TMPDIR;
   else process.env.TMPDIR = previousTmpDirectory;
   await rm(workDirectory, { recursive: true, force: true });
-  await rmdir(scratchRoot).catch(() => {});
 }
 
 async function availablePort() {

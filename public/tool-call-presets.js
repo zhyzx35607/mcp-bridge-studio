@@ -2,7 +2,7 @@ const byId = (id) => document.getElementById(id);
 const form = byId('tool-call-preset-form');
 const serverSelect = form.elements.namedItem('serverId');
 const toolSelect = form.elements.namedItem('toolName');
-const state = { presets: [], sessions: [], tools: [] };
+const state = { presets: [], sessions: [], tools: [], editingPresetId: null };
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -21,10 +21,60 @@ function setNotice(message, isError = false) {
   notice.classList.toggle('hidden', !message);
 }
 
+function getToolSources() {
+  const sources = new Map(state.sessions.map(({ id, name }) => [id, name]));
+  for (const tool of state.tools) {
+    if (!sources.has(tool.serverId)) sources.set(tool.serverId, tool.server || tool.serverId);
+  }
+  return sources;
+}
+
 function renderTools() {
+  const selectedTool = toolSelect.value;
   const tools = state.tools.filter((tool) => tool.serverId === serverSelect.value);
   toolSelect.replaceChildren(new Option('选择工具…', ''));
   for (const tool of tools) toolSelect.add(new Option(tool.name, tool.name));
+  const editingPreset = state.presets.find(({ id }) => id === state.editingPresetId);
+  if (editingPreset?.serverId === serverSelect.value
+    && !tools.some(({ name }) => name === editingPreset.toolName)) {
+    toolSelect.add(new Option(editingPreset.toolName, editingPreset.toolName));
+  }
+  if ([...toolSelect.options].some(({ value }) => value === selectedTool)) toolSelect.value = selectedTool;
+}
+
+function resetEditor() {
+  state.editingPresetId = null;
+  form.reset();
+  renderTools();
+  byId('tool-call-preset-cancel').classList.add('hidden');
+  byId('tool-call-preset-save').textContent = '保存模板';
+}
+
+function editPreset(preset) {
+  state.editingPresetId = preset.id;
+  if (![...serverSelect.options].some(({ value }) => value === preset.serverId)) {
+    const sourceName = getToolSources().get(preset.serverId) || preset.serverId;
+    serverSelect.add(new Option(sourceName, preset.serverId));
+  }
+  serverSelect.value = preset.serverId;
+  renderTools();
+  toolSelect.value = preset.toolName;
+  form.elements.namedItem('name').value = preset.name;
+  form.elements.namedItem('arguments').value = JSON.stringify(preset.arguments, null, 2);
+  byId('tool-call-preset-cancel').classList.remove('hidden');
+  byId('tool-call-preset-save').textContent = '更新模板';
+  setNotice(`正在编辑“${preset.name}”。`);
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function createPresetAction(label, action, onClick, className = 'workflow-button secondary') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = label;
+  button.dataset[`preset${action[0].toUpperCase()}${action.slice(1)}`] = '';
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 function renderPresetResult(preset, card, status) {
@@ -59,7 +109,8 @@ function renderPresetResult(preset, card, status) {
 }
 
 function renderPresets() {
-  const connectionNames = new Map(state.sessions.map(({ id, name }) => [id, name]));
+  const sourceNames = getToolSources();
+  const connectedIds = new Set(state.sessions.map(({ id }) => id));
   const list = byId('tool-call-presets-list');
   if (!state.presets.length) {
     list.replaceChildren(Object.assign(document.createElement('div'), {
@@ -83,8 +134,10 @@ function renderPresets() {
 
     const connection = document.createElement('p');
     connection.className = 'tool-call-preset-connection';
-    connection.dataset.status = connectionNames.has(preset.serverId) ? 'connected' : 'disconnected';
-    connection.textContent = connectionNames.get(preset.serverId) || `服务器 ${preset.serverId} 未连接`;
+    connection.dataset.status = connectedIds.has(preset.serverId)
+      ? 'connected'
+      : sourceNames.has(preset.serverId) ? 'available' : 'disconnected';
+    connection.textContent = sourceNames.get(preset.serverId) || `来源 ${preset.serverId} 不可用`;
 
     const argumentsDetails = document.createElement('details');
     argumentsDetails.className = 'tool-call-preset-arguments';
@@ -129,7 +182,36 @@ function renderPresets() {
     run.dataset.presetRun = '';
     run.textContent = '执行模板';
     run.addEventListener('click', () => void runPreset(preset, card, run, status));
-    actions.append(run);
+    const edit = createPresetAction('编辑', 'edit', () => editPreset(preset));
+    const duplicate = createPresetAction('复制', 'duplicate', async () => {
+      duplicate.disabled = true;
+      setNotice('');
+      try {
+        await api(`/api/tool-call-presets/${encodeURIComponent(preset.id)}/duplicate`, {
+          method: 'POST', body: JSON.stringify({}),
+        });
+        if (await loadData()) setNotice('模板副本已创建。');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : '无法复制工具调用模板。', true);
+      } finally {
+        duplicate.disabled = false;
+      }
+    });
+    const remove = createPresetAction('删除', 'delete', async () => {
+      if (!window.confirm(`确定删除模板“${preset.name}”吗？`)) return;
+      remove.disabled = true;
+      setNotice('');
+      try {
+        await api(`/api/tool-call-presets/${encodeURIComponent(preset.id)}`, { method: 'DELETE' });
+        if (state.editingPresetId === preset.id) resetEditor();
+        if (await loadData()) setNotice('模板已删除。');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : '无法删除工具调用模板。', true);
+      } finally {
+        remove.disabled = false;
+      }
+    }, 'workflow-button secondary tool-call-preset-delete');
+    actions.append(run, edit, duplicate, remove);
     card.append(heading, connection, argumentsDetails, variables, status, actions);
     renderPresetResult(preset, card, status);
     return card;
@@ -149,13 +231,21 @@ async function loadData() {
     state.tools = Array.isArray(catalogPayload.tools) ? catalogPayload.tools : [];
     const selected = serverSelect.value;
     serverSelect.replaceChildren(new Option('选择服务器…', ''));
-    for (const session of state.sessions) serverSelect.add(new Option(session.name, session.id));
-    if (state.sessions.some(({ id }) => id === selected)) serverSelect.value = selected;
+    const sources = getToolSources();
+    for (const [id, name] of sources) serverSelect.add(new Option(name, id));
+    if (sources.has(selected)) serverSelect.value = selected;
+    const editingPreset = state.presets.find(({ id }) => id === state.editingPresetId);
+    if (editingPreset && !sources.has(editingPreset.serverId)) {
+      serverSelect.add(new Option(editingPreset.serverId, editingPreset.serverId));
+      serverSelect.value = editingPreset.serverId;
+    }
     renderTools();
     renderPresets();
-    if (!state.sessions.length) setNotice('请先连接 MCP 服务器，再保存或执行工具调用模板。');
+    if (!sources.size) setNotice('请先连接 MCP 服务器或配置可用工具来源，再保存或执行工具调用模板。');
+    return true;
   } catch (error) {
     setNotice(error instanceof Error ? error.message : '无法读取工具调用模板。', true);
+    return false;
   }
 }
 
@@ -216,6 +306,7 @@ function showView() {
   });
   byId('tool-call-presets-view').classList.remove('hidden');
   byId('crumb-tool').textContent = '工具调用模板';
+  setNotice('');
   void loadData();
 }
 
@@ -225,6 +316,10 @@ document.querySelectorAll('.workspace-tab[role="tab"]').forEach((workspaceTab) =
   workspaceTab.addEventListener('click', () => byId('tool-call-presets-view').classList.add('hidden'));
 });
 serverSelect.addEventListener('change', renderTools);
+byId('tool-call-preset-cancel').addEventListener('click', () => {
+  resetEditor();
+  setNotice('已取消编辑。');
+});
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   setNotice('');
@@ -235,8 +330,11 @@ form.addEventListener('submit', async (event) => {
     if (!argumentsValue || typeof argumentsValue !== 'object' || Array.isArray(argumentsValue)) {
       throw new Error('工具参数必须是 JSON 对象。');
     }
-    await api('/api/tool-call-presets', {
-      method: 'POST',
+    const editingPresetId = state.editingPresetId;
+    await api(editingPresetId
+      ? `/api/tool-call-presets/${encodeURIComponent(editingPresetId)}`
+      : '/api/tool-call-presets', {
+      method: editingPresetId ? 'PATCH' : 'POST',
       body: JSON.stringify({
         serverId: serverSelect.value,
         toolName: toolSelect.value,
@@ -244,9 +342,8 @@ form.addEventListener('submit', async (event) => {
         arguments: argumentsValue,
       }),
     });
-    form.elements.namedItem('name').value = '';
-    setNotice('模板已保存。');
-    await loadData();
+    resetEditor();
+    if (await loadData()) setNotice(editingPresetId ? '模板已更新。' : '模板已保存。');
   } catch (error) {
     setNotice(error instanceof Error ? error.message : '无法保存工具调用模板。', true);
   } finally {
