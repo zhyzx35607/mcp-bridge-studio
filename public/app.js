@@ -392,7 +392,9 @@ async function loadState() {
     resourceTemplates = Array.isArray(payload.resourceTemplates) ? payload.resourceTemplates : [];
     prompts = Array.isArray(payload.prompts) ? payload.prompts : [];
     promptCatalogError = '';
-    if (connectionActive && payload.supportsPrompts) {
+    if (connectionActive && payload.supportsPrompts === false) {
+      promptCatalogError = '当前 MCP 服务器未声明提示词能力（prompts），无法列举提示词模板。';
+    } else if (connectionActive && payload.supportsPrompts) {
       try {
         const promptCatalog = await api('/api/prompt-templates');
         prompts = Array.isArray(promptCatalog.prompts) ? promptCatalog.prompts : prompts;
