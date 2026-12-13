@@ -13,7 +13,8 @@ let serverId;
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
-const screenshotPath = resolve(scratchRoot, "tool-favorites-browser-smoke.png");
+const favoriteScreenshotPath = resolve(scratchRoot, "tool-favorites-browser-smoke-favorite.png");
+const favoriteCallScreenshotPath = resolve(scratchRoot, "tool-favorites-browser-smoke-call-result.png");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-favorites-browser-smoke-"));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
@@ -173,7 +174,14 @@ try {
   await homeFavorite.waitFor({ state: "visible" });
   assert.match(await homeFavorite.innerText(), /工具收藏示例/, "首页快捷项显示所属连接名称");
   const homePresets = homeFavorite.locator("[data-home-favorite-presets]");
+  await page.waitForFunction(() => {
+    const select = document.querySelector("#home-favorites [data-home-favorite-presets]");
+    return select instanceof HTMLSelectElement
+      && !select.disabled
+      && Array.from(select.options).some((option) => option.textContent === "正式问候");
+  }, undefined, { timeout: 30_000 });
   await homePresets.selectOption({ label: "正式问候" });
+  await page.locator("#home-favorites").screenshot({ path: favoriteScreenshotPath });
   assert.equal(await homeFavorite.locator(".home-favorite-open").textContent(), "重新连接并填入", "收藏快捷项可直接选择该工具的参数预设");
   const reconnectPromise = page.waitForResponse((response) =>
     response.url().endsWith(`/api/connections/${serverId}/connect`) && response.request().method() === "POST",
@@ -185,16 +193,26 @@ try {
   await form.waitFor({ state: "visible" });
   assert.equal(await form.locator("[data-field=name]").count(), 1, "首页快捷项直接打开真实工具参数表单");
   await form.locator('[data-field="name"]').waitFor({ state: "visible" });
+  await page.waitForFunction(() =>
+    document.querySelector("#tool-catalog-detail [data-tool-preset-status]")?.textContent?.includes("已填入预设"),
+  undefined, { timeout: 30_000 });
   assert.equal(await form.locator('[data-field="name"]').inputValue(), "Mira", "快捷项选中的预设自动填入真实工具表单");
   assert.equal(await form.locator('[data-field="style"]').inputValue(), "formal", "预设完整填入对应工具参数");
   await form.locator('[data-field="name"]').fill("Mira from favorite");
-  const callResponsePromise = page.waitForResponse((response) => response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`));
+  const callResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`) && response.request().method() === "POST",
+  );
   await form.locator(".tool-catalog-run-actions button[type=submit]").click();
   const callResponse = await callResponsePromise;
   assert.ok(callResponse.ok(), `从首页收藏进入的工具表单调用成功，HTTP ${callResponse.status()}`);
   const call = await callResponse.json();
   assert.deepEqual(call.request.params.arguments, { name: "Mira from favorite", style: "formal" }, "用户可在预设填入后修改参数再调用");
   assert.equal(call.result.structuredContent.greeting, "Good day, Mira from favorite.", "示例 MCP 服务器返回真实调用结果");
+  await page.locator("#tool-catalog-detail .tool-catalog-run-result")
+    .getByText("Good day, Mira from favorite.", { exact: true }).waitFor();
+  await page.locator("#tool-catalog-detail .tool-catalog-run-result")
+    .getByText("Good day, Mira from favorite.", { exact: true })
+    .screenshot({ path: favoriteCallScreenshotPath });
 
   await request(`/api/playground/disconnect/${serverId}`, { method: "POST", body: {} });
   await page.reload();
@@ -238,7 +256,7 @@ try {
   await ordinaryForm.locator('[data-field="name"]').fill("Mira from catalog");
   await ordinaryForm.locator('[data-field="style"]').selectOption("warm");
   const ordinaryCallResponsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`),
+    response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`) && response.request().method() === "POST",
   );
   await ordinaryForm.locator(".tool-catalog-run-actions button[type=submit]").click();
   const ordinaryCallResponse = await ordinaryCallResponsePromise;
@@ -247,9 +265,7 @@ try {
   assert.deepEqual(ordinaryCall.request.params.arguments, { name: "Mira from catalog", style: "warm" }, "普通目录表单提交所填参数");
   assert.equal(ordinaryCall.result.structuredContent.greeting, "Hello, Mira from catalog!", "取消收藏不影响工具目录执行真实 MCP 工具");
   await page.locator("#tool-catalog-detail .tool-catalog-run-result").getByText("Hello, Mira from catalog!", { exact: true }).waitFor();
-  await page.screenshot({ path: screenshotPath, fullPage: true });
-
-  console.log(`工具收藏浏览器冒烟通过：UI 导入配置、工具发现、添加/取消收藏、旧版收藏迁移、重启恢复、首页快捷项预设和真实调用、取消后的空列表重启及普通目录调用均已验证。截图：${screenshotPath}`);
+  console.log(`工具收藏浏览器冒烟通过：UI 导入配置、工具发现、添加/取消收藏、旧版收藏迁移、重启恢复、首页快捷项预设和真实调用、取消后的空列表重启及普通目录调用均已验证。收藏调用返回：${call.result.structuredContent.greeting}；截图：.tmp/tool-favorites-browser-smoke-favorite.png、.tmp/tool-favorites-browser-smoke-call-result.png`);
 } finally {
   await browser?.close().catch(() => {});
   if (child?.exitCode === null) {
