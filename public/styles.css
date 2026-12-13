@@ -101,6 +101,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .saved-connections { margin: 0 0 14px; padding: 11px 12px; border: 1px solid #2a342c; border-radius: 7px; background: #141a16; }
 .saved-connections-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .saved-connections-heading > div { display: flex; align-items: baseline; gap: 9px; }
+.saved-connections-heading > .saved-connections-tools { align-items: center; gap: 8px; }
 .saved-connections-heading strong { color: #dce5dc; font-size: 11px; font-weight: 600; }
 .saved-connections-heading > div span, .connection-count { color: #78847b; font: 9px 'DM Mono', monospace; }
 .connection-count { min-width: 19px; padding: 3px 6px; border: 1px solid #354039; border-radius: 10px; text-align: center; }
@@ -118,6 +119,41 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .saved-connection-open { min-height: 27px; font-size: 9px; }
 .saved-connection-actions .text-button { font-size: 9px; white-space: nowrap; }
 .saved-connection-delete:hover { color: #f19d92; }
+.server-import { margin: 0 0 14px; padding: 13px; border: 1px solid #303c33; border-radius: 7px; background: #111713; scroll-margin-top: 16px; }
+.server-import-heading h3 { margin: 5px 0 5px; color: #e0e9df; font: 600 13px 'Manrope', sans-serif; }
+.server-import-heading p { margin: 0 0 12px; color: #879389; font-size: 10px; line-height: 1.55; }
+.server-import-heading code { color: #b2c9a7; font: 9px 'DM Mono', monospace; }
+.server-import-json { min-height: 126px; font-size: 10px; line-height: 1.5; }
+.server-import-file-picker { display: flex; align-items: center; gap: 9px; margin: 7px 0 10px; color: #879389; font: 8px 'DM Mono', monospace; }
+.server-import-file-picker .secondary-button { min-height: 28px; padding: 5px 9px; }
+.server-import-controls { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-top: 10px; }
+.server-import-controls > div { display: flex; flex: 0 0 auto; gap: 7px; }
+.server-import-controls .run-button { min-height: 31px; }
+.server-import-controls .run-button:disabled { cursor: not-allowed; }
+.server-import-warning { max-width: 470px; margin: 0; color: #d7ab7c; font: 8px/1.55 'DM Mono', monospace; }
+.server-import-list { display: grid; gap: 7px; margin-top: 11px; }
+.server-import-results { display: grid; gap: 7px; margin-top: 11px; }
+.server-import-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; padding: 9px 10px; border: 1px solid #2c3930; border-radius: 6px; background: #151c17; }
+.server-import-result-details { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
+.server-import-result-details strong { color: #dce6da; font: 600 10px 'DM Sans', sans-serif; overflow-wrap: anywhere; }
+.server-import-result-status, .server-import-result-tools { color: #89968b; font: 8px/1.55 'DM Mono', monospace; }
+.server-import-result-status.connected { color: #a8c99a; }
+.server-import-result-status.failed { color: #f2aaa0; }
+.server-import-result-tools { grid-column: 1; margin: 0; overflow-wrap: anywhere; }
+.server-import-open { grid-column: 2; grid-row: 1 / span 2; }
+.server-import-item { min-width: 0; padding: 9px 10px; border: 1px solid #2c3930; border-radius: 6px; background: #151c17; }
+.server-import-choice { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.server-import-checkbox { flex: 0 0 auto; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--green); }
+.server-import-identity { display: grid; min-width: 0; gap: 4px; }
+.server-import-identity strong { color: #dce6da; font: 600 10px 'DM Sans', sans-serif; overflow-wrap: anywhere; }
+.server-import-identity > span { color: #879389; font: 8px/1.5 'DM Mono', monospace; overflow-wrap: anywhere; }
+.server-import-details { margin: 8px 0 0 24px; color: #9aa79b; font: 8px 'DM Mono', monospace; }
+.server-import-details summary { width: fit-content; color: #9bb38f; cursor: pointer; }
+.server-import-details pre { max-height: 220px; margin: 7px 0 0; padding: 8px; overflow: auto; color: #bacab6; border: 1px solid #29352c; border-radius: 5px; background: #0e130f; font: 8px/1.5 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.server-import-feedback { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.server-import-status { min-width: 0; color: #89968b; font: 8px/1.55 'DM Mono', monospace; overflow-wrap: anywhere; }
+.server-import-status.success { color: #a8c99a; }
+.server-import-status.error { color: #f2aaa0; }
 .secondary-button { min-height: 31px; padding: 0 9px; color: #aab5ac; border: 1px solid #354039; border-radius: 6px; background: #1a211c; font-size: 10px; cursor: pointer; }
 .secondary-button:hover:not(:disabled) { color: var(--green); border-color: #53684e; background: #202a22; }
 .secondary-button:disabled { opacity: .42; cursor: not-allowed; }
@@ -320,6 +356,7 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .workspace { grid-template-columns: 230px minmax(0, 1fr); }
   .content { padding: 0 24px; }
   .connection-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .server-import-controls { flex-direction: column; }
   .tool-columns { grid-template-columns: minmax(0, 1fr); }
   .form-fields, .result-content { max-height: none; }
   .result-content { min-height: 220px; }
@@ -345,6 +382,16 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .home-favorites-grid { grid-template-columns: minmax(0, 1fr); }
   .home-favorite-card { align-items: flex-start; }
   .home-favorite-controls { flex-basis: min(48%, 180px); }
+  .saved-connections-heading { align-items: stretch; flex-direction: column; gap: 8px; }
+  .saved-connections-heading > div:first-child { align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 9px; }
+  .saved-connections-tools { justify-content: space-between; }
+  .server-import { padding: 11px; }
+  .server-import-controls { flex-direction: column; }
+  .server-import-controls > div { width: 100%; }
+  .server-import-controls > div > button { min-width: 0; flex: 1; }
+  .server-import-feedback { align-items: flex-start; flex-direction: column; }
+  .server-import-result { grid-template-columns: minmax(0, 1fr); }
+  .server-import-open { grid-column: 1; grid-row: auto; justify-self: start; }
   .connect-actions { flex-wrap: wrap; }
   .connection-fields { grid-template-columns: minmax(0, 1fr); }
   .connection-fields .http-field { grid-column: auto; }

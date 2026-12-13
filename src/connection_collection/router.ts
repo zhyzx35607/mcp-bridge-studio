@@ -1,5 +1,5 @@
 import express, { type Express, type Router } from "express";
-import type { ConnectionProfile } from "../connection_playground/router.js";
+import { toPublicConnectionProfile, type ConnectionProfile } from "../connection_playground/router.js";
 
 type Playground = {
   getProfiles: () => Promise<ConnectionProfile[]>;
@@ -20,7 +20,7 @@ export function createConnectionCollection(playground: Playground): { router: Ro
     const active = playground.getProfileReference();
     return {
       connections: profiles.map((profile) => ({
-        ...profile,
+        ...toPublicConnectionProfile(profile),
         status: connectedIds.has(profile.id) ? "connected" : "disconnected",
       })),
       ...(active ? { activeId: active.id } : {}),
@@ -38,7 +38,7 @@ export function createConnectionCollection(playground: Playground): { router: Ro
       const status = playground.getConnectedClients().some(({ profile: connected }) => connected.id === profile.id)
         ? "connected"
         : "disconnected";
-      response.json({ connection: { ...profile, status } });
+      response.json({ connection: { ...toPublicConnectionProfile(profile), status } });
     } catch (error) { response.status(400).json({ error: errorMessage(error) }); }
   });
 
@@ -57,7 +57,7 @@ export function createConnectionCollection(playground: Playground): { router: Ro
       const status = playground.getConnectedClients().some(({ profile: connected }) => connected.id === profile.id)
         ? "connected"
         : "disconnected";
-      response.json({ connection: { ...profile, status } });
+      response.json({ connection: { ...toPublicConnectionProfile(profile), status } });
     } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
   });
 

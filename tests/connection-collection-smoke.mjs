@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -25,11 +25,42 @@ try {
     args: [exampleServer],
     cwd: projectRoot,
   };
+  const connectionWithEnv = { ...connection, env: { CONNECTION_COLLECTION_SMOKE_SECRET: "stdio-secret-value" } };
 
-  const saved = await request(first.baseUrl, "/api/connections", { connection });
+  const saved = await request(first.baseUrl, "/api/connections", { connection: connectionWithEnv });
   assert.equal(saved.connection.id, connection.id);
   assert.equal(saved.connection.name, connection.name);
   assert.equal(saved.connection.status, "disconnected");
+  assert.equal(saved.connection.env, undefined, "saving a stdio connection does not return its environment secrets");
+
+  const publicConnections = await request(first.baseUrl, "/api/connections");
+  assert.equal(publicConnections.connections.find((item) => item.id === connection.id)?.env, undefined, "the connection collection omits stdio environment secrets");
+  const publicProfiles = await request(first.baseUrl, "/api/playground/profiles");
+  assert.equal(publicProfiles.profiles.find((item) => item.id === connection.id)?.env, undefined, "the playground profile list omits stdio environment secrets");
+
+  const resaved = await request(first.baseUrl, "/api/playground/profiles", { profile: connection });
+  assert.equal(resaved.profile.env, undefined, "saving an existing profile without env does not return its environment secrets");
+  assert.deepEqual(await storedProfile(storageDirectory, connection.id), connectionWithEnv, "updating a profile without env preserves the saved environment secrets");
+
+  const httpConnection = {
+    id: "connection-collection-http-smoke",
+    name: "HTTP MCP 服务",
+    transport: "http",
+    url: "http://127.0.0.1:1/mcp",
+    headers: { Authorization: "Bearer http-secret-value" },
+  };
+  const savedHttp = await request(first.baseUrl, "/api/connections", { connection: httpConnection });
+  assert.equal(savedHttp.connection.headers, undefined, "saving an HTTP connection does not return its request headers");
+  const publicConnectionsWithHttp = await request(first.baseUrl, "/api/connections");
+  assert.equal(publicConnectionsWithHttp.connections.find((item) => item.id === httpConnection.id)?.headers, undefined, "the connection collection omits HTTP request headers");
+  const publicProfilesWithHttp = await request(first.baseUrl, "/api/playground/profiles");
+  assert.equal(publicProfilesWithHttp.profiles.find((item) => item.id === httpConnection.id)?.headers, undefined, "the playground profile list omits HTTP request headers");
+
+  const resavedHttp = await request(first.baseUrl, "/api/connections", {
+    connection: { id: httpConnection.id, name: httpConnection.name, transport: httpConnection.transport, url: httpConnection.url },
+  });
+  assert.equal(resavedHttp.connection.headers, undefined, "updating an HTTP connection without headers does not return its request secrets");
+  assert.deepEqual(await storedProfile(storageDirectory, httpConnection.id), httpConnection, "updating a connection without headers preserves the saved request headers");
 
   const renamed = await request(first.baseUrl, `/api/connections/${connection.id}`, { name: "本地问候工具" }, "PATCH");
   assert.equal(renamed.connection.name, "本地问候工具");
@@ -37,6 +68,9 @@ try {
   const connected = await request(first.baseUrl, `/api/connections/${connection.id}/connect`, {});
   assert.equal(connected.state?.activeId, connection.id, "the saved local MCP server becomes active");
   assert.equal(connected.state?.connections.find((item) => item.id === connection.id)?.status, "connected");
+  assert.equal(connected.state?.connections.find((item) => item.id === connection.id)?.env, undefined, "connect responses omit stdio environment secrets");
+  const playgroundState = await request(first.baseUrl, "/api/playground/state");
+  assert.equal(playgroundState.profile?.env, undefined, "the active playground state omits stdio environment secrets");
   const firstTools = await request(first.baseUrl, "/api/tools");
   assert.ok((firstTools.tools ?? firstTools).some((tool) => tool.name === "greet"), "the live server's tool list is available");
 
@@ -71,7 +105,9 @@ try {
   child = restarted.child;
   const savedAgain = await request(restarted.baseUrl, "/api/connections");
   assert.ok(savedAgain.connections.some((item) => item.id === connection.id && item.name === "本地问候工具"), "the renamed connection survives an app restart");
-  assert.equal(savedAgain.connections[0]?.command, process.execPath, "the local connection settings were saved");
+  assert.equal(savedAgain.connections.find((item) => item.id === connection.id)?.command, process.execPath, "the local connection settings were saved");
+  assert.deepEqual(await storedProfile(storageDirectory, connection.id), { ...connectionWithEnv, name: "本地问候工具" }, "stdio secrets survive an app restart");
+  assert.deepEqual(await storedProfile(storageDirectory, httpConnection.id), httpConnection, "HTTP secrets survive an app restart");
 
   await request(restarted.baseUrl, `/api/connections/${deletionProbe.id}`, undefined, "DELETE");
   const stateAfterDelete = await request(restarted.baseUrl, "/api/playground/state");
@@ -138,6 +174,12 @@ async function request(baseUrl, route, body, method = body === undefined ? "GET"
   const payload = await response.json().catch(() => ({}));
   assert.ok(response.ok, `${route} returned HTTP ${response.status}: ${JSON.stringify(payload)}`);
   return payload;
+}
+
+async function storedProfile(storageDirectory, id) {
+  const storagePath = resolve(storageDirectory, ".tmp/connection-playground-profiles.json");
+  const stored = JSON.parse(await readFile(storagePath, "utf8"));
+  return stored.profiles.find((profile) => profile.id === id);
 }
 
 async function availablePort() {

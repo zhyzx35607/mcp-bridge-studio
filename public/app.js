@@ -20,6 +20,9 @@ let profiles = [];
 let connections = [];
 let activeProfile = null;
 let connectionActive = false;
+let serverImportPreview = [];
+let serverImportBusy = false;
+let serverImportComplete = false;
 let activeCatalog = 'tools';
 let selectedTool = null;
 let selectedResource = null;
@@ -317,6 +320,220 @@ function renderSavedConnections(activeId = activeProfile?.id) {
     container.append(row);
   }
 }
+
+function setServerImportStatus(message, state = '') {
+  const status = byId('server-import-status');
+  status.textContent = message;
+  status.classList.toggle('error', state === 'error');
+  status.classList.toggle('success', state === 'success');
+}
+
+function updateServerImportControls() {
+  const selectedCount = byId('server-import-list').querySelectorAll('.server-import-checkbox:checked').length;
+  byId('server-import-preview').disabled = serverImportBusy;
+  byId('server-import-submit').disabled = serverImportBusy || !serverImportPreview.length || selectedCount === 0 || serverImportComplete;
+  byId('server-import-json').disabled = serverImportBusy;
+  byId('server-import-file-button').disabled = serverImportBusy;
+}
+
+function clearServerImportPreview() {
+  serverImportPreview = [];
+  serverImportComplete = false;
+  byId('server-import-list').replaceChildren();
+  byId('server-import-list').classList.add('hidden');
+  byId('server-import-results').replaceChildren();
+  byId('server-import-results').classList.add('hidden');
+  byId('server-import-catalog').classList.add('hidden');
+  updateServerImportControls();
+}
+
+function renderServerImportPreview(servers) {
+  const container = byId('server-import-list');
+  container.replaceChildren();
+  serverImportPreview = servers;
+  serverImportComplete = false;
+  servers.forEach((server, index) => {
+    const card = document.createElement('article');
+    card.className = 'server-import-item';
+
+    const selection = document.createElement('label');
+    selection.className = 'server-import-choice';
+    const checkbox = document.createElement('input');
+    checkbox.className = 'server-import-checkbox';
+    checkbox.type = 'checkbox';
+    checkbox.checked = true;
+    checkbox.setAttribute('aria-label', `导入 ${server.name || `服务器 ${index + 1}`}`);
+    checkbox.addEventListener('change', updateServerImportControls);
+    const identity = document.createElement('span');
+    identity.className = 'server-import-identity';
+    const name = document.createElement('strong');
+    name.textContent = String(server.name || `服务器 ${index + 1}`);
+    const summary = document.createElement('span');
+    summary.textContent = server.transport === 'http'
+      ? `HTTP · ${String(server.url || '')}`
+      : `stdio · ${[server.command, ...(Array.isArray(server.args) ? server.args : [])].filter(Boolean).map(String).join(' ')}`;
+    identity.append(name, summary);
+    selection.append(checkbox, identity);
+
+    const details = document.createElement('details');
+    details.className = 'server-import-details';
+    const disclosure = document.createElement('summary');
+    disclosure.textContent = '查看完整配置';
+    const config = document.createElement('pre');
+    config.textContent = JSON.stringify(server, null, 2);
+    details.append(disclosure, config);
+    card.append(selection, details);
+    container.append(card);
+  });
+  container.classList.remove('hidden');
+  updateServerImportControls();
+}
+
+function renderServerImportResults(servers) {
+  const container = byId('server-import-results');
+  container.replaceChildren();
+  let connectedCount = 0;
+  servers.forEach((server) => {
+    const card = document.createElement('article');
+    card.className = 'server-import-result';
+
+    const details = document.createElement('div');
+    details.className = 'server-import-result-details';
+    const title = document.createElement('strong');
+    title.textContent = String(server.name || '未命名服务器');
+    const status = document.createElement('span');
+    const connected = server.connectionStatus === 'connected' || server.connected === true;
+    if (connected) connectedCount += 1;
+    status.className = `server-import-result-status${connected ? ' connected' : ' failed'}`;
+    status.textContent = connected
+      ? `已连接 · 发现 ${Number.isFinite(server.toolCount) ? server.toolCount : (Array.isArray(server.tools) ? server.tools.length : 0)} 个工具${server.status === 'duplicate' ? ' · 已存在' : ''}`
+      : `连接失败${server.status === 'duplicate' ? ' · 配置已存在' : ''}`;
+    details.append(title, status);
+
+    const tools = document.createElement('p');
+    tools.className = 'server-import-result-tools';
+    const toolNames = Array.isArray(server.tools) ? server.tools.map((tool) => tool?.name).filter((name) => typeof name === 'string') : [];
+    tools.textContent = toolNames.length ? `工具：${toolNames.join('、')}` : connected ? '该服务器暂未公开工具。' : String(server.error || '请检查启动命令、参数或服务地址后重试。');
+    card.append(details, tools);
+
+    if (server.id) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'secondary-button server-import-open';
+      open.textContent = connected ? '打开工具并调用' : '重试连接并打开';
+      open.addEventListener('click', () => {
+        const connection = profiles.find((profile) => profile.id === server.id) || { id: server.id, name: String(server.name || 'MCP 服务器') };
+        void connectSavedConnection(connection, open);
+      });
+      card.append(open);
+    }
+    container.append(card);
+  });
+  container.classList.toggle('hidden', servers.length === 0);
+  serverImportComplete = connectedCount === servers.length && servers.length > 0;
+  updateServerImportControls();
+  return connectedCount;
+}
+
+async function readServerImportFile() {
+  const picker = byId('server-import-file');
+  const file = picker.files?.[0];
+  if (!file) return;
+  try {
+    byId('server-import-json').value = await file.text();
+    clearServerImportPreview();
+    setServerImportStatus(`已读取「${file.name}」，正在预览…`);
+    await previewServerImport();
+  } catch (error) {
+    setServerImportStatus(error instanceof Error ? error.message : '无法读取所选 JSON 文件。', 'error');
+  } finally {
+    picker.value = '';
+  }
+}
+
+async function previewServerImport() {
+  const text = byId('server-import-json').value;
+  clearServerImportPreview();
+  byId('server-import-catalog').classList.add('hidden');
+  if (!text.trim()) {
+    setServerImportStatus('请先粘贴 MCP JSON 配置。', 'error');
+    return;
+  }
+  serverImportBusy = true;
+  setServerImportStatus('正在解析并预览配置…');
+  updateServerImportControls();
+  try {
+    const payload = await api('/api/server-import/preview', { method: 'POST', body: JSON.stringify({ text }) });
+    if (!Array.isArray(payload.servers) || payload.servers.length === 0 || !payload.servers.every(isPlainObject)) {
+      throw new Error('预览接口未返回有效的服务器列表。');
+    }
+    renderServerImportPreview(payload.servers);
+    setServerImportStatus(`已预览 ${payload.servers.length} 个服务器配置。请检查内容并选择要导入的项目。`);
+  } catch (error) {
+    setServerImportStatus(error instanceof Error ? error.message : '无法预览 MCP 配置。', 'error');
+  } finally {
+    serverImportBusy = false;
+    updateServerImportControls();
+  }
+}
+
+async function importSelectedServers() {
+  const selectedServers = [...byId('server-import-list').querySelectorAll('.server-import-checkbox')]
+    .flatMap((checkbox, index) => checkbox.checked ? [serverImportPreview[index]] : []);
+  if (selectedServers.length === 0) {
+    setServerImportStatus('请至少选择一个服务器配置。', 'error');
+    return;
+  }
+  const hasStdio = selectedServers.some((server) => server.transport === 'stdio');
+  const warning = hasStdio
+    ? '\n\n请确认这些 stdio 命令及环境变量来自可信来源。'
+    : '';
+  if (!window.confirm(`确定导入所选的 ${selectedServers.length} 个服务器配置吗？${warning}`)) return;
+
+  serverImportBusy = true;
+  setServerImportStatus('正在导入服务器配置…');
+  updateServerImportControls();
+  try {
+    const payload = await api('/api/server-import/import', { method: 'POST', body: JSON.stringify({ servers: selectedServers }) });
+    if (!Array.isArray(payload.servers) || !payload.servers.every(isPlainObject)) {
+      throw new Error('导入接口未返回有效的服务器结果。');
+    }
+    await loadProfiles();
+    const connectedCount = renderServerImportResults(payload.servers);
+    const firstConnected = payload.servers.find((server) => server.connected === true || server.connectionStatus === 'connected');
+    if (firstConnected?.id) {
+      await api(`/api/playground/select/${encodeURIComponent(firstConnected.id)}`, { method: 'POST', body: '{}' });
+    }
+    await loadState();
+    const failedCount = payload.servers.length - connectedCount;
+    setServerImportStatus(
+      failedCount === 0
+        ? `导入完成：${connectedCount} 个服务器已连接，工具列表已刷新。可直接打开结果卡片，或在工具目录搜索并调用。`
+        : `部分导入完成：${connectedCount} 个已连接，${failedCount} 个连接失败。请查看各服务器结果；失败项可重试。`,
+      failedCount === 0 ? 'success' : 'error',
+    );
+    if (connectedCount > 0) byId('server-import-catalog').classList.remove('hidden');
+  } catch (error) {
+    setServerImportStatus(error instanceof Error ? error.message : '无法导入服务器配置。', 'error');
+  } finally {
+    serverImportBusy = false;
+    updateServerImportControls();
+  }
+}
+
+byId('open-server-import').addEventListener('click', () => {
+  byId('server-import-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  byId('server-import-json').focus({ preventScroll: true });
+});
+byId('server-import-file-button').addEventListener('click', () => byId('server-import-file').click());
+byId('server-import-file').addEventListener('change', readServerImportFile);
+byId('server-import-preview').addEventListener('click', previewServerImport);
+byId('server-import-submit').addEventListener('click', importSelectedServers);
+byId('server-import-json').addEventListener('input', () => {
+  clearServerImportPreview();
+  setServerImportStatus('配置已修改，请重新预览后导入。');
+});
+byId('server-import-catalog').addEventListener('click', () => byId('tool-catalog-tab').click());
 
 async function connectSavedConnection(connection, button) {
   button.disabled = true;
