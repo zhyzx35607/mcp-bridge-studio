@@ -568,8 +568,24 @@ npm run test:openapi
 npm run build
 ```
 
-浏览器冒烟检查需要 Playwright Chromium。可将浏览器安装在仓库内的 `.cache/playwright` 目录：
+### Chromium 浏览器冒烟检查
+
+浏览器冒烟检查要求 Node.js 22、通过 `npm ci` 安装锁文件指定的 Playwright 版本，以及与该版本匹配的 Chromium。Linux 冷安装还需要 Chromium 系统库；请在安装和运行冒烟测试时使用同一个 `PLAYWRIGHT_BROWSERS_PATH`：
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npm ci
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npx playwright install --with-deps chromium
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npm run smoke:local-tool
 ```
+
+`npm run smoke:local-tool` 复用 `tests/server-import-browser-smoke.mjs`：它会连接本地 MCP 示例、发现工具、填写 `name=Ada`、实际调用 `greet`，并断言页面展示真实结果 `Hello, Ada.`。CI 与本地冒烟共用 `.tmp/playwright`；该目录已忽略，不要将浏览器缓存或绝对路径提交到仓库。
+
+故障排查时先看具体失败阶段，不要把所有 Chromium 错误都归为“安装失败”：
+
+- 报缺少共享库或浏览器启动时报 `error while loading shared libraries`：Linux 系统依赖缺失；在 Linux 上重跑 `npx playwright install --with-deps chromium`。
+- 报找不到浏览器可执行文件、缓存目录没有 Chromium：安装与运行使用了不同的 `PLAYWRIGHT_BROWSERS_PATH`；两条命令都设为 `$PWD/.tmp/playwright` 后重新安装并运行。
+- 浏览器版本不匹配：先运行 `npm ci`，再用锁文件解析出的 Playwright 版本执行 `npx playwright install chromium`，不要改用系统 Chromium。
+- 下载器报网络、代理或 TLS 错误：这是浏览器下载环境问题；检查当前环境的代理、证书和到 Playwright 下载源的访问后重试下载，不要通过跳过浏览器测试掩盖失败。
+
+历史根因：PR #14 曾提交指向开发机缓存的 `.cache/playwright` 机器专属符号链接，以及指向另一工作区 `node_modules` 的部分下载链接，缓存不能在干净 runner 上复用；现在忽略完整及部分缓存，只在 runner 上冷安装。最新失败运行 #127（run `49171257404`，提交 `411e80f`）则在任何步骤开始前被 GitHub 拒绝：job 级 `env` 使用了该作用域不可用的 `${{ runner.temp }}`，因此没有发生系统依赖安装、浏览器下载或测试执行；现改用可用的 `${{ github.workspace }}`。此外，工具目录浏览器冒烟中的复制按钮局部变量改名为 `copyButton`，保留原有剪贴板和所有既有断言。

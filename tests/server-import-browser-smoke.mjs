@@ -8,6 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
 const playgroundServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
 const recipesServer = resolve(projectRoot, "examples/tool-recipes/server.mjs");
 const temporaryDirectory = await mkdtemp(join(tmpdir(), "server-import-browser-smoke-"));
