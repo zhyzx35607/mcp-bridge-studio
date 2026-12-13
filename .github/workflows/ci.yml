@@ -34,6 +34,8 @@ jobs:
       - run: npm run smoke:tool-catalog-diff
       - run: npm run smoke:tool-favorites
       - run: npm run smoke:tool-forms
+      - run: npm run test:tool-form-presets-router
+      - run: npm run smoke:tool-presets
       - run: npm run smoke:tool-form-presets
       - run: npm run test:tool-form-presets-store
       - run: npm run smoke:tool-call-presets

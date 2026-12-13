@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { ToolFormPresetStore } from "./store.js";
+import { ToolFormPresetStore, type ToolFormInputSchemaResolver } from "./store.js";
 
 function queryString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -9,7 +9,22 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function mountToolFormPresets(app: Express, storageDirectory: string): void {
+async function requiredInputSchema(
+  resolveInputSchema: ToolFormInputSchemaResolver | undefined,
+  serverId: string,
+  toolName: string,
+) {
+  if (!resolveInputSchema) throw new Error("无法验证工具参数 schema，不能安全处理预设参数。");
+  const inputSchema = await resolveInputSchema(serverId, toolName);
+  if (!inputSchema) throw new Error("无法读取工具输入 schema，不能安全处理预设参数。");
+  return inputSchema;
+}
+
+export function mountToolFormPresets(
+  app: Express,
+  storageDirectory: string,
+  resolveInputSchema?: ToolFormInputSchemaResolver,
+): void {
   const presets = new ToolFormPresetStore(storageDirectory);
 
   app.get("/api/tool-form-presets", async (request, response) => {
@@ -20,17 +35,30 @@ export function mountToolFormPresets(app: Express, storageDirectory: string): vo
       return;
     }
     try {
-      response.json({ presets: serverId && toolName
-        ? await presets.list(serverId, toolName)
-        : await presets.listAll() });
+      if (serverId && toolName) {
+        const inputSchema = resolveInputSchema
+          ? await resolveInputSchema(serverId, toolName)
+          : undefined;
+        response.json({ presets: inputSchema
+          ? await presets.list(serverId, toolName, inputSchema)
+          : await presets.listMetadata(serverId, toolName) });
+        return;
+      }
+      response.json({ presets: await presets.listAll(resolveInputSchema) });
     } catch (error) {
-      response.status(500).json({ error: errorMessage(error) });
+      response.status(503).json({ error: errorMessage(error) });
     }
   });
 
   app.post("/api/tool-form-presets", async (request, response) => {
     try {
-      response.status(201).json({ preset: await presets.create(request.body) });
+      const serverId = queryString(request.body?.serverId);
+      const toolName = queryString(request.body?.toolName);
+      const inputSchema = serverId && toolName
+        ? await requiredInputSchema(resolveInputSchema, serverId, toolName)
+        : undefined;
+      if (!serverId || !toolName) throw new Error("保存预设需要提供服务器标识和工具名称。");
+      response.status(201).json({ preset: await presets.create(request.body, inputSchema) });
     } catch (error) {
       response.status(400).json({ error: errorMessage(error) });
     }
@@ -44,7 +72,8 @@ export function mountToolFormPresets(app: Express, storageDirectory: string): vo
       return;
     }
     try {
-      const preset = await presets.rename(request.params.id, serverId, toolName, request.body?.name);
+      const inputSchema = await requiredInputSchema(resolveInputSchema, serverId, toolName);
+      const preset = await presets.rename(request.params.id, serverId, toolName, request.body?.name, inputSchema);
       if (!preset) {
         response.status(404).json({ error: "没有找到这条工具参数预设。" });
         return;

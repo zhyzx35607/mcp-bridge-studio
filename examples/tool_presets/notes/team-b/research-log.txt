@@ -1,0 +1,4 @@
+Research log
+
+Search quality improved after collecting a larger evaluation set.
+Archive each experiment with its query and result count.

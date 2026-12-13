@@ -344,6 +344,30 @@ npm run smoke:tool-forms
 
 例如，连接工具配方示例服务器（命令为 `node`，参数为 `examples/tool-recipes/server.mjs`），在 `read_notes_directory` 表单中把 `directory` 设为 `examples/tool-recipes/notes` 并保存为“团队笔记”；再将目录改为 `examples/resource-packs/library`，保存为“阅读包样例”。以后从工具目录或收藏入口打开该工具，选择相应预设即可载入目录参数；需要临时换目录时可直接编辑表单，再运行工具。
 
+下面用本地 `search_notes` 工具完整试用预设在应用重启后的复用。先在仓库根目录安装依赖并启动工作台：
+
+```sh
+npm ci
+npm run dev
+```
+
+打开 <http://127.0.0.1:3000>，在工具调试页填写以下连接信息并保存连接，再打开该连接：
+
+| 字段 | 值 |
+| --- | --- |
+| 名称 | 笔记搜索示例 |
+| 命令 | `node` |
+| 参数 | `examples/tool_presets/server.mjs team-a-instance` |
+| 工作目录 | 仓库根目录 |
+
+在工具目录打开 `search_notes`，将 `directory` 设为 `team-a`、`query` 设为 `release`，点击“保存当前参数”并命名为“团队 A 发布说明”。再将 `directory` 改为 `team-b`、`query` 改为 `incident`，保存为“团队 B 值班交接”。按 `Ctrl+C` 停止工作台，再从仓库根目录运行 `npm run dev`。浏览器重新打开工作台后，从“常用连接”重新打开“笔记搜索示例”，进入 `search_notes` 表单。选择“团队 A 发布说明”并点击“填入参数”，检查参数后由用户点击“运行工具”。之后选择“团队 B 值班交接”并点击“填入参数”，检查参数后再由用户点击“运行工具”。返回结果会显示实际收到的 `directory`、`query` 和匹配到的笔记行。
+
+运行浏览器端到端冒烟检查：
+
+```sh
+npm run smoke:tool-presets
+```
+
 ```sh
 npm run smoke:tool-form-presets
 npm run test:tool-form-presets-store

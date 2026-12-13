@@ -948,6 +948,29 @@ async function createToolFormPreset(serverId, toolName, args, name) {
   return payload.preset;
 }
 
+function collectOmittedArgumentPaths(input, saved, path = []) {
+  if (Array.isArray(input)) {
+    return input.flatMap((value, index) => {
+      if (!Array.isArray(saved) || index >= saved.length) return [formatArgumentPath([...path, index])];
+      return collectOmittedArgumentPaths(value, saved[index], [...path, index]);
+    });
+  }
+  if (input === null || typeof input !== 'object') return [];
+
+  const savedObject = saved !== null && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  return Object.entries(input).flatMap(([name, value]) => {
+    const childPath = [...path, name];
+    if (!Object.hasOwn(savedObject, name)) return [formatArgumentPath(childPath)];
+    return collectOmittedArgumentPaths(value, savedObject[name], childPath);
+  });
+}
+
+function formatArgumentPath(path) {
+  return path.reduce((formatted, part) => typeof part === 'number'
+    ? `${formatted}[${part}]`
+    : formatted ? `${formatted}.${part}` : part, '');
+}
+
 function presetNameFromPrompt(message, currentName = '') {
   const value = window.prompt(message, currentName);
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -1052,7 +1075,10 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
       const preset = await createToolFormPreset(tool.serverId, tool.name, args, name);
       await refresh(preset.id);
       window.dispatchEvent(new Event('tool-form-presets:updated'));
-      status.textContent = `已保存预设“${preset.name}”。`;
+      const omittedPaths = collectOmittedArgumentPaths(args, preset.arguments);
+      status.textContent = omittedPaths.length
+        ? `已保存预设“${preset.name}”，以下敏感字段未纳入预设：${omittedPaths.join('、')}。`
+        : `已保存预设“${preset.name}”。`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : '无法保存参数预设。';
     } finally {

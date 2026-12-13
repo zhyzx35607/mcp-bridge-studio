@@ -144,7 +144,6 @@ async function main(): Promise<void> {
   mountCallHistorySearch(app, toolCallHistory);
   mountResultPinboard(app, new ResultPinboardStore(path.resolve(process.cwd(), ".tmp")), toolCallHistory);
   mountToolFavorites(app, path.resolve(process.cwd(), ".tmp"));
-  mountToolFormPresets(app, path.resolve(process.cwd(), ".tmp"));
   const saveToolCallEntry = async (entry: ToolCallHistoryInput): Promise<ToolCallHistoryEntry | undefined> => {
     try {
       return await toolCallHistory.record(entry);
@@ -187,6 +186,25 @@ async function main(): Promise<void> {
     args: options.args,
     ...(options.cwd ? { cwd: options.cwd } : {}),
   } : undefined;
+  mountToolFormPresets(app, path.resolve(process.cwd(), ".tmp"), async (serverId, toolName) => {
+    const connectedSession = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
+    const commandProfile = cliProfile();
+    const toolClient = connectedSession?.client ?? (client && serverId === commandProfile?.id ? client : undefined);
+    if (toolClient) {
+      try {
+        const { tools } = await toolClient.listTools();
+        const tool = tools.find((item) => item.name === toolName);
+        return tool && isRecord(tool.inputSchema) ? tool.inputSchema : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (serverId === "openapi") {
+      const tool = importedOpenApi?.tools.find((item) => item.name === toolName);
+      return tool && isRecord(tool.inputSchema) ? tool.inputSchema : undefined;
+    }
+    return undefined;
+  });
   const currentProfile = (): ConnectionProfile | undefined => client && options.command
     ? cliProfile()
     : playground.getActiveProfile();
