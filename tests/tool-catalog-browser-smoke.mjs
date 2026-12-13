@@ -192,8 +192,8 @@ try {
     assert.match(code, /填写连接凭据/);
     await page.locator(`#tool-snippet-export [data-snippet-language="${language}"]`).click();
     assert.equal(await page.locator(`#tool-snippet-export [data-snippet-language="${language}"]`).getAttribute("aria-selected"), "true");
-    const copy = page.locator("#copy-tool-snippet");
-    await copy.click();
+    const copyButton = page.locator("#copy-tool-snippet");
+    await copyButton.click();
     await page.waitForFunction(() => document.querySelector("#copy-tool-snippet")?.textContent?.includes("已复制"));
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `Explorer ${language} copy preserves the complete example`);
   }

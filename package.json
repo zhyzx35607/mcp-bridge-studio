@@ -23,6 +23,7 @@
     "test:server-import-parser": "node --import tsx tests/server-import-parser.test.mjs",
     "smoke:server-import": "node tests/server-import-e2e-smoke.mjs",
     "smoke:server-import-browser": "node tests/server-import-browser-smoke.mjs",
+    "smoke:local-tool": "node tests/server-import-browser-smoke.mjs",
     "test:openapi": "npm run build && node tests/openapi-import-smoke.mjs && node tests/openapi-import-browser-smoke.mjs",
     "test:playground": "node tests/connection-playground-smoke.mjs",
     "test:tool-catalog": "node --import tsx tests/tool-catalog.test.mjs",

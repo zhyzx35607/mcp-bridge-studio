@@ -3,6 +3,7 @@ dist/
 .tmp/
 .cache/npm/
 .cache/playwright/
+.cache/playwright-partial/
 .npm-cache/
 .DS_Store
 .cache/tmp/
