@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureServer = resolve(projectRoot, "examples/tool-recipes/greeting-server.mjs");
-const serverId = "tool-favorites-browser-smoke";
+const serverName = "工具收藏示例";
+let serverId;
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const scratchRoot = resolve(projectRoot, ".tmp");
+const screenshotPath = resolve(scratchRoot, "tool-favorites-browser-smoke.png");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-favorites-browser-smoke-"));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
@@ -64,26 +66,51 @@ async function request(path, { method = "GET", body } = {}) {
 try {
   startApp();
   await waitForApp();
-  const profile = {
-    id: serverId,
-    name: "工具收藏示例",
-    transport: "stdio",
-    command: process.execPath,
-    args: [fixtureServer],
-    cwd: projectRoot,
+  browser = await chromium.launch({ headless: true, channel: "chromium" });
+  const page = await browser.newPage();
+  await page.goto(baseUrl);
+
+  const importConfig = {
+    mcpServers: {
+      [serverName]: {
+        command: process.execPath,
+        args: [fixtureServer],
+        cwd: projectRoot,
+      },
+    },
   };
-  await request("/api/connections", { method: "POST", body: { connection: profile } });
-  await request(`/api/connections/${serverId}/connect`, { method: "POST", body: {} });
+  await page.locator("#server-import-json").fill(JSON.stringify(importConfig, null, 2));
+  await page.locator("#server-import-preview").click();
+  await page.waitForFunction(
+    () => document.querySelector("#server-import-status")?.textContent?.includes("已预览 1 个服务器"),
+    undefined,
+    { timeout: 30_000 },
+  );
+  assert.equal(await page.locator(".server-import-item").count(), 1, "UI 预览导入的 MCP 服务器配置");
+  assert.match(await page.locator(".server-import-item").textContent(), new RegExp(serverName));
+  page.once("dialog", (dialog) => dialog.accept());
+  const importResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/server-import/import") && response.request().method() === "POST",
+  );
+  await page.locator("#server-import-submit").click();
+  await page.waitForFunction(
+    () => document.querySelector("#server-import-status")?.textContent?.includes("导入完成：1 个服务器已连接"),
+    undefined,
+    { timeout: 60_000 },
+  );
+  const importResponse = await importResponsePromise;
+  assert.ok(importResponse.ok(), "UI 导入连接配置成功");
+  const imported = await importResponse.json();
+  assert.equal(imported.servers.length, 1, "UI 导入一个本地 MCP 服务器");
+  assert.equal(imported.servers[0].connected, true, "导入流程成功连接本地 stdio MCP 服务器");
+  assert.ok(imported.servers[0].tools.some((tool) => tool.name === "compose_greeting"), "导入时已发现真实问候工具");
+  serverId = imported.servers[0].id;
+  assert.equal(typeof serverId, "string");
+  assert.ok(serverId.length > 0, "UI 导入配置后取得服务端生成的连接 ID");
   const connected = await request("/api/playground/state");
   assert.equal(connected.connected, true, "本地 stdio MCP 示例服务器已连接");
   assert.ok(connected.tools.some((tool) => tool.name === "compose_greeting"), "已发现真实问候工具");
 
-  browser = await chromium.launch({ headless: true, channel: "chromium" });
-  const page = await browser.newPage();
-  await page.addInitScript((legacyId) => {
-    localStorage.setItem("relay.tool-catalog.favorites", JSON.stringify([legacyId]));
-  }, `${serverId}:compose_greeting`);
-  await page.goto(baseUrl);
   const appTool = page.locator("#tool-list .tool-item-row").filter({ hasText: "compose_greeting" });
   await appTool.waitFor({ state: "visible" });
   const appFavoriteResponsePromise = page.waitForResponse((response) =>
@@ -98,6 +125,9 @@ try {
     .getByRole("button", { name: "取消收藏 compose_greeting" }).click();
   assert.ok((await appUnfavoriteResponsePromise).ok(), "主工具列表的星标可取消收藏");
 
+  await page.evaluate((legacyId) => {
+    localStorage.setItem("relay.tool-catalog.favorites", JSON.stringify([legacyId]));
+  }, `${serverId}:compose_greeting`);
   const migrationResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith("/api/tool-favorites") && response.request().method() === "POST",
   );
@@ -176,7 +206,50 @@ try {
   await unavailable.waitFor({ state: "visible" });
   assert.match(await unavailable.textContent(), /服务器未连接，连接后可打开调用表单/, "服务器不可用时收藏项显示清晰状态");
 
-  console.log("工具收藏浏览器冒烟通过：添加、取消、应用重启恢复、首页快捷项选择参数预设并填入真实工具表单、修改后调用、自动重连与离线保留均已验证。");
+  const finalDeleteResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/tool-favorites") && response.request().method() === "DELETE",
+  );
+  await unavailable.locator(".tool-catalog-favorite").click();
+  assert.ok((await finalDeleteResponsePromise).ok(), "取消收藏后从收藏目录移除工具");
+  assert.deepEqual((await request("/api/tool-favorites")).favorites, [], "第二次重启前收藏列表为空");
+
+  await stopApp();
+  startApp();
+  await waitForApp();
+  assert.deepEqual((await request("/api/tool-favorites")).favorites, [], "取消收藏后应用重启仍恢复为空列表");
+  assert.ok((await request("/api/connections")).connections.some((connection) => connection.id === serverId), "应用重启后已导入连接配置仍保留");
+
+  await page.goto(baseUrl);
+  await page.locator("#home-favorites-empty").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#home-favorites .home-favorite-card").count(), 0, "取消收藏后首页不再显示快捷项");
+  await page.locator("#tool-catalog-tab").click();
+  await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  await page.locator("#tool-catalog-profile").selectOption(serverId);
+  const catalogConnectPromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/playground/connect/add") && response.request().method() === "POST",
+  );
+  await page.locator("#tool-catalog-connect-button").click();
+  assert.ok((await catalogConnectPromise).ok(), "取消收藏后可从普通工具目录连接已保存的配置");
+  await page.locator("#tool-catalog-search").fill("compose_greeting");
+  const ordinaryCatalogTool = page.locator(".tool-catalog-item").filter({ hasText: "compose_greeting" });
+  await ordinaryCatalogTool.waitFor({ state: "visible" });
+  await ordinaryCatalogTool.locator(".tool-catalog-item-main").click();
+  const ordinaryForm = page.locator("#tool-catalog-detail [data-tool-form]");
+  await ordinaryForm.locator('[data-field="name"]').fill("Mira from catalog");
+  await ordinaryForm.locator('[data-field="style"]').selectOption("warm");
+  const ordinaryCallResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/tool-catalog/${serverId}/compose_greeting/call`),
+  );
+  await ordinaryForm.locator(".tool-catalog-run-actions button[type=submit]").click();
+  const ordinaryCallResponse = await ordinaryCallResponsePromise;
+  assert.ok(ordinaryCallResponse.ok(), `取消收藏后普通工具目录调用成功，HTTP ${ordinaryCallResponse.status()}`);
+  const ordinaryCall = await ordinaryCallResponse.json();
+  assert.deepEqual(ordinaryCall.request.params.arguments, { name: "Mira from catalog", style: "warm" }, "普通目录表单提交所填参数");
+  assert.equal(ordinaryCall.result.structuredContent.greeting, "Hello, Mira from catalog!", "取消收藏不影响工具目录执行真实 MCP 工具");
+  await page.locator("#tool-catalog-detail .tool-catalog-run-result").getByText("Hello, Mira from catalog!", { exact: true }).waitFor();
+  await page.screenshot({ path: screenshotPath, fullPage: true });
+
+  console.log(`工具收藏浏览器冒烟通过：UI 导入配置、工具发现、添加/取消收藏、旧版收藏迁移、重启恢复、首页快捷项预设和真实调用、取消后的空列表重启及普通目录调用均已验证。截图：${screenshotPath}`);
 } finally {
   await browser?.close().catch(() => {});
   if (child?.exitCode === null) {
