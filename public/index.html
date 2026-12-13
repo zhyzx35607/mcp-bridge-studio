@@ -68,8 +68,24 @@
               <div class="connect-actions"><button type="button" id="example-profile" class="secondary-button">填入提示词示例</button><button type="button" id="resource-example-profile" class="secondary-button">填入资源示例</button><button type="button" id="disconnect-button" class="secondary-button" disabled>断开连接</button><button type="button" id="reconnect-button" class="secondary-button" disabled>重新连接 ↻</button></div>
             </div>
             <section class="saved-connections" aria-label="常用连接">
-              <div class="saved-connections-heading"><div><strong>常用连接</strong><span>保存在本地，点击即可打开工具列表</span></div><span id="saved-connection-count" class="connection-count">0</span></div>
+              <div class="saved-connections-heading"><div><strong>常用连接</strong><span>保存在本地，点击即可打开工具列表</span></div><div class="saved-connections-tools"><button type="button" id="open-server-import" class="secondary-button">导入 JSON</button><span id="saved-connection-count" class="connection-count">0</span></div></div>
               <div id="saved-connections-list" class="saved-connections-list" aria-live="polite"><div class="saved-connections-empty">正在读取已保存连接…</div></div>
+            </section>
+            <section class="server-import" id="server-import-panel" aria-labelledby="server-import-title">
+              <div class="server-import-heading"><div><div class="section-kicker">批量配置</div><h3 id="server-import-title">从 JSON 导入 MCP 服务器</h3><p>粘贴包含 <code>mcpServers</code> 或 VS Code <code>servers</code> 的配置，预览后选择要保存的服务器。</p></div></div>
+              <div class="server-import-file-picker"><input id="server-import-file" type="file" accept=".json,application/json" hidden /><button type="button" id="server-import-file-button" class="secondary-button">选择 JSON 文件</button><span>也可以直接粘贴配置内容</span></div>
+              <label class="field" for="server-import-json"><span class="field-label">JSON 配置</span><textarea id="server-import-json" class="field-control connection-code server-import-json" rows="6" spellcheck="false" placeholder='{
+  "mcpServers": {
+    "example": { "command": "node", "args": ["server.js"] }
+  }
+}'></textarea></label>
+              <div class="server-import-controls">
+                <p class="server-import-warning">安全提示：stdio 配置在连接时会于本机执行命令并使用其环境变量；仅导入可信配置。</p>
+                <div><button type="button" id="server-import-preview" class="secondary-button">预览配置</button><button type="button" id="server-import-submit" class="run-button" disabled>导入所选服务器</button></div>
+              </div>
+              <div id="server-import-list" class="server-import-list hidden" aria-label="待导入服务器"></div>
+              <div id="server-import-results" class="server-import-results hidden" aria-label="导入结果"></div>
+              <div class="server-import-feedback"><span id="server-import-status" class="server-import-status" role="status" aria-live="polite" aria-atomic="true"></span><button type="button" id="server-import-catalog" class="secondary-button hidden">前往工具目录</button></div>
             </section>
             <form id="connection-form">
               <div class="connection-fields">

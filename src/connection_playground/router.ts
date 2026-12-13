@@ -19,6 +19,7 @@ export type StdioProfile = {
   transport: "stdio";
   command: string;
   args: string[];
+  env?: Record<string, string>;
   cwd?: string;
 };
 
@@ -27,9 +28,11 @@ export type HttpProfile = {
   name: string;
   transport: "http";
   url: string;
+  headers?: Record<string, string>;
 };
 
 export type ConnectionProfile = StdioProfile | HttpProfile;
+export type PublicConnectionProfile = Omit<StdioProfile, "env"> | Omit<HttpProfile, "headers">;
 
 type Catalog = {
   tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
@@ -56,6 +59,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
   deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
+  connectProfileAdd: (value: unknown) => Promise<void>;
 } {
   const router = express.Router();
   const profilesFile = path.join(storageDirectory, "connection-playground-profiles.json");
@@ -86,8 +90,10 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   }
 
   async function saveProfile(value: unknown): Promise<ConnectionProfile> {
-    const profile = parseProfile(value);
+    const parsed = parseProfile(value);
     const current = await loadStored();
+    const existing = current.profiles.find((item) => item.id === parsed.id);
+    const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
     await persist();
     return profile;
@@ -191,8 +197,8 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     connectionError = undefined;
     const client = new Client(clientInfo);
     const transport = profile.transport === "stdio"
-      ? new StdioClientTransport({ command: profile.command, args: profile.args, cwd: profile.cwd, stderr: "inherit" })
-      : new StreamableHTTPClientTransport(new URL(profile.url));
+      ? new StdioClientTransport({ command: profile.command, args: profile.args, env: profile.env, cwd: profile.cwd, stderr: "inherit" })
+      : new StreamableHTTPClientTransport(new URL(profile.url), { requestInit: profile.headers ? { headers: profile.headers } : undefined });
     try {
       await client.connect(transport);
       const found = await discover(client);
@@ -217,7 +223,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     if (active) catalog = await discover(active.client);
     return {
       connected: Boolean(active),
-      profile: active?.profile ?? activeProfile,
+      profile: toPublicConnectionProfile(active?.profile ?? activeProfile),
       sessions: [...sessions.values()].map(({ profile }) => ({ id: profile.id, name: profile.name })),
       tools: catalog.tools,
       resources: catalog.resources,
@@ -229,12 +235,24 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   }
 
   async function connectProfile(value: unknown): Promise<void> {
-    const profile = parseProfile(value);
+    const parsed = parseProfile(value);
     const current = await loadStored();
+    const existing = current.profiles.find((item) => item.id === parsed.id);
+    const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
     current.lastProfileId = profile.id;
     await persist();
     await connect(profile);
+  }
+
+  async function connectProfileAdd(value: unknown): Promise<void> {
+    const parsed = parseProfile(value);
+    const current = await loadStored();
+    const existing = current.profiles.find((item) => item.id === parsed.id);
+    const profile = preserveOmittedSecrets(parsed, value, existing);
+    current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+    await persist();
+    await connect(profile, true);
   }
 
   router.get("/state", async (_request, response) => {
@@ -243,14 +261,14 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   });
 
   router.get("/profiles", async (_request, response) => {
-    try { response.json({ profiles: (await loadStored()).profiles }); }
+    try { response.json({ profiles: (await loadStored()).profiles.map(toPublicConnectionProfile) }); }
     catch (error) { response.status(500).json({ error: errorMessage(error) }); }
   });
 
   router.post("/profiles", async (request, response) => {
     try {
       const profile = await saveProfile(request.body?.profile);
-      response.json({ profile });
+      response.json({ profile: toPublicConnectionProfile(profile) });
     } catch (error) { response.status(400).json({ error: errorMessage(error) }); }
   });
 
@@ -265,11 +283,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
 
   router.post("/connect/add", async (request, response) => {
     try {
-      const profile = parseProfile(request.body?.profile);
-      const current = await loadStored();
-      current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
-      await persist();
-      await connect(profile, true);
+      await connectProfileAdd(request.body?.profile);
       response.json({ state: await getState() });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error), state: await getState() });
@@ -425,6 +439,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     renameProfile,
     deleteProfile,
     connectProfile,
+    connectProfileAdd,
     close: async () => { await closeAll(); },
   };
 }
@@ -441,6 +456,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
   deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
+  connectProfileAdd: (value: unknown) => Promise<void>;
 } {
   const playground = createConnectionPlayground(storageDirectory, artifacts, media, onToolCall);
   app.use("/api/playground", playground.router);
@@ -456,6 +472,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     renameProfile: playground.renameProfile,
     deleteProfile: playground.deleteProfile,
     connectProfile: playground.connectProfile,
+    connectProfileAdd: playground.connectProfileAdd,
   };
 }
 
@@ -477,7 +494,19 @@ function parseProfile(value: unknown): ConnectionProfile {
     const args = value.args === undefined ? [] : value.args;
     if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) throw new Error("args must be a list of strings");
     if (value.cwd !== undefined && (typeof value.cwd !== "string" || !value.cwd.trim())) throw new Error("cwd must be a non-empty path");
-    return { id, name, transport: "stdio", command: value.command, args, ...(typeof value.cwd === "string" ? { cwd: value.cwd } : {}) };
+    const env = value.env === undefined ? undefined : stringRecord(value.env, "env");
+    if (env && Object.entries(env).some(([key, entry]) => !key || key.includes("=") || key.includes("\0") || entry.includes("\0"))) {
+      throw new Error("env contains an invalid environment variable");
+    }
+    return {
+      id,
+      name,
+      transport: "stdio",
+      command: value.command,
+      args,
+      ...(env && Object.keys(env).length > 0 ? { env } : {}),
+      ...(typeof value.cwd === "string" ? { cwd: value.cwd } : {}),
+    };
   }
   if (value.transport === "http") {
     if (typeof value.url !== "string") throw new Error("HTTP profiles need a URL");
@@ -485,9 +514,52 @@ function parseProfile(value: unknown): ConnectionProfile {
     try { url = new URL(value.url); } catch { throw new Error("Enter a valid HTTP MCP endpoint URL"); }
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("HTTP profiles must use http or https");
     if (url.username || url.password) throw new Error("Credentials in endpoint URLs are not saved; remove them before connecting.");
-    return { id, name, transport: "http", url: url.toString() };
+    const headers = value.headers === undefined ? undefined : stringRecord(value.headers, "headers");
+    if (headers) {
+      const seenNames = new Set<string>();
+      for (const [headerName, headerValue] of Object.entries(headers)) {
+        const lowerName = headerName.toLowerCase();
+        if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(headerName) || /[\r\n]/.test(headerValue) || seenNames.has(lowerName)) {
+          throw new Error("headers contains an invalid or duplicate request header");
+        }
+        seenNames.add(lowerName);
+      }
+    }
+    return { id, name, transport: "http", url: url.toString(), ...(headers && Object.keys(headers).length > 0 ? { headers } : {}) };
   }
   throw new Error("transport must be stdio or http");
+}
+
+export function toPublicConnectionProfile(profile: ConnectionProfile | undefined): PublicConnectionProfile | undefined {
+  if (!profile) return undefined;
+  if (profile.transport === "stdio") {
+    const { env: _env, ...publicProfile } = profile;
+    return publicProfile;
+  }
+  const { headers: _headers, ...publicProfile } = profile;
+  return publicProfile;
+}
+
+function preserveOmittedSecrets(
+  profile: ConnectionProfile,
+  input: unknown,
+  existing: ConnectionProfile | undefined,
+): ConnectionProfile {
+  if (!isRecord(input) || !existing || existing.transport !== profile.transport) return profile;
+  if (profile.transport === "stdio" && existing.transport === "stdio" && !Object.hasOwn(input, "env") && existing.env) {
+    return { ...profile, env: existing.env };
+  }
+  if (profile.transport === "http" && existing.transport === "http" && !Object.hasOwn(input, "headers") && existing.headers) {
+    return { ...profile, headers: existing.headers };
+  }
+  return profile;
+}
+
+function stringRecord(value: unknown, fieldName: string): Record<string, string> {
+  if (!isRecord(value) || !Object.values(value).every((entry) => typeof entry === "string")) {
+    throw new Error(`${fieldName} must be an object with string values`);
+  }
+  return Object.fromEntries(Object.entries(value) as Array<[string, string]>);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

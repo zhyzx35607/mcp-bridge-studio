@@ -9,13 +9,15 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 const [subcommand, ...args] = process.argv.slice(2);
 
+const commandUsage = "用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]";
+
 function usage(): never {
-  console.error("用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]");
+  console.error(`${commandUsage}\n\nMCP 客户端 JSON 配置请在 Studio 网页连接面板导入；CLI 不提供此导入命令。`);
   process.exit(2);
 }
 
 if (subcommand === "--help" || subcommand === "-h" || subcommand === undefined) {
-  console.log("MCP Bridge 命令行工具\n\n用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。");
+  console.log(`MCP Bridge 命令行工具\n\n${commandUsage}\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。\nMCP 客户端 JSON 配置请在 Studio 网页连接面板导入；CLI 不提供此导入命令。`);
   process.exit(0);
 }
 
