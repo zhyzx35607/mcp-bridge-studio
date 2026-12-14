@@ -327,6 +327,15 @@ async function assertExtendedContentResult({ page, payload, blocks, rawDetails, 
 
   await blocks.nth(6).locator(".tool-media-note").getByText(brokenImageNote, { exact: true }).waitFor({ state: "visible" });
   await rawDetails.locator("summary").click();
+  const rawJsonSelector = await rawJson.getAttribute("id")
+    ? `#${await rawJson.getAttribute("id")}`
+    : "[data-raw-result]";
+  await page.waitForFunction(({ selector, expected }) => {
+    return document.querySelector(selector)?.textContent === expected;
+  }, {
+    selector: rawJsonSelector,
+    expected: JSON.stringify(payload.result, null, 2),
+  });
   assert.deepEqual(JSON.parse(await rawJson.textContent()), payload.result, "展开的原始 JSON 与 MCP 结果逐字段完全一致");
   await rawDetails.locator("summary").click();
   assert.equal(await rawDetails.evaluate((details) => details.open), false, "原始结果入口可以收起");
