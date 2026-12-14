@@ -1,5 +1,5 @@
 import express, { type Express, type Router } from "express";
-import { toPublicConnectionProfile, type ConnectionProfile } from "../connection_playground/router.js";
+import { toPublicConnectionProfile, type ConnectionHealth, type ConnectionProfile } from "../connection_playground/router.js";
 
 type Playground = {
   getProfiles: () => Promise<ConnectionProfile[]>;
@@ -7,6 +7,7 @@ type Playground = {
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
   deleteProfile: (id: string) => Promise<boolean>;
   getConnectedClients: () => Array<{ profile: ConnectionProfile }>;
+  getProfileHealth: (id: string) => ConnectionHealth;
   getProfileReference: () => { id: string; name: string } | undefined;
   connectProfile: (value: unknown) => Promise<void>;
 };
@@ -19,11 +20,20 @@ export function createConnectionCollection(playground: Playground): { router: Ro
     const profiles = await playground.getProfiles();
     const active = playground.getProfileReference();
     return {
-      connections: profiles.map((profile) => ({
-        ...toPublicConnectionProfile(profile),
-        status: connectedIds.has(profile.id) ? "connected" : "disconnected",
-      })),
+      connections: profiles.map((profile) => connectionView(profile, connectedIds.has(profile.id))),
       ...(active ? { activeId: active.id } : {}),
+    };
+  }
+
+  function connectionView(profile: ConnectionProfile, connected: boolean) {
+    const health = playground.getProfileHealth(profile.id);
+    const status = connected ? "connected" : health.status === "connected" ? "disconnected" : health.status;
+    const currentHealth = { ...health, status };
+    return {
+      ...toPublicConnectionProfile(profile),
+      ...currentHealth,
+      status,
+      health: currentHealth,
     };
   }
 
@@ -35,10 +45,8 @@ export function createConnectionCollection(playground: Playground): { router: Ro
   router.post("/", async (request, response) => {
     try {
       const profile = await playground.saveProfile(request.body?.connection);
-      const status = playground.getConnectedClients().some(({ profile: connected }) => connected.id === profile.id)
-        ? "connected"
-        : "disconnected";
-      response.json({ connection: { ...toPublicConnectionProfile(profile), status } });
+      const connected = playground.getConnectedClients().some(({ profile: active }) => active.id === profile.id);
+      response.json({ connection: connectionView(profile, connected) });
     } catch (error) { response.status(400).json({ error: errorMessage(error) }); }
   });
 
@@ -54,10 +62,8 @@ export function createConnectionCollection(playground: Playground): { router: Ro
         response.status(404).json({ error: "找不到这个已保存的连接。" });
         return;
       }
-      const status = playground.getConnectedClients().some(({ profile: connected }) => connected.id === profile.id)
-        ? "connected"
-        : "disconnected";
-      response.json({ connection: { ...toPublicConnectionProfile(profile), status } });
+      const connected = playground.getConnectedClients().some(({ profile: active }) => active.id === profile.id);
+      response.json({ connection: connectionView(profile, connected) });
     } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
   });
 

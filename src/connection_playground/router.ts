@@ -323,7 +323,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       const message = redactProfileSecrets(errorMessage(error), profile);
       connectionError = message;
       await setHealth(profile.id, { status: "error", lastError: message }).catch(() => undefined);
-      throw error;
+      throw new Error(message, { cause: error });
     }
   }
 
@@ -706,6 +706,29 @@ function stringRecord(value: unknown, fieldName: string): Record<string, string>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeHealth(value: unknown): ConnectionHealth {
+  if (!isRecord(value)) return { status: "disconnected" };
+  const status = value.status === "connected" || value.status === "error" || value.status === "disconnected"
+    ? value.status
+    : "disconnected";
+  const normalized: ConnectionHealth = { status };
+  if (typeof value.lastError === "string" && value.lastError.length > 0) normalized.lastError = value.lastError;
+  for (const field of ["lastAttemptAt", "lastConnectedAt"] as const) {
+    const timestamp = value[field];
+    if (typeof timestamp === "string" && Number.isFinite(Date.parse(timestamp))) normalized[field] = timestamp;
+  }
+  return normalized;
+}
+
+function redactProfileSecrets(message: string, profile: ConnectionProfile): string {
+  const values = profile.transport === "stdio"
+    ? Object.values(profile.env ?? {})
+    : Object.values(profile.headers ?? {});
+  const secrets = [...new Set(values.filter((value) => typeof value === "string" && value.length > 0))]
+    .sort((left, right) => right.length - left.length);
+  return secrets.reduce((redacted, secret) => redacted.replaceAll(secret, "<redacted>"), message);
 }
 
 function errorMessage(error: unknown): string {
