@@ -12,21 +12,12 @@ const tsxLoader = fileURLToPath(import.meta.resolve("tsx"));
 const temporaryRoot = resolve(projectRoot, ".tmp");
 await mkdir(temporaryRoot, { recursive: true });
 const storageDirectory = await mkdtemp(resolve(temporaryRoot, "connection-profiles-smoke-"));
-const port = await availablePort();
-const baseUrl = `http://127.0.0.1:${port}`;
+let baseUrl;
 let app;
 let appOutput = "";
 
 try {
-  app = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
-    cwd: storageDirectory,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
-    detached: process.platform !== "win32",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
-  app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
-  await waitForApp();
+  await startApp();
 
   const profiles = [
     createProfile("alpha", "Alpha 本地服务"),
@@ -34,14 +25,25 @@ try {
   ];
   for (const profile of profiles) {
     const saved = await request("/api/playground/profiles", { profile });
-    assert.equal(saved.profile.id, profile.id, `profile ${profile.id} is saved`);
+    assert.deepEqual(saved.profile, profile, `profile ${profile.id} and its launch settings are saved`);
   }
 
   const storedProfiles = await request("/api/playground/profiles");
   assert.deepEqual(
-    storedProfiles.profiles.map(({ id }) => id).sort(),
-    profiles.map(({ id }) => id).sort(),
-    "both profiles are persisted",
+    sortProfiles(storedProfiles.profiles),
+    sortProfiles(profiles),
+    "both profiles and their launch settings are persisted",
+  );
+
+  await stopApp(app);
+  app = undefined;
+  await startApp();
+
+  const restoredProfiles = await request("/api/playground/profiles");
+  assert.deepEqual(
+    sortProfiles(restoredProfiles.profiles),
+    sortProfiles(profiles),
+    "both profiles and their launch settings survive a workbench restart",
   );
 
   for (const profile of profiles) {
@@ -69,11 +71,12 @@ try {
     );
 
     const call = await request(`/api/tools/${toolName}`, { arguments: { message: "connection profile smoke" } });
+    assert.notEqual(call.isError, true, `${profile.id} tool call succeeds`);
     assert.equal(call.structuredContent?.profile, profile.id, `the call is served by ${profile.id}`);
     assert.equal(call.structuredContent?.message, "connection profile smoke");
   }
 
-  console.log("Connection profiles smoke passed: saved two stdio profiles, switched sources, discovered and called each profile's tool.");
+  console.log("Connection profiles smoke passed: saved and reloaded two stdio profiles, switched sources, discovered and called each profile's tool.");
 } finally {
   if (app) {
     await request("/api/playground/disconnect", {}).catch(() => {});
@@ -91,6 +94,25 @@ function createProfile(profileId, name) {
     args: [exampleServer, profileId],
     cwd: projectRoot,
   };
+}
+
+function sortProfiles(profiles) {
+  return [...profiles].sort((left, right) => left.id.localeCompare(right.id));
+}
+
+async function startApp() {
+  const port = await availablePort();
+  baseUrl = `http://127.0.0.1:${port}`;
+  appOutput = "";
+  app = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
+    cwd: storageDirectory,
+    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+  app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
+  await waitForApp();
 }
 
 async function request(route, body) {

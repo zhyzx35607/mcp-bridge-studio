@@ -9,6 +9,7 @@ type Playground = {
   getConnectedClients: () => Array<{ profile: ConnectionProfile }>;
   getProfileReference: () => { id: string; name: string } | undefined;
   connectProfile: (value: unknown) => Promise<void>;
+  connectSavedProfile: (id: string) => Promise<boolean>;
 };
 
 export function createConnectionCollection(playground: Playground): { router: Router } {
@@ -73,12 +74,10 @@ export function createConnectionCollection(playground: Playground): { router: Ro
 
   router.post("/:id/connect", async (request, response) => {
     try {
-      const profile = (await playground.getProfiles()).find(({ id }) => id === request.params.id);
-      if (!profile) {
+      if (!await playground.connectSavedProfile(request.params.id)) {
         response.status(404).json({ error: "找不到这个已保存的连接。" });
         return;
       }
-      await playground.connectProfile(profile);
       response.json({ state: await state() });
     } catch (error) {
       response.status(502).json({

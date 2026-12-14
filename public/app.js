@@ -550,7 +550,6 @@ async function connectSavedConnection(connection, button) {
   } catch (error) {
     await loadProfiles();
     await loadState();
-    setConnection('failed', '连接失败');
     showPageError(`无法连接「${connection.name}」。${error instanceof Error ? error.message : '请检查服务器参数和进程状态。'}`);
     byId('connection-hint').textContent = '连接失败。请检查命令、参数、工作目录或服务器地址后重试。';
   } finally {
@@ -2792,7 +2791,6 @@ byId('connection-form').addEventListener('submit', async (event) => {
   } catch (error) {
     await loadProfiles();
     await loadState();
-    setConnection('failed', '连接失败');
     showPageError(error instanceof Error ? error.message : '无法连接 MCP 服务器。');
     byId('connection-hint').textContent = '连接失败。请检查错误提示后重试。';
   } finally {
@@ -2824,7 +2822,6 @@ byId('reconnect-button').addEventListener('click', async () => {
     byId('connection-hint').textContent = '连接已刷新，服务器目录已重新加载。';
   } catch (error) {
     await loadState();
-    setConnection('failed', '连接失败');
     showPageError(error instanceof Error ? error.message : '无法重新连接。');
     byId('connection-hint').textContent = '重新连接失败。请检查服务器参数。';
   }

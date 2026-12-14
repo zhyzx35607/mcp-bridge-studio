@@ -60,6 +60,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
   deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
+  connectSavedProfile: (id: string) => Promise<boolean>;
   connectProfileAdd: (value: unknown) => Promise<void>;
 } {
   const router = express.Router();
@@ -277,6 +278,18 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
     await persist();
+    await connectAndRememberSelection(profile, current);
+  }
+
+  async function connectSavedProfile(id: string): Promise<boolean> {
+    const current = await loadStored();
+    const profile = current.profiles.find((item) => item.id === id);
+    if (!profile) return false;
+    await connectAndRememberSelection(profile, current);
+    return true;
+  }
+
+  async function connectAndRememberSelection(profile: ConnectionProfile, current: StoredProfiles): Promise<void> {
     const previousLastProfileId = current.lastProfileId;
     await connect(profile, false, async () => {
       current.lastProfileId = profile.id;
@@ -483,6 +496,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     renameProfile,
     deleteProfile,
     connectProfile,
+    connectSavedProfile,
     connectProfileAdd,
     close: async () => { await closeAll(); },
   };
@@ -500,6 +514,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
   deleteProfile: (id: string) => Promise<boolean>;
   connectProfile: (value: unknown) => Promise<void>;
+  connectSavedProfile: (id: string) => Promise<boolean>;
   connectProfileAdd: (value: unknown) => Promise<void>;
 } {
   const playground = createConnectionPlayground(storageDirectory, artifacts, media, onToolCall);
@@ -516,6 +531,7 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     renameProfile: playground.renameProfile,
     deleteProfile: playground.deleteProfile,
     connectProfile: playground.connectProfile,
+    connectSavedProfile: playground.connectSavedProfile,
     connectProfileAdd: playground.connectProfileAdd,
   };
 }
