@@ -2098,13 +2098,13 @@ function renderCatalogCallResult(result, mediaResults, target) {
       if (item.type === 'image') {
         const image = document.createElement('img');
         image.className = 'tool-media-image';
-        image.src = descriptor.previewUrl;
         image.alt = descriptor.name || '工具返回的图片';
         const note = document.createElement('p');
         note.className = 'tool-media-note hidden';
         note.setAttribute('role', 'status');
         note.textContent = `图片预览加载失败（${mimeType}），请展开原始结果查看内容。`;
         image.addEventListener('error', () => note.classList.remove('hidden'));
+        image.src = descriptor.previewUrl;
         const imageButton = document.createElement('button');
         imageButton.type = 'button';
         imageButton.className = 'result-image-button';

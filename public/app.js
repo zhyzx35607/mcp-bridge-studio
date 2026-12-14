@@ -2117,13 +2117,13 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
         if (item.type === 'image') {
           const image = document.createElement('img');
           image.className = 'tool-media-image';
-          image.src = mediaItem.previewUrl;
           image.alt = mediaItem.name || '工具返回的图片';
           const note = document.createElement('p');
           note.className = 'tool-media-note hidden';
           note.setAttribute('role', 'status');
           note.textContent = `图片预览加载失败（${mimeType}），请展开原始 JSON 结果查看内容。`;
           image.addEventListener('error', () => note.classList.remove('hidden'));
+          image.src = mediaItem.previewUrl;
           const artifact = imageArtifacts.find((candidate) => candidate.contentIndex === contentIndex);
           if (artifact) {
             const imageButton = document.createElement('button');
