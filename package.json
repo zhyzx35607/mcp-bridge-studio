@@ -22,6 +22,7 @@
     "test:protocol": "node tests/protocol-smoke.mjs",
     "smoke:connections": "node tests/connection-collection-smoke.mjs",
     "smoke:connection-health": "node scripts/smoke-connection-health.mjs",
+    "smoke:live-tool-runner": "node scripts/smoke_live_tool_runner.js",
     "test:server-import-parser": "node --import tsx tests/server-import-parser.test.mjs",
     "smoke:server-import": "node tests/server-import-e2e-smoke.mjs",
     "smoke:server-import-browser": "node tests/server-import-browser-smoke.mjs",

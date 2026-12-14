@@ -90,8 +90,10 @@ node examples/live-tool-runner-server.mjs
 命令行冒烟检查会自动启动这个 HTTP 示例，验证工具发现和真实调用。
 
 ```sh
-node scripts/smoke_live_tool_runner.js
+npm run smoke:live-tool-runner
 ```
+
+该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现 `echo` 与 `intentional_error`，调用工具并检查页面错误和 HTTP 5xx。运行前需安装 Playwright Chromium。
 
 ## 连接状态、失败原因与重新连接
 
@@ -274,6 +276,7 @@ npm run smoke:connection-health
 | 检查范围 | 命令 |
 | --- | --- |
 | TypeScript 类型与构建 | `npm run typecheck`、`npm run build` |
+| 浏览器连接 Streamable HTTP 并调用本地 MCP 工具 | `npm run smoke:live-tool-runner` |
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |

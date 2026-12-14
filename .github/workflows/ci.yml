@@ -55,6 +55,7 @@ jobs:
       - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run test:playground
+      - run: npm run smoke:live-tool-runner
       - run: npm run smoke:connections
       - run: npm run smoke:connection-health
       - run: npm run test:server-import-parser
