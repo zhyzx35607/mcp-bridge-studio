@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +17,13 @@ const sampleRootRealPath = await realpath(sampleRoot);
 const allowedPaths = new Set(sampleContent.keys());
 const logPath = path.join(process.cwd(), "tool-call-recipe-executions.jsonl");
 let pendingLogWrite = Promise.resolve();
+let sampleRootCleanup;
+let shutdown;
+
+function cleanupSampleRoot() {
+  sampleRootCleanup ??= rm(sampleRoot, { recursive: true, force: true });
+  return sampleRootCleanup;
+}
 
 process.once("exit", () => {
   rmSync(sampleRoot, { recursive: true, force: true });
@@ -117,7 +124,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
-await server.connect(new StdioServerTransport());
+const transport = new StdioServerTransport();
+await server.connect(transport);
+
+function handleShutdown(signal) {
+  process.exitCode ??= signal === "SIGINT" ? 130 : 143;
+  shutdown ??= (async () => {
+    try {
+      await transport.close();
+    } catch {}
+    try {
+      await cleanupSampleRoot();
+    } catch {}
+  })();
+}
+
+process.on("SIGINT", () => handleShutdown("SIGINT"));
+process.on("SIGTERM", () => handleShutdown("SIGTERM"));
 
 function normalizeRelativePath(value) {
   if (typeof value !== "string" || !value.trim()) {
