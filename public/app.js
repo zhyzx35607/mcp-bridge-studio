@@ -20,6 +20,8 @@ let profiles = [];
 let connections = [];
 let activeProfile = null;
 let connectionActive = false;
+let reconnectBusy = false;
+const pendingSavedConnections = new Set();
 let serverImportPreview = [];
 let serverImportBusy = false;
 let serverImportComplete = false;
@@ -55,7 +57,7 @@ function setConnection(state, label) {
   byId('transport-label').textContent = state === 'connected' ? `已通过 ${activeProfile?.transport === 'http' ? 'HTTP' : 'stdio'} 连接` : state === 'failed' ? '服务器暂不可用' : '尚未连接服务器';
   byId('bridge-label').textContent = state === 'connected' ? activeProfile?.name || '可以浏览工具' : state === 'failed' ? '请检查连接参数' : '选择或添加服务器';
   byId('disconnect-button').disabled = state !== 'connected';
-  byId('reconnect-button').disabled = !activeProfile;
+  byId('reconnect-button').disabled = reconnectBusy || !activeProfile;
   byId('endpoint-label').textContent = state === 'connected' ? (activeProfile?.transport === 'http' ? activeProfile.url : `${activeProfile?.command} ${(activeProfile?.args ?? []).join(' ')}`) : '尚未连接服务器';
   byId('transport-kind').textContent = state === 'connected' ? (activeProfile?.transport === 'http' ? 'STREAMABLE HTTP' : 'STDIO') : '未连接';
   byId('discovery-label').textContent = state === 'connected' ? `已从「${activeProfile?.name || '服务器'}」发现 ${tools.length} 个工具、${resources.length} 个资源和 ${prompts.length} 个提示词。` : state === 'failed' ? '连接失败。请检查连接参数和服务器状态后重试。' : '尚未连接服务器。填写本地命令或 HTTP 地址后即可开始。';
@@ -83,6 +85,20 @@ async function api(path, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || payload.message || `服务器返回了 HTTP ${response.status}。`);
   return payload;
+}
+
+function refreshToolCatalog() {
+  const refresh = byId('tool-catalog-refresh');
+  if (!refresh.disabled) {
+    refresh.click();
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (refresh.disabled) return;
+    observer.disconnect();
+    refresh.click();
+  });
+  observer.observe(refresh, { attributes: true, attributeFilter: ['disabled'] });
 }
 
 async function refreshToolFavorites() {
@@ -177,6 +193,7 @@ async function openHomeFavorite(favorite, button, status, presetId = '') {
         method: 'POST',
         body: '{}',
       });
+      await loadProfiles();
       await loadState();
       if (!connectedServerIds.has(favorite.serverId)) {
         throw new Error('连接尚未就绪，请检查服务器状态后重试。');
@@ -190,6 +207,8 @@ async function openHomeFavorite(favorite, button, status, presetId = '') {
       },
     }));
   } catch (error) {
+    await loadProfiles();
+    await loadState();
     status.textContent = `连接暂不可用，收藏已保留。${error instanceof Error ? ` ${error.message}` : ''}`;
   } finally {
     button.disabled = false;
@@ -273,8 +292,15 @@ function renderSavedConnections(activeId = activeProfile?.id) {
     return;
   }
   for (const connection of connections) {
+    const health = isPlainObject(connection.health) ? connection.health : connection;
+    const statusValue = health.status || connection.status || 'disconnected';
+    const connected = statusValue === 'connected';
+    const failed = statusValue === 'error';
+    const lastError = typeof health.lastError === 'string' ? health.lastError.trim() : '';
     const row = document.createElement('article');
     row.className = 'saved-connection-row';
+    row.dataset.connectionId = connection.id;
+    row.dataset.connectionStatus = statusValue;
     const details = document.createElement('div');
     details.className = 'saved-connection-details';
     const title = document.createElement('strong');
@@ -284,16 +310,24 @@ function renderSavedConnections(activeId = activeProfile?.id) {
     summary.className = 'saved-connection-summary';
     summary.textContent = connection.transport === 'http' ? connection.url : `${connection.command || 'stdio'} ${(connection.args || []).join(' ')}`.trim();
     details.append(title, summary);
-    const connected = connection.status === 'connected';
+    if (failed && lastError) {
+      const error = document.createElement('span');
+      error.className = 'saved-connection-error';
+      error.textContent = `最近失败：${lastError}`;
+      details.append(error);
+    }
     const status = document.createElement('span');
-    status.className = `saved-connection-status${connected ? ' connected' : ''}`;
-    status.textContent = connected ? (connection.id === activeId ? '当前连接' : '已连接') : '未连接';
+    status.className = `saved-connection-status${connected ? ' connected' : failed ? ' error' : ''}`;
+    status.textContent = connected
+      ? (connection.id === activeId ? '当前连接' : '已连接')
+      : failed ? '连接失败' : '未连接';
     const actions = document.createElement('div');
     actions.className = 'saved-connection-actions';
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'secondary-button saved-connection-open';
-    open.textContent = '打开工具';
+    open.disabled = pendingSavedConnections.has(connection.id);
+    open.textContent = open.disabled ? '正在连接…' : connected ? '发现工具' : '重新连接';
     open.addEventListener('click', () => connectSavedConnection(connection, open));
     const edit = document.createElement('button');
     edit.type = 'button';
@@ -536,25 +570,38 @@ byId('server-import-json').addEventListener('input', () => {
 byId('server-import-catalog').addEventListener('click', () => byId('tool-catalog-tab').click());
 
 async function connectSavedConnection(connection, button) {
+  if (pendingSavedConnections.has(connection.id)) return;
+  pendingSavedConnections.add(connection.id);
   button.disabled = true;
+  button.textContent = '正在连接…';
   hidePageError();
   byId('connection-hint').textContent = `正在连接「${connection.name}」…`;
   try {
-    await api(`/api/connections/${encodeURIComponent(connection.id)}/connect`, { method: 'POST', body: '{}' });
-    await loadState();
+    const connectPath = `/api/connections/${encodeURIComponent(connection.id)}/connect`;
+    if (connectedServerIds.has(connection.id)) {
+      await api(`/api/playground/select/${encodeURIComponent(connection.id)}`, { method: 'POST', body: '{}' })
+        .catch(() => api(connectPath, { method: 'POST', body: '{}' }));
+    } else {
+      await api(connectPath, { method: 'POST', body: '{}' });
+    }
     await loadProfiles();
+    await loadState();
+    if (!connectedServerIds.has(connection.id)) throw new Error('连接尚未就绪，请检查服务器状态后重试。');
+    refreshToolCatalog();
     byId('saved-profile').value = connection.id;
     byId('connection-hint').textContent = `已连接「${connection.name}」，工具列表已打开。`;
     if (!byId('explorer-tab').classList.contains('active')) byId('explorer-tab').click();
+    byId('tool-search').value = '';
     byId('tab-tools').click();
+    byId('tool-search').focus();
   } catch (error) {
     await loadProfiles();
     await loadState();
-    setConnection('failed', '连接失败');
     showPageError(`无法连接「${connection.name}」。${error instanceof Error ? error.message : '请检查服务器参数和进程状态。'}`);
     byId('connection-hint').textContent = '连接失败。请检查命令、参数、工作目录或服务器地址后重试。';
   } finally {
-    button.disabled = false;
+    pendingSavedConnections.delete(connection.id);
+    renderSavedConnections();
   }
 }
 
@@ -602,7 +649,12 @@ async function loadState() {
     const connectedIds = new Set((Array.isArray(payload.sessions) ? payload.sessions : []).map((session) => session.id));
     if (activeProfile && payload.connected) connectedIds.add(activeProfile.id);
     connectedServerIds = connectedIds;
-    connections = connections.map((connection) => ({ ...connection, status: connectedIds.has(connection.id) ? 'connected' : 'disconnected' }));
+    connections = connections.map((connection) => {
+      const stateHealth = payload.connectionHealth?.[connection.id];
+      const health = isPlainObject(stateHealth) ? stateHealth : isPlainObject(connection.health) ? connection.health : connection;
+      const status = connectedIds.has(connection.id) ? 'connected' : health.status === 'error' ? 'error' : 'disconnected';
+      return { ...connection, status, lastError: health.lastError, health: { ...health, status } };
+    });
     renderSavedConnections(activeProfile?.id);
     tools = Array.isArray(payload.tools) ? payload.tools : [];
     resources = Array.isArray(payload.resources) ? payload.resources : [];
@@ -2788,11 +2840,11 @@ byId('connection-form').addEventListener('submit', async (event) => {
     await api('/api/playground/connect', { method: 'POST', body: JSON.stringify({ profile }) });
     await loadProfiles();
     await loadState();
+    refreshToolCatalog();
     byId('connection-hint').textContent = `已连接「${profile.name}」。`;
   } catch (error) {
     await loadProfiles();
     await loadState();
-    setConnection('failed', '连接失败');
     showPageError(error instanceof Error ? error.message : '无法连接 MCP 服务器。');
     byId('connection-hint').textContent = '连接失败。请检查错误提示后重试。';
   } finally {
@@ -2816,17 +2868,25 @@ byId('save-profile').addEventListener('click', async () => {
   }
 });
 byId('reconnect-button').addEventListener('click', async () => {
+  if (reconnectBusy) return;
+  reconnectBusy = true;
+  byId('reconnect-button').disabled = true;
   byId('connection-hint').textContent = '正在重新连接…';
   hidePageError();
   try {
     await api('/api/playground/reconnect', { method: 'POST', body: '{}' });
+    await loadProfiles();
     await loadState();
+    refreshToolCatalog();
     byId('connection-hint').textContent = '连接已刷新，服务器目录已重新加载。';
   } catch (error) {
+    await loadProfiles();
     await loadState();
-    setConnection('failed', '连接失败');
     showPageError(error instanceof Error ? error.message : '无法重新连接。');
     byId('connection-hint').textContent = '重新连接失败。请检查服务器参数。';
+  } finally {
+    reconnectBusy = false;
+    byId('reconnect-button').disabled = !activeProfile;
   }
 });
 byId('disconnect-button').addEventListener('click', async () => {
@@ -2837,7 +2897,9 @@ byId('disconnect-button').addEventListener('click', async () => {
     resources = [];
     prompts = [];
     clearSelection();
+    await loadProfiles();
     await loadState();
+    refreshToolCatalog();
     byId('connection-hint').textContent = '已断开服务器连接。';
   } catch (error) {
     showPageError(error instanceof Error ? error.message : '无法断开连接。');
