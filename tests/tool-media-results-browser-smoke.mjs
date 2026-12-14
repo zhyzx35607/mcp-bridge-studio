@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tsxLoader = createRequire(import.meta.url).resolve("tsx");
 const tempRoot = resolve(process.env.TMPDIR || tmpdir());
+const artifactDirectory = process.env.MEDIA_RESULTS_ARTIFACT_DIR ? resolve(process.env.MEDIA_RESULTS_ARTIFACT_DIR) : null;
 const workDirectory = await mkdtemp(resolve(tempRoot, "tool-media-results-browser-smoke-"));
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -27,8 +28,12 @@ const app = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot,
 let appOutput = "";
 app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
 app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
-const { chromium } = await import("playwright");
 let browser;
+let page;
+let runResult = { status: "running" };
+let screenshotSaved = false;
+let imagePreviewUrl = null;
+const diagnostics = { consoleErrors: [], pageErrors: [], failedResponses: [] };
 
 function signalProcessTree(target, signal) {
   if (process.platform === "win32") target.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
@@ -39,18 +44,16 @@ function signalProcessTree(target, signal) {
 
 try {
   await waitForApp();
+  const { chromium } = await import("playwright");
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ acceptDownloads: true });
-  const page = await context.newPage();
-  const consoleErrors = [];
-  const pageErrors = [];
-  const failedResponses = [];
+  page = await context.newPage();
   page.on("console", (message) => {
-    if (message.type() === "error") consoleErrors.push(message.text());
+    if (message.type() === "error") diagnostics.consoleErrors.push(message.text());
   });
-  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("pageerror", (error) => diagnostics.pageErrors.push(error.message));
   page.on("response", (response) => {
-    if (response.status() >= 500) failedResponses.push(`${response.status()} ${response.url()}`);
+    if (response.status() >= 500) diagnostics.failedResponses.push(`${response.status()} ${response.url()}`);
   });
   await page.goto(baseUrl);
 
@@ -80,16 +83,22 @@ try {
   const payload = await callResponse.json();
   assert.equal(payload.result.content.length, 4, "真实 MCP 结果包含四个按顺序排列的内容块");
   assert.deepEqual(payload.result.content.map((item) => item.type), ["text", "image", "text", "audio"]);
+  assert.equal(payload.result.content[0].text, "原创媒体示例：每个内容块都按服务器返回顺序显示。", "真实 MCP 结果保留完整首段文字");
+  assert.equal(payload.result.content[2].text, "由浏览器冒烟验证的说明文字。", "真实 MCP 结果保留完整说明文字");
   assert.equal(payload.media.length, 2, "服务端识别图片和音频媒体块");
   assert.deepEqual(payload.media.map((item) => item.contentIndex), [1, 3]);
 
   const blocks = page.locator("#result-content .output-block");
-  await page.locator("#result-content .tool-media-image").waitFor({ state: "visible" });
+  const resultImage = page.locator("#result-content .tool-media-image");
+  await resultImage.waitFor({ state: "visible" });
   await page.locator("#result-content .tool-media-audio").waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.querySelector("#result-content .tool-media-image")?.naturalWidth > 0);
+  await page.waitForFunction(() => {
+    const image = document.querySelector("#result-content .tool-media-image");
+    return Boolean(image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0);
+  });
   assert.equal(await blocks.count(), 4, "界面保持文字、图片、文字、音频顺序");
-  assert.match(await blocks.nth(0).textContent(), /原创媒体示例/);
-  assert.match(await blocks.nth(2).textContent(), /由浏览器冒烟验证/);
+  assert.equal(await blocks.nth(0).locator(".output-text").textContent(), payload.result.content[0].text, "界面完整显示真实 MCP 首段文字");
+  assert.equal(await blocks.nth(2).locator(".output-text").textContent(), payload.result.content[2].text, "界面完整显示真实 MCP 说明文字");
   assert.match(await blocks.nth(1).textContent(), /image\/png/);
   assert.match(await blocks.nth(3).textContent(), /audio\/wav/);
   assert.match(await blocks.nth(1).locator(".tool-media-info").textContent(), /暮色山谷-[a-f0-9]{8}\.png.*image\/png.*2\.1 KB/);
@@ -99,7 +108,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#raw-result-json")?.textContent?.includes("iVBORw0KGgo"));
   assert.deepEqual(JSON.parse(await page.locator("#raw-result-json").textContent()), payload.result, "原始 JSON 与真实 MCP 返回值完全一致，包含内容顺序和媒体原始数据");
 
-  const imageUrl = new URL(await page.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
+  const imageUrl = new URL(await resultImage.getAttribute("src"), baseUrl).href;
   const audioUrl = new URL(await page.locator(".tool-media-audio source").getAttribute("src"), baseUrl).href;
   await assertMediaResponse(imageUrl, imagePath, "image/png", "inline");
   await assertMediaResponse(audioUrl, audioPath, "audio/wav", "inline");
@@ -125,6 +134,11 @@ try {
     return Boolean(element && (element.currentTime > 0.05 || element.ended));
   }, undefined, { timeout: 5_000 });
   assert.ok(await audio.evaluate((element) => element.currentTime > 0.05 || element.ended), "浏览器实际开始播放短音频");
+  if (artifactDirectory) {
+    await mkdir(artifactDirectory, { recursive: true });
+    await page.screenshot({ path: resolve(artifactDirectory, "screenshot.png"), fullPage: true });
+    screenshotSaved = true;
+  }
 
   await galleryTool.click();
   const textTool = page.locator(".tool-item").filter({ hasText: "get_text_note" });
@@ -176,15 +190,27 @@ try {
   assert.match(await catalogBlocks.nth(1).textContent(), /image\/png/);
   assert.match(await catalogBlocks.nth(2).textContent(), /目录详情中的媒体调用说明/);
   assert.match(await catalogBlocks.nth(3).textContent(), /audio\/wav/);
+  const catalogImage = catalogResult.locator(".tool-media-image");
   const catalogImageButton = catalogBlocks.nth(1).locator(".result-image-button");
   assert.match(await catalogImageButton.getAttribute("aria-label"), /^放大查看/);
   await catalogImageButton.click();
   await page.locator("#artifact-viewer").waitFor({ state: "visible" });
+  const previewImage = page.locator("#artifact-viewer .artifact-viewer-image");
+  await page.waitForFunction(() => {
+    const image = document.querySelector("#artifact-viewer .artifact-viewer-image");
+    return Boolean(image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0);
+  });
+  imagePreviewUrl = await previewImage.evaluate((image) => image.currentSrc);
+  assert.equal(
+    imagePreviewUrl,
+    await catalogImage.evaluate((image) => image.currentSrc),
+    "放大预览加载的是真实 MCP 图片媒体内容",
+  );
   await page.locator("#artifact-viewer .artifact-zoom-slider").evaluate((slider) => {
     slider.value = "150";
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  assert.equal(await page.locator("#artifact-viewer .artifact-viewer-image").evaluate((image) => image.style.transform), "scale(1.5)", "目录结果图片可打开并放大预览");
+  assert.equal(await previewImage.evaluate((image) => image.style.transform), "scale(1.5)", "目录结果图片可打开并放大预览");
   await page.locator("#close-artifact-dialog").click();
   await page.locator("#artifact-viewer").waitFor({ state: "hidden" });
   const catalogImageUrl = new URL(await catalogResult.locator(".tool-media-image").getAttribute("src"), baseUrl).href;
@@ -236,12 +262,52 @@ try {
   assert.match(download.suggestedFilename(), /\.caf$/, "下载文件扩展名与音频格式一致");
   assert.deepEqual(await readFile(await download.path()), await readFile(unsupportedAudioPath), "浏览器下载文件与示例服务器的 CAF 原始文件字节一致");
 
-  assert.deepEqual(consoleErrors, [], "浏览器没有 console.error");
-  assert.deepEqual(pageErrors, [], "页面没有未处理异常");
-  assert.deepEqual(failedResponses, [], "页面没有 HTTP 5xx 响应");
-  await browser.close();
+  assert.deepEqual(diagnostics.consoleErrors, [], "浏览器没有 console.error");
+  assert.deepEqual(diagnostics.pageErrors, [], "页面没有未处理异常");
+  assert.deepEqual(diagnostics.failedResponses, [], "页面没有 HTTP 5xx 响应");
+  runResult = {
+    status: "passed",
+    test: "tool-media-results-browser-smoke",
+    checks: {
+      resultContentTypes: payload.result.content.map((item) => item.type),
+      resultText: [payload.result.content[0].text, payload.result.content[2].text],
+      imagePreviewLoaded: true,
+      imagePreviewUrl,
+    },
+    diagnostics,
+  };
   console.log("工具媒体结果浏览器冒烟通过：真实 MCP 调用展示图片和音频，验证播放、预览下载 MIME、无法播放的音频下载、原始结果入口和纯文字回归。");
+} catch (error) {
+  runResult = {
+    status: "failed",
+    test: "tool-media-results-browser-smoke",
+    error: error instanceof Error ? error.stack || error.message : String(error),
+    appOutput,
+    diagnostics,
+  };
+  throw error;
 } finally {
+  let artifactError;
+  if (artifactDirectory) {
+    try {
+      await mkdir(artifactDirectory, { recursive: true });
+      if (page && !screenshotSaved) {
+        try {
+          await page.screenshot({ path: resolve(artifactDirectory, "screenshot.png"), fullPage: true });
+          screenshotSaved = true;
+        } catch (error) {
+          runResult.screenshotError = error instanceof Error ? error.message : String(error);
+        }
+      }
+      if (screenshotSaved) runResult.screenshot = "screenshot.png";
+      await writeFile(resolve(artifactDirectory, "result.json"), `${JSON.stringify(runResult, null, 2)}\n`);
+      if (runResult.screenshotError && runResult.status === "passed") {
+        artifactError = new Error(`Browser smoke screenshot could not be saved: ${runResult.screenshotError}`);
+      }
+    } catch (error) {
+      artifactError = error;
+    }
+  }
   await browser?.close().catch(() => {});
   if (app.exitCode === null) {
     signalProcessTree(app, "SIGTERM");
@@ -249,6 +315,10 @@ try {
     signalProcessTree(app, "SIGKILL");
   }
   await rm(workDirectory, { recursive: true, force: true });
+  if (artifactError) {
+    if (runResult.status === "failed") console.error(`Could not save browser smoke artifacts: ${artifactError.message}`);
+    else throw artifactError;
+  }
 }
 
 async function assertMediaResponse(url, expectedPath, mimeType, disposition) {
