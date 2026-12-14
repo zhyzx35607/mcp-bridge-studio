@@ -26,6 +26,26 @@ npm run dev
 
 连接后选择 `greet`，只需填写必填参数 `name` 为 `Ada`，即可看到 `Hello, Ada.`。`tone` 和 `excited` 是可选参数。
 
+### 通过 Streamable HTTP 真实调用示例工具
+
+保持上面的 Studio（`npm run dev`）运行，在另一个终端从仓库根目录启动 HTTP 示例服务器：
+
+```sh
+node examples/live-tool-runner-server.mjs
+```
+
+服务器默认监听 `127.0.0.1:7333`，MCP 端点为 `http://127.0.0.1:7333/mcp`。在浏览器的连接面板中新建连接，选择“HTTP 流式传输”，填写连接名称（例如 `Live Tool Runner 示例`）和上述地址，然后点击“连接服务器”。连接成功后，工具目录会列出 `echo` 和 `intentional_error`。
+
+选择 `echo`，为必填参数 `text` 填入 `你好，MCP！` 并点击“运行工具”；结果应回显相同文本，结构化结果中的 `echoed` 字段也应为 `你好，MCP！`。还可以运行 `intentional_error`，确认工作台会显示示例服务器返回的 MCP 工具错误。
+
+也可以从仓库根目录运行自动化真实调用检查：
+
+```sh
+node scripts/smoke_live_tool_runner.js
+```
+
+该冒烟脚本会验证本地 Streamable HTTP 示例服务器的工具发现与调用结果，无需手动在页面中填写参数。
+
 ### 串联两个工具
 
 连接下面的示例服务器，然后在工作区打开“工具流程”，新建流程并按顺序添加两个工具。第二步的 `notes` 参数引用第一步的实际结果：
