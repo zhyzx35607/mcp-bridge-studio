@@ -6,10 +6,14 @@ function markdownInline(value: unknown): string {
 
 function schemaType(schema: JsonSchema): string {
   if (Array.isArray(schema.enum)) return "枚举";
-  if (Array.isArray(schema.type)) return schema.type.filter((type) => type !== "null").join(" | ") || "任意类型";
+  if (Array.isArray(schema.type)) {
+    return schema.type.filter((type) => type !== "null").map((type) =>
+      type === "array" && schema.items ? `array<${schemaLabel(schema.items)}>` : type,
+    ).join(" | ") || "任意类型";
+  }
+  if (schema.type === "array" || schema.items) return schema.items ? `array<${schemaLabel(schema.items)}>` : "array";
   if (typeof schema.type === "string") return schema.type;
   if (schema.properties) return "object";
-  if (schema.items) return "array";
   return "任意类型";
 }
 
@@ -37,13 +41,21 @@ function catalogParameters(tool: ToolCatalogTool): Parameter[] {
     return Object.entries(currentProperties).flatMap(([name, fieldSchema]) => {
       const path = parentPath ? `${parentPath}.${name}` : name;
       const entries: Parameter[] = [{ name: path, schema: fieldSchema, required: requiredNames.includes(name) }];
-      if (fieldSchema.properties) {
-        entries.push(...flatten(fieldSchema.properties, path, fieldSchema.required ?? []));
-      } else if (fieldSchema.items?.properties) {
-        entries.push(...flatten(fieldSchema.items.properties, `${path}[]`, fieldSchema.items.required ?? []));
-      }
+      entries.push(...flattenNested(fieldSchema, path));
       return entries;
     });
+  }
+
+  function flattenNested(fieldSchema: JsonSchema, path: string): Parameter[] {
+    const entries = fieldSchema.properties
+      ? flatten(fieldSchema.properties, path, fieldSchema.required ?? [])
+      : [];
+    if (fieldSchema.items?.properties) {
+      entries.push(...flatten(fieldSchema.items.properties, `${path}[]`, fieldSchema.items.required ?? []));
+    } else if (fieldSchema.items?.items) {
+      entries.push(...flattenNested(fieldSchema.items, `${path}[]`));
+    }
+    return entries;
   }
 
   return flatten(properties, "", [...required]);
