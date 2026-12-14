@@ -5,6 +5,7 @@ import express, { type Express, type Router } from "express";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { ArtifactStore } from "../artifact_gallery/store.js";
 import { ToolMediaResultStore } from "../tool_media_results/store.js";
 import { generateToolSnippets } from "../tool_snippet_export/snippets.js";
@@ -136,33 +137,46 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     return true;
   }
 
+  async function closeSession({ client, transport }: ActiveConnection): Promise<void> {
+    await client.close().catch(() => undefined);
+    await transport.close().catch(() => undefined);
+  }
+
   async function closeAll(): Promise<void> {
     const previous = [...sessions.values()];
     sessions.clear();
     active = undefined;
     catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
-    await Promise.all(previous.map(async ({ client, transport }) => {
-      await client.close().catch(() => undefined);
-      await transport.close().catch(() => undefined);
-    }));
+    await Promise.all(previous.map(closeSession));
   }
 
   async function discover(client: Client): Promise<Catalog> {
+    const capabilities = client.getServerCapabilities();
     const [tools, resources, resourceTemplates, prompts] = await Promise.all([
-      client.listTools().catch(() => ({ tools: [] })),
-      listResources(client),
-      listResourceTemplates(client),
-      client.listPrompts().catch(() => ({ prompts: [] })),
+      capabilities?.tools ? listTools(client) : Promise.resolve([]),
+      capabilities?.resources ? listResources(client) : Promise.resolve([]),
+      capabilities?.resources ? listResourceTemplates(client) : Promise.resolve([]),
+      capabilities?.prompts ? listPrompts(client) : Promise.resolve([]),
     ]);
-    return { tools: tools.tools, resources, resourceTemplates, prompts: prompts.prompts };
+    return { tools, resources, resourceTemplates, prompts };
+  }
+
+  async function listTools(client: Client) {
+    const tools: Awaited<ReturnType<Client["listTools"]>>["tools"] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await client.listTools(cursor ? { cursor } : undefined);
+      tools.push(...page.tools);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return tools;
   }
 
   async function listResources(client: Client) {
     const resources: Awaited<ReturnType<Client["listResources"]>>["resources"] = [];
     let cursor: string | undefined;
     do {
-      const page = await client.listResources(cursor ? { cursor } : undefined)
-        .catch((): Awaited<ReturnType<Client["listResources"]>> => ({ resources: [] }));
+      const page = await client.listResources(cursor ? { cursor } : undefined);
       resources.push(...page.resources);
       cursor = page.nextCursor;
     } while (cursor);
@@ -173,28 +187,35 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const templates: Awaited<ReturnType<Client["listResourceTemplates"]>>["resourceTemplates"] = [];
     let cursor: string | undefined;
     do {
-      const page = await client.listResourceTemplates(cursor ? { cursor } : undefined)
-        .catch((): Awaited<ReturnType<Client["listResourceTemplates"]>> => ({ resourceTemplates: [] }));
+      let page: Awaited<ReturnType<Client["listResourceTemplates"]>>;
+      try {
+        page = await client.listResourceTemplates(cursor ? { cursor } : undefined);
+      } catch (error) {
+        if (templates.length === 0 && isMethodNotFound(error)) return templates;
+        throw error;
+      }
       templates.push(...page.resourceTemplates);
       cursor = page.nextCursor;
     } while (cursor);
     return templates;
   }
 
-  async function connect(profile: ConnectionProfile, keepExisting = false): Promise<void> {
-    if (keepExisting) {
-      const previous = sessions.get(profile.id);
-      if (previous) {
-        sessions.delete(profile.id);
-        if (active === previous) active = undefined;
-        await previous.client.close().catch(() => undefined);
-        await previous.transport.close().catch(() => undefined);
-      }
-    } else {
-      await closeAll();
-    }
-    if (!keepExisting || !active) activeProfile = profile;
-    connectionError = undefined;
+  async function listPrompts(client: Client) {
+    const prompts: Awaited<ReturnType<Client["listPrompts"]>>["prompts"] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await client.listPrompts(cursor ? { cursor } : undefined);
+      prompts.push(...page.prompts);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return prompts;
+  }
+
+  async function connect(
+    profile: ConnectionProfile,
+    keepExisting = false,
+    beforeActivate?: () => Promise<void>,
+  ): Promise<void> {
     const client = new Client(clientInfo);
     const transport = profile.transport === "stdio"
       ? new StdioClientTransport({ command: profile.command, args: profile.args, env: profile.env, cwd: profile.cwd, stderr: "inherit" })
@@ -203,16 +224,31 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       await client.connect(transport);
       const found = await discover(client);
       const connected = { client, transport, profile };
-      sessions.set(profile.id, connected);
-      if (!keepExisting || !active) {
+
+      await beforeActivate?.();
+
+      if (keepExisting) {
+        const previous = sessions.get(profile.id);
+        const shouldActivate = !active || active === previous;
+        sessions.set(profile.id, connected);
+        if (shouldActivate) {
+          active = connected;
+          activeProfile = profile;
+          catalog = found;
+        }
+        if (previous) await closeSession(previous);
+      } else {
+        const previous = [...sessions.values()];
+        sessions.clear();
+        sessions.set(profile.id, connected);
         active = connected;
         activeProfile = profile;
         catalog = found;
+        await Promise.all(previous.map(closeSession));
       }
       connectionError = undefined;
     } catch (error) {
-      await client.close().catch(() => undefined);
-      await transport.close().catch(() => undefined);
+      await closeSession({ client, transport, profile });
       connectionError = errorMessage(error);
       throw error;
     }
@@ -240,9 +276,17 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const existing = current.profiles.find((item) => item.id === parsed.id);
     const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
-    current.lastProfileId = profile.id;
     await persist();
-    await connect(profile);
+    const previousLastProfileId = current.lastProfileId;
+    await connect(profile, false, async () => {
+      current.lastProfileId = profile.id;
+      try {
+        await persist();
+      } catch (error) {
+        current.lastProfileId = previousLastProfileId;
+        throw error;
+      }
+    });
   }
 
   async function connectProfileAdd(value: unknown): Promise<void> {
@@ -568,4 +612,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isMethodNotFound(error: unknown): boolean {
+  return typeof error === "object"
+    && error !== null
+    && "code" in error
+    && error.code === ErrorCode.MethodNotFound;
 }

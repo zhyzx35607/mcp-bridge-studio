@@ -20,6 +20,7 @@
     "test:tool-recipes": "node --import tsx tests/tool-recipes.test.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
     "smoke:connections": "node tests/connection-collection-smoke.mjs",
+    "smoke:connection-profiles": "node scripts/smoke_connection_profiles.mjs",
     "test:server-import-parser": "node --import tsx tests/server-import-parser.test.mjs",
     "smoke:server-import": "node tests/server-import-e2e-smoke.mjs",
     "smoke:server-import-browser": "node tests/server-import-browser-smoke.mjs",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -80,6 +80,26 @@ try {
   };
   const connected = await request("/api/playground/connect", { profile });
   assert.equal(connected.state?.connected, true, "the example stdio server connects");
+
+  const failedSwitchResponse = await fetch(`${baseUrl}/api/playground/connect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      profile: {
+        id: "connection-playground-invalid-smoke",
+        name: "Invalid server",
+        transport: "stdio",
+        command: resolve(storageDirectory, "missing-mcp-server"),
+        args: [],
+      },
+    }),
+  });
+  const failedSwitch = await failedSwitchResponse.json();
+  assert.equal(failedSwitchResponse.status, 502, "a profile that cannot connect is rejected");
+  assert.equal(failedSwitch.state?.connected, true, "a failed switch keeps the existing server connected");
+  assert.equal(failedSwitch.state?.profile?.id, profile.id, "a failed switch keeps the active profile");
+  const storedProfiles = JSON.parse(await readFile(resolve(storageDirectory, ".tmp/connection-playground-profiles.json"), "utf8"));
+  assert.equal(storedProfiles.lastProfileId, profile.id, "a failed switch keeps the persisted last profile");
 
   const status = await request("/api/playground/state");
   const tools = status.tools ?? [];
