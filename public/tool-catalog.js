@@ -329,6 +329,9 @@ async function compareCatalogSnapshot() {
 }
 
 async function exportToolCatalog() {
+  const button = byId('tool-catalog-export');
+  button.disabled = true;
+  button.textContent = '正在导出…';
   try {
     const response = await fetch('/api/tool-catalog/markdown', { headers: { Accept: 'text/markdown' } });
     if (!response.ok) {
@@ -340,11 +343,16 @@ async function exportToolCatalog() {
     const link = document.createElement('a');
     link.href = url;
     link.download = 'MCP工具目录.md';
+    document.body.append(link);
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice('已导出工具目录 Markdown 文件。');
   } catch (error) {
-    setNotice(error.message || '导出工具目录失败。', true);
+    setNotice(error instanceof Error ? error.message : '导出工具目录失败。', true);
+  } finally {
+    button.textContent = '导出 Markdown';
+    button.disabled = tools.length === 0;
   }
 }
 

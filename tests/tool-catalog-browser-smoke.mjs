@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const firstServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
@@ -13,12 +14,13 @@ const fixtureDirectory = resolve(projectRoot, "examples/tool-recipes/notes");
 const exampleCredential = "smoke-demo-credential";
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
-const scratchRoot = resolve(projectRoot, ".tmp");
+const scratchRoot = resolve(process.env.TMPDIR || tmpdir(), "mcp-bridge-studio-tool-catalog-smoke");
 await mkdir(scratchRoot, { recursive: true });
 const workDirectory = await mkdtemp(resolve(scratchRoot, "tool-catalog-browser-smoke-"));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright");
 const { chromium } = await import("playwright");
-const child = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
+const tsxLoader = fileURLToPath(import.meta.resolve("tsx"));
+const child = spawn(process.execPath, ["--import", tsxLoader, resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
   env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
   detached: process.platform !== "win32",
