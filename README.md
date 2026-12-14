@@ -368,7 +368,17 @@ npm run smoke:tool-forms
 
 例如，连接工具配方示例服务器（命令为 `node`，参数为 `examples/tool-recipes/server.mjs`），在 `read_notes_directory` 表单中把 `directory` 设为 `examples/tool-recipes/notes` 并保存为“团队笔记”；再将目录改为 `examples/resource-packs/library`，保存为“阅读包样例”。以后从工具目录或收藏入口打开该工具，选择相应预设即可载入目录参数；需要临时换目录时可直接编辑表单，再运行工具。
 
-另一个最小示例使用只读文本工具 `read_sample_text_file`，把 `path` 参数保存为常用预设并在重连后填回同一工具表单。详见[只读文本文件示例及完整手动流程](examples/tool-call-recipe/README.md)：连接时以仓库根目录为工作目录，使 `examples/tool-call-recipe/server.mjs` 相对该目录解析；工具参数 `path` 则相对示例服务器自己的样例目录。该示例复用这里已有的“常用参数预设”，不是新增的工具配方或调用模板系统。仓库没有 `npm run smoke:tool-call-recipe` 命令；`npm run smoke:tool-recipes` 覆盖的是多步骤工具配方，`npm run smoke:tool-form-presets` 才是通用参数预设冒烟（验证页面刷新恢复，不会重启 Studio 进程，也不连接本例服务器）。
+另一个最小示例使用只读文本工具 `read_sample_text_file`，把 `path` 参数保存为常用预设并在重连后填回同一工具表单。详见[只读文本文件示例及完整手动流程](examples/tool-call-recipe/README.md)。连接时以仓库根目录为工作目录，使 `examples/tool-call-recipe/server.mjs` 相对该目录解析；工具参数 `path` 则相对示例服务器自己的样例目录。该示例复用这里已有的“常用参数预设”。
+
+运行专用浏览器冒烟检查：
+
+```sh
+bash scripts/smoke_tool_call_recipe.sh
+```
+
+也可以运行 `npm run smoke:tool-call-recipe`。检查会在隔离的临时工作目录启动 Studio 和本地 MCP 示例服务器，通过浏览器首次读取 `welcome.txt` 并保存预设，停止并重新启动 Studio，再从已保存连接重新打开工具、选择预设并填入参数。检查会确认恢复时没有发出工具调用，随后把 `path` 改为 `notes/recipe.md`，明确点击“运行工具”，并核对新结果和服务器执行记录来自第二份文件。浏览器日志、截图、执行记录及退出码写入 `.tmp/tool-call-recipe-smoke-artifacts/`。
+
+本次验证的脱敏截图、浏览器日志、执行记录、结果摘要、Studio 输出和退出码已归档在[示例验证记录](examples/tool-call-recipe/verification/2026-12-14/)。
 
 ```sh
 npm run smoke:tool-form-presets
@@ -377,7 +387,7 @@ npm run test:tool-form-presets-store
 
 浏览器冒烟检查会启动工作台并连接本地 MCP 示例服务器，填写包含多个字段的工具表单，保存并重命名预设，刷新页面后重新载入，修改参数并执行真实调用，再删除预设。持久化测试会并发创建两组参数，重新加载存储后检查参数、重命名和删除结果。调用历史中的“另存为预设”也可将某次调用的参数保存到同一预设列表。
 
-当前 `npm run smoke:tool-form-presets` 覆盖浏览器刷新后的恢复，不会停止并重新启动工作台进程；`npm run smoke:tool-call-presets` 测的是独立的“调用模板”功能，不能替代参数预设的进程重启检查。若要覆盖新进程恢复，应新增 `tests/tool-form-presets-restart-e2e-smoke.mjs`，在同一个临时工作目录中先用浏览器保存连接和参数预设，停止工作台，再以该目录重新启动 `src/server.ts`，最后由浏览器重新连接并填入预设；随后在 `package.json` 的 `scripts` 中接入 `smoke:tool-form-presets-restart`（运行该测试文件）。该命令目前尚未配置。
+`npm run smoke:tool-form-presets` 仍覆盖通用参数预设的保存、页面刷新恢复、修改后调用及删除；进程停止和重启后的真实恢复由本节的 `smoke:tool-call-recipe` 冒烟专门验证。`npm run smoke:tool-call-presets` 测的是独立的“调用模板”功能。
 
 ### 保存和再次执行工具调用模板
 

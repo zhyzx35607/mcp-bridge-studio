@@ -1,0 +1,24 @@
+{
+  "scenario": "browser-studio-process-restart-tool-parameter-preset",
+  "studioRestarts": 1,
+  "savedConnectionReopened": true,
+  "restoredPreset": "欢迎文档",
+  "calls": {
+    "afterFirstRead": 1,
+    "afterPresetRestore": 1,
+    "total": 2,
+    "executionPaths": [
+      "welcome.txt",
+      "notes/recipe.md"
+    ]
+  },
+  "browserErrors": {
+    "consoleError": 0,
+    "pageError": 0,
+    "http5xx": 0
+  },
+  "screenshot": "browser-result.png",
+  "executionLog": "execution-records.jsonl",
+  "failures": [],
+  "exitCode": 0
+}

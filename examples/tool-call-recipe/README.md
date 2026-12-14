@@ -44,10 +44,18 @@ npm run dev
 
 ## 浏览器冒烟检查
 
-已有的通用工具表单预设冒烟命令可验证保存、重命名、页面刷新后恢复、填入、修改、真实调用和删除；它使用通用表单测试工具，不会连接本例的 `read_sample_text_file`：
+通用工具表单预设冒烟命令可验证保存、重命名、页面刷新后恢复、填入、修改、真实调用和删除；它使用通用表单测试工具，不会连接本例的 `read_sample_text_file`：
 
 ```sh
 npm run smoke:tool-form-presets
 ```
 
-该冒烟会刷新浏览器页面，但不会停止并重启 Studio 进程。仓库目前没有 `npm run smoke:tool-call-recipe` 这条命令，也没有覆盖本例在新进程重启后恢复连接与预设的专用冒烟。`npm run smoke:tool-call-presets` 测的是独立的“调用模板”功能；`npm run smoke:tool-recipes` 测的是多步骤“工具配方”，两者都不等同于本例的单工具参数预设流程。要验证重启后的恢复，请按本页“保存、重启与恢复”手动操作。
+该冒烟会刷新浏览器页面，但不会停止并重启 Studio 进程。本例还提供专用的真实浏览器重启检查：
+
+```sh
+npm run smoke:tool-call-recipe
+```
+
+该命令会启动真实 Studio 和本地示例 MCP 服务器，通过页面保存连接、首次调用和参数预设，停止并重启 Studio，再重新连接并恢复预设。它会确认恢复时没有新调用，随后修改路径并明确运行工具，核对两次结果和服务器执行记录。浏览器截图、完成日志、执行记录和退出码保存在 `.tmp/tool-call-recipe-smoke-artifacts/`。`npm run smoke:tool-call-presets` 测的是独立的“调用模板”功能；`npm run smoke:tool-recipes` 测的是多步骤“工具配方”，两者都不等同于本例的单工具参数预设流程。
+
+本次验证的脱敏截图、浏览器日志、执行记录、结果摘要、Studio 输出和退出码已归档在 [`verification/2026-12-14/`](verification/2026-12-14/)。
