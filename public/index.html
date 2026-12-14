@@ -114,9 +114,10 @@
             </section>
             <div id="tool-catalog-notice" class="tool-catalog-notice hidden" role="status"></div>
             <div id="tool-catalog-toolbar" class="tool-catalog-toolbar">
-              <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="搜索工具、服务器、标签或功能…" autocomplete="off" aria-label="搜索已连接的工具" /></label>
+              <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="按工具名称或描述搜索，也可输入参数名…" autocomplete="off" aria-label="搜索已连接的工具" /></label>
               <div id="tool-catalog-filters" class="tool-catalog-filters" role="group" aria-label="筛选工具"><button type="button" class="active" data-filter="all">全部</button><button type="button" data-filter="favorites">收藏 <span id="tool-catalog-favorite-count">0</span></button><button type="button" data-filter="recent">最近</button></div>
             </div>
+            <div id="tool-catalog-result-status" class="tool-catalog-result-status" role="status" aria-live="polite" aria-atomic="true"></div>
             <div id="tool-catalog-tags" class="tool-catalog-tags" aria-label="工具标签"></div>
             <div class="tool-catalog-layout" id="tool-catalog-layout">
               <div id="tool-catalog-list" class="tool-catalog-list" aria-live="polite"><div class="tool-catalog-empty">连接已保存的配置以发现其中的工具。</div></div>
