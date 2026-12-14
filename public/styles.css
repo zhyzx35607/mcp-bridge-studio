@@ -111,10 +111,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .saved-connection-details { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
 .saved-connection-name { overflow: hidden; color: #dce5dc; font-size: 10px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .saved-connection-summary { overflow: hidden; color: #748078; font: 9px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.saved-connection-error { color: #f0a59c; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 .saved-connection-status { display: inline-flex; align-items: center; gap: 6px; color: #78847b; font-size: 9px; white-space: nowrap; }
 .saved-connection-status::before { width: 6px; height: 6px; border-radius: 50%; background: #667169; content: ''; }
 .saved-connection-status.connected { color: #a7d18c; }
 .saved-connection-status.connected::before { background: var(--green); box-shadow: 0 0 7px #a7ed7270; }
+.saved-connection-status.error { color: #f0a59c; }
+.saved-connection-status.error::before { background: #ee9386; }
 .saved-connection-actions { display: flex; align-items: center; gap: 8px; }
 .saved-connection-open { min-height: 27px; font-size: 9px; }
 .saved-connection-actions .text-button { font-size: 9px; white-space: nowrap; }

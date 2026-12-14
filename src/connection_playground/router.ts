@@ -41,8 +41,20 @@ type Catalog = {
   prompts: Awaited<ReturnType<Client["listPrompts"]>>["prompts"];
 };
 
-type StoredProfiles = { profiles: ConnectionProfile[]; lastProfileId?: string };
 type ActiveConnection = { client: Client; transport: StdioClientTransport | StreamableHTTPClientTransport; profile: ConnectionProfile };
+
+export type ConnectionHealth = {
+  status: "connected" | "disconnected" | "error";
+  lastError?: string;
+  lastAttemptAt?: string;
+  lastConnectedAt?: string;
+};
+
+type StoredProfiles = {
+  profiles: ConnectionProfile[];
+  lastProfileId?: string;
+  health?: Record<string, ConnectionHealth>;
+};
 
 const clientInfo = { name: "mcp-connection-playground", version: "1.0.0" };
 
@@ -54,6 +66,8 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   getActiveProfile: () => ConnectionProfile | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
+  getProfileHealth: (id: string) => ConnectionHealth;
+  getConnectionHealth: () => Record<string, ConnectionHealth>;
   getProfiles: () => Promise<ConnectionProfile[]>;
   saveProfile: (value: unknown) => Promise<ConnectionProfile>;
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
@@ -64,29 +78,81 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   const router = express.Router();
   const profilesFile = path.join(storageDirectory, "connection-playground-profiles.json");
   let stored: StoredProfiles | undefined;
+  let loadingStored: Promise<StoredProfiles> | undefined;
+  let pendingPersistence = Promise.resolve();
   let active: ActiveConnection | undefined;
   let activeProfile: ConnectionProfile | undefined;
   const sessions = new Map<string, ActiveConnection>();
+  const health = new Map<string, ConnectionHealth>();
   let connectionError: string | undefined;
   let catalog: Catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
 
   async function loadStored(): Promise<StoredProfiles> {
     if (stored) return stored;
+    if (!loadingStored) {
+      loadingStored = readStored();
+      try {
+        return await loadingStored;
+      } finally {
+        loadingStored = undefined;
+      }
+    }
+    return loadingStored;
+  }
+
+  async function readStored(): Promise<StoredProfiles> {
     try {
       const parsed = JSON.parse(await readFile(profilesFile, "utf8")) as StoredProfiles;
-      stored = { profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [], lastProfileId: parsed.lastProfileId };
+      stored = {
+        profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+        lastProfileId: parsed.lastProfileId,
+        health: isRecord(parsed.health) ? parsed.health as Record<string, ConnectionHealth> : {},
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      stored = { profiles: [] };
+      stored = { profiles: [], health: {} };
+    }
+    for (const profile of stored.profiles) {
+      const savedHealth = stored.health?.[profile.id];
+      const normalized = normalizeHealth(savedHealth);
+      if (normalized.status === "connected") normalized.status = "disconnected";
+      if (normalized.lastError) normalized.lastError = redactProfileSecrets(normalized.lastError, profile);
+      health.set(profile.id, normalized);
     }
     activeProfile = stored.profiles.find((profile) => profile.id === stored?.lastProfileId);
     return stored;
   }
 
   async function persist(): Promise<void> {
-    const current = await loadStored();
-    await mkdir(storageDirectory, { recursive: true });
-    await writeFile(profilesFile, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+    const write = pendingPersistence.catch(() => undefined).then(async () => {
+      const current = await loadStored();
+      current.health = Object.fromEntries(health.entries());
+      await mkdir(storageDirectory, { recursive: true });
+      await writeFile(profilesFile, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+    });
+    pendingPersistence = write;
+    await write;
+  }
+
+  function getHealth(id: string): ConnectionHealth {
+    const current = health.get(id);
+    if (current) return { ...current };
+    return { status: "disconnected" };
+  }
+
+  async function setHealth(id: string, update: Partial<ConnectionHealth>): Promise<ConnectionHealth> {
+    const next: ConnectionHealth = { ...getHealth(id), ...update };
+    for (const field of ["lastError", "lastAttemptAt", "lastConnectedAt"] as const) {
+      if (Object.hasOwn(update, field) && update[field] === undefined) delete next[field];
+    }
+    if (next.status === "connected") delete next.lastError;
+    health.set(id, next);
+    await persist();
+    return { ...next };
+  }
+
+  function setHealthInBackground(id: string, update: Partial<ConnectionHealth>): void {
+    void setHealth(id, update).catch(() => undefined);
   }
 
   async function saveProfile(value: unknown): Promise<ConnectionProfile> {
@@ -95,6 +161,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const existing = current.profiles.find((item) => item.id === parsed.id);
     const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+    if (!health.has(profile.id)) health.set(profile.id, { status: "disconnected" });
     await persist();
     return profile;
   }
@@ -132,6 +199,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     if (activeProfile?.id === id) {
       activeProfile = active?.profile ?? current.profiles.find((profile) => profile.id === current.lastProfileId);
     }
+    health.delete(id);
     await persist();
     return true;
   }
@@ -141,10 +209,14 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     sessions.clear();
     active = undefined;
     catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+    for (const session of previous) {
+      health.set(session.profile.id, { ...getHealth(session.profile.id), status: "disconnected" });
+    }
     await Promise.all(previous.map(async ({ client, transport }) => {
       await client.close().catch(() => undefined);
       await transport.close().catch(() => undefined);
     }));
+    if (previous.length > 0) await persist();
   }
 
   async function discover(client: Client): Promise<Catalog> {
@@ -195,13 +267,38 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     }
     if (!keepExisting || !active) activeProfile = profile;
     connectionError = undefined;
+    await setHealth(profile.id, { status: "disconnected", lastAttemptAt: new Date().toISOString(), lastError: undefined });
     const client = new Client(clientInfo);
-    const transport = profile.transport === "stdio"
-      ? new StdioClientTransport({ command: profile.command, args: profile.args, env: profile.env, cwd: profile.cwd, stderr: "inherit" })
-      : new StreamableHTTPClientTransport(new URL(profile.url), { requestInit: profile.headers ? { headers: profile.headers } : undefined });
+    let transport: ActiveConnection["transport"] | undefined;
+    let closed = false;
     try {
+      transport = profile.transport === "stdio"
+        ? new StdioClientTransport({ command: profile.command, args: profile.args, env: profile.env, cwd: profile.cwd, stderr: "inherit" })
+        : new StreamableHTTPClientTransport(new URL(profile.url), { requestInit: profile.headers ? { headers: profile.headers } : undefined });
+      const selectedTransport = transport;
+      transport.onerror = (error) => {
+        if (sessions.get(profile.id)?.transport !== selectedTransport) return;
+        const message = redactProfileSecrets(errorMessage(error), profile);
+        if (active?.transport === selectedTransport) connectionError = message;
+        setHealthInBackground(profile.id, { status: "error", lastError: message });
+      };
+      transport.onclose = () => {
+        closed = true;
+        const selected = sessions.get(profile.id);
+        if (selected?.transport !== selectedTransport) return;
+        sessions.delete(profile.id);
+        const message = getHealth(profile.id).lastError ?? "MCP 连接意外关闭，请检查服务器后重新连接。";
+        if (active === selected) {
+          active = sessions.values().next().value;
+          activeProfile = active?.profile ?? profile;
+          catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+          connectionError = active ? undefined : message;
+        }
+        setHealthInBackground(profile.id, { status: "error", lastError: message });
+      };
       await client.connect(transport);
       const found = await discover(client);
+      if (closed) throw new Error("MCP 连接在初始化时关闭，请检查服务器后重新连接。");
       const connected = { client, transport, profile };
       sessions.set(profile.id, connected);
       if (!keepExisting || !active) {
@@ -210,20 +307,39 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
         catalog = found;
       }
       connectionError = undefined;
+      await setHealth(profile.id, { status: "connected", lastConnectedAt: new Date().toISOString(), lastError: undefined });
     } catch (error) {
+      const selected = sessions.get(profile.id);
+      if (selected?.client === client) {
+        sessions.delete(profile.id);
+        if (active === selected) {
+          active = sessions.values().next().value;
+          activeProfile = active?.profile ?? profile;
+          catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+        }
+      }
       await client.close().catch(() => undefined);
-      await transport.close().catch(() => undefined);
-      connectionError = errorMessage(error);
-      throw error;
+      await transport?.close().catch(() => undefined);
+      const message = redactProfileSecrets(errorMessage(error), profile);
+      connectionError = message;
+      await setHealth(profile.id, { status: "error", lastError: message }).catch(() => undefined);
+      throw new Error(message, { cause: error });
     }
   }
 
   async function getState() {
     await loadStored();
-    if (active) catalog = await discover(active.client);
+    const selected = active;
+    if (selected) {
+      const found = await discover(selected.client);
+      if (active === selected) catalog = found;
+    }
+    const profile = active?.profile ?? activeProfile;
     return {
       connected: Boolean(active),
-      profile: toPublicConnectionProfile(active?.profile ?? activeProfile),
+      profile: toPublicConnectionProfile(profile),
+      ...(profile ? { profileId: profile.id } : {}),
+      connectionHealth: Object.fromEntries([...health.entries()].map(([id, value]) => [id, { ...value }])),
       sessions: [...sessions.values()].map(({ profile }) => ({ id: profile.id, name: profile.name })),
       tools: catalog.tools,
       resources: catalog.resources,
@@ -241,6 +357,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
     current.lastProfileId = profile.id;
+    if (!health.has(profile.id)) health.set(profile.id, { status: "disconnected" });
     await persist();
     await connect(profile);
   }
@@ -251,6 +368,8 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     const existing = current.profiles.find((item) => item.id === parsed.id);
     const profile = preserveOmittedSecrets(parsed, value, existing);
     current.profiles = [profile, ...current.profiles.filter((item) => item.id !== profile.id)];
+    if (!health.has(profile.id)) health.set(profile.id, { status: "disconnected" });
+    if (!active) current.lastProfileId = profile.id;
     await persist();
     await connect(profile, true);
   }
@@ -295,6 +414,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
       const connected = await Promise.all([...sessions.values()].map(async ({ profile, client }) => ({
         id: profile.id,
         name: profile.name,
+        health: getHealth(profile.id),
         toolsCount: (await client.listTools().catch(() => ({ tools: [] }))).tools.length,
       })));
       response.json({ sessions: connected, activeId: active?.profile.id });
@@ -309,29 +429,41 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     }
     active = selected;
     activeProfile = selected.profile;
-    catalog = await discover(selected.client);
-    response.json({ state: await getState() });
+    try {
+      const current = await loadStored();
+      current.lastProfileId = selected.profile.id;
+      await persist();
+      response.json({ state: await getState() });
+    } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
   });
 
   router.post("/disconnect/:id", async (request, response) => {
-    const selected = sessions.get(request.params.id);
-    if (selected) {
-      sessions.delete(request.params.id);
-      if (active === selected) {
-        active = sessions.values().next().value;
-        activeProfile = active?.profile;
-        catalog = active ? await discover(active.client) : { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+    try {
+      const current = await loadStored();
+      const selected = sessions.get(request.params.id);
+      if (selected) {
+        sessions.delete(request.params.id);
+        if (active === selected) {
+          active = sessions.values().next().value;
+          activeProfile = active?.profile ?? selected.profile;
+          catalog = { tools: [], resources: [], resourceTemplates: [], prompts: [] };
+          connectionError = undefined;
+        }
+        await selected.client.close().catch(() => undefined);
+        await selected.transport.close().catch(() => undefined);
       }
-      await selected.client.close().catch(() => undefined);
-      await selected.transport.close().catch(() => undefined);
-    }
-    response.json({ state: await getState() });
+      if (current.profiles.some((profile) => profile.id === request.params.id)) {
+        await setHealth(request.params.id, { status: "disconnected" });
+        if (activeProfile?.id === request.params.id) connectionError = undefined;
+      }
+      response.json({ state: await getState() });
+    } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
   });
 
   router.post("/reconnect", async (_request, response) => {
     try {
       const current = await loadStored();
-      const profile = current.profiles.find((item) => item.id === current.lastProfileId);
+      const profile = current.profiles.find((item) => item.id === (activeProfile?.id ?? current.lastProfileId));
       if (!profile) {
         response.status(400).json({ error: "Save or connect a profile before reconnecting." });
         return;
@@ -344,9 +476,13 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   });
 
   router.post("/disconnect", async (_request, response) => {
-    await closeAll();
-    connectionError = undefined;
-    response.json({ state: await getState() });
+    try {
+      await loadStored();
+      await closeAll();
+      if (activeProfile) await setHealth(activeProfile.id, { status: "disconnected" });
+      connectionError = undefined;
+      response.json({ state: await getState() });
+    } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
   });
 
   router.post("/resources/read", async (request, response) => {
@@ -434,6 +570,8 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     getActiveProfile: () => active?.profile,
     getProfileReference: () => active && activeProfile ? { id: activeProfile.id, name: activeProfile.name } : undefined,
     getConnectedClients: () => [...sessions.values()].map(({ profile, client }) => ({ profile, client })),
+    getProfileHealth: getHealth,
+    getConnectionHealth: () => Object.fromEntries([...health.entries()].map(([id, value]) => [id, { ...value }])),
     getProfiles: async () => (await loadStored()).profiles,
     saveProfile,
     renameProfile,
@@ -451,6 +589,8 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
   getActiveProfile: () => ConnectionProfile | undefined;
   getProfileReference: () => { id: string; name: string } | undefined;
   getConnectedClients: () => Array<{ profile: ConnectionProfile; client: Client }>;
+  getProfileHealth: (id: string) => ConnectionHealth;
+  getConnectionHealth: () => Record<string, ConnectionHealth>;
   getProfiles: () => Promise<ConnectionProfile[]>;
   saveProfile: (value: unknown) => Promise<ConnectionProfile>;
   renameProfile: (id: string, name: string) => Promise<ConnectionProfile | undefined>;
@@ -467,6 +607,8 @@ export function mountConnectionPlayground(app: Express, storageDirectory?: strin
     getActiveProfile: playground.getActiveProfile,
     getProfileReference: playground.getProfileReference,
     getConnectedClients: playground.getConnectedClients,
+    getProfileHealth: playground.getProfileHealth,
+    getConnectionHealth: playground.getConnectionHealth,
     getProfiles: playground.getProfiles,
     saveProfile: playground.saveProfile,
     renameProfile: playground.renameProfile,
@@ -564,6 +706,29 @@ function stringRecord(value: unknown, fieldName: string): Record<string, string>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeHealth(value: unknown): ConnectionHealth {
+  if (!isRecord(value)) return { status: "disconnected" };
+  const status = value.status === "connected" || value.status === "error" || value.status === "disconnected"
+    ? value.status
+    : "disconnected";
+  const normalized: ConnectionHealth = { status };
+  if (typeof value.lastError === "string" && value.lastError.length > 0) normalized.lastError = value.lastError;
+  for (const field of ["lastAttemptAt", "lastConnectedAt"] as const) {
+    const timestamp = value[field];
+    if (typeof timestamp === "string" && Number.isFinite(Date.parse(timestamp))) normalized[field] = timestamp;
+  }
+  return normalized;
+}
+
+function redactProfileSecrets(message: string, profile: ConnectionProfile): string {
+  const values = profile.transport === "stdio"
+    ? Object.values(profile.env ?? {})
+    : Object.values(profile.headers ?? {});
+  const secrets = [...new Set(values.filter((value) => typeof value === "string" && value.length > 0))]
+    .sort((left, right) => right.length - left.length);
+  return secrets.reduce((redacted, secret) => redacted.replaceAll(secret, "<redacted>"), message);
 }
 
 function errorMessage(error: unknown): string {
