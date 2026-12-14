@@ -218,11 +218,13 @@ npm run dev
 
 连接后运行 `show_media_gallery`，可通过真实 MCP 调用查看文字、原创 PNG 图片、另一段文字和合成 WAV 音频。工具的可选参数 `caption` 用于修改图片与音频之间的说明文字。点击图片可放大查看，使用媒体块旁的下载入口可保存原始文件。运行 `get_text_note` 可检查纯文字结果；运行 `get_unsupported_audio` 可确认浏览器不支持播放的 CAF 音频仍可下载。需要查看原始编码数据时，打开结果区域的“原始结果”。
 
-示例服务器、媒体源文件和工具说明位于 `examples/tool_media_results/`。浏览器端到端冒烟检查会启动应用与示例服务器，发起真实工具调用，并检查媒体预览、播放、下载和纯文本结果：
+示例服务器、媒体源文件和工具说明位于 `examples/tool_media_results/`。媒体结果冒烟检查分两步运行：先通过 stdio 直接调用示例服务器，核对工具列表、混合内容顺序和 MIME 类型，并确认返回的媒体字节与源文件逐字节一致；再启动工作台和无头 Chromium，验证工具调试页与工具目录中的媒体呈现、图片放大预览、音频播放和下载，以及纯文字结果和浏览器不支持直接播放的 CAF 音频下载。
 
 ```sh
 npm run smoke:tool-media-results
 ```
+
+排查失败阶段时，可分别运行对应检查：`node scripts/smoke-tool-media-results.mjs` 只检查 stdio 服务及其返回数据；`node tests/tool-media-results-browser-smoke.mjs` 运行浏览器端到端检查，要求安装与 Playwright 版本匹配的 Chromium。安装和运行浏览器冒烟检查的说明见下文“Chromium 浏览器冒烟检查”。
 
 ## 创建、保存和运行工具流程
 
