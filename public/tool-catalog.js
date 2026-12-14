@@ -2100,6 +2100,11 @@ function renderCatalogCallResult(result, mediaResults, target) {
         image.className = 'tool-media-image';
         image.src = descriptor.previewUrl;
         image.alt = descriptor.name || '工具返回的图片';
+        const note = document.createElement('p');
+        note.className = 'tool-media-note hidden';
+        note.setAttribute('role', 'status');
+        note.textContent = `图片预览加载失败（${mimeType}），请展开原始结果查看内容。`;
+        image.addEventListener('error', () => note.classList.remove('hidden'));
         const imageButton = document.createElement('button');
         imageButton.type = 'button';
         imageButton.className = 'result-image-button';
@@ -2108,7 +2113,7 @@ function renderCatalogCallResult(result, mediaResults, target) {
         imageButton.addEventListener('click', () => {
           window.dispatchEvent(new CustomEvent('tool-media-results:open-image', { detail: { media: descriptor } }));
         });
-        block.append(imageButton);
+        block.append(imageButton, note);
       } else {
         const audio = document.createElement('audio');
         audio.className = 'tool-media-audio';
@@ -2143,8 +2148,8 @@ function renderCatalogCallResult(result, mediaResults, target) {
       note.className = 'tool-media-note';
       note.setAttribute('role', 'status');
       note.textContent = item.type === 'image'
-        ? '图片数据无法预览，请展开原始结果查看。'
-        : '音频数据无法读取，请展开原始结果查看。';
+        ? `图片数据无法预览（${item.mimeType || 'image/*'}），请展开原始结果查看内容。`
+        : `音频数据无法读取（${item.mimeType || 'audio/*'}），请展开原始结果查看内容。`;
       block.append(note);
       if (typeof item.mimeType === 'string') {
         const info = document.createElement('div');

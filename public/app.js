@@ -2119,6 +2119,11 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
           image.className = 'tool-media-image';
           image.src = mediaItem.previewUrl;
           image.alt = mediaItem.name || '工具返回的图片';
+          const note = document.createElement('p');
+          note.className = 'tool-media-note hidden';
+          note.setAttribute('role', 'status');
+          note.textContent = `图片预览加载失败（${mimeType}），请展开原始 JSON 结果查看内容。`;
+          image.addEventListener('error', () => note.classList.remove('hidden'));
           const artifact = imageArtifacts.find((candidate) => candidate.contentIndex === contentIndex);
           if (artifact) {
             const imageButton = document.createElement('button');
@@ -2127,8 +2132,8 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
             imageButton.setAttribute('aria-label', `放大查看${mediaItem.name || '工具返回的图片'}`);
             imageButton.append(image);
             imageButton.addEventListener('click', () => openArtifactDialog(artifact));
-            block.append(imageButton);
-          } else block.append(image);
+            block.append(imageButton, note);
+          } else block.append(image, note);
         } else {
           const audio = document.createElement('audio');
           audio.className = 'tool-media-audio';
@@ -2185,7 +2190,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
       } else {
         const note = document.createElement('p');
         note.className = 'unsupported-image-note';
-        note.textContent = `无法预览此图片${item.mimeType ? `（${item.mimeType}）` : ''}。`;
+        note.textContent = `无法预览此图片${item.mimeType ? `（${item.mimeType}）` : ''}，请展开原始 JSON 结果查看内容。`;
         block.append(note);
         outputStrings.push(note.textContent);
       }
@@ -2195,7 +2200,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
     if (item?.type === 'audio') {
       const note = document.createElement('p');
       note.className = 'unsupported-image-note';
-      note.textContent = `无法播放此音频${item.mimeType ? `（${item.mimeType}）` : ''}。`;
+      note.textContent = `无法播放此音频${item.mimeType ? `（${item.mimeType}）` : ''}，请展开原始 JSON 结果查看内容。`;
       block.append(note);
       outputStrings.push(note.textContent);
       rawView.append(block);

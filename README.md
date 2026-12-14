@@ -196,7 +196,9 @@ npm run smoke:prompt-templates
 
 ## 预览和下载工具返回的图片与音频
 
-单次工具调用结果会按 MCP 返回顺序展示文字和标准 `image`、`audio` 内容块。图片以预览图显示，点击可放大查看；浏览器支持的音频格式可直接播放。每个媒体块都会显示 MIME 类型和文件大小，并提供原始文件下载。浏览器无法播放的格式仍可下载。默认结果视图不会展开 Base64 数据；需要检查完整协议内容时，可打开结果区域的“原始结果”。
+在“工具浏览”中选择工具并点击“运行工具”后，结果区会按 MCP 返回顺序展示文字和标准内联 `image`、`audio` 内容块。图片以预览图显示，点击可放大查看。浏览器支持的音频格式可直接播放。每个媒体块都会显示 MIME 类型和文件大小，并提供原始文件下载。浏览器无法播放的格式仍可下载。默认结果视图收起 Base64 数据，展开“查看原始 JSON 结果”可检查完整协议内容，再次点击可收起。
+
+未知内容类型按原始 JSON 文本显示，结果中的外部资源地址也作为文本展示。媒体预览使用随 MCP 结果返回的内联数据。
 
 ### 本地媒体演示
 
@@ -216,13 +218,23 @@ npm run dev
 | 参数 | `examples/tool_media_results/server.mjs` |
 | 工作目录 | 仓库根目录 |
 
-连接后运行 `show_media_gallery`，可通过真实 MCP 调用查看文字、原创 PNG 图片、另一段文字和合成 WAV 音频。工具的可选参数 `caption` 用于修改图片与音频之间的说明文字。点击图片可放大查看，使用媒体块旁的下载入口可保存原始文件。运行 `get_text_note` 可检查纯文字结果；运行 `get_unsupported_audio` 可确认浏览器不支持播放的 CAF 音频仍可下载。需要查看原始编码数据时，打开结果区域的“原始结果”。
+连接后运行 `show_media_gallery`，可通过真实 MCP 调用查看文字、原创 PNG 图片、另一段文字和合成 WAV 音频。工具的可选参数 `caption` 用于修改图片与音频之间的说明文字。点击图片可放大查看，使用媒体块旁的下载入口可保存原始文件。运行 `get_text_note` 可检查纯文字结果；运行 `get_unsupported_audio` 可确认浏览器不支持播放的 CAF 音频仍可下载。需要查看原始编码数据时，打开“查看原始 JSON 结果”。
 
 示例服务器、媒体源文件和工具说明位于 `examples/tool_media_results/`。浏览器端到端冒烟检查会启动应用与示例服务器，发起真实工具调用，并检查媒体预览、播放、下载和纯文本结果：
 
 ```sh
 npm run smoke:tool-media-results
 ```
+
+### 冷安装验证
+
+运行环境需要 Node.js 22 或更新版本，以及 `/root/.cache/ms-playwright` 中预装的 Playwright 浏览器。运行以下命令，会在临时副本中全新安装依赖、构建应用，并执行浏览器端到端检查：
+
+```sh
+bash scripts/smoke_tool_result_preview.sh
+```
+
+检查会连接本地媒体示例 MCP 服务器，通过真实 MCP 调用运行 `show_media_gallery`、`get_text_note` 和 `get_unsupported_audio`。结束时脚本会打印本次产物目录。截图路径为 `${TMPDIR:-/tmp}/tool-result-preview-smoke.XXXXXX/artifacts/tool-result-preview.png`，安装、构建和浏览器日志分别保存在该目录下的 `install.log`、`build.log` 和 `browser.log`。
 
 ## 创建、保存和运行工具流程
 

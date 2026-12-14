@@ -29,6 +29,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         type: "object",
         properties: {
           caption: { type: "string", description: "可选的文字说明，会放在图片与音频之间。" },
+          includeUnsupportedContent: { type: "boolean", description: "可选地在结果末尾加入未知内容类型和无法解码的图片，用于检查回退显示。" },
         },
       },
     },
@@ -51,14 +52,33 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const caption = typeof supplied.caption === "string" && supplied.caption.trim()
       ? supplied.caption.trim()
       : "暮色山谷插画之后，是一段由正弦波合成的三音提示音。";
-    return {
-      content: [
-        { type: "text", text: "原创媒体示例：每个内容块都按服务器返回顺序显示。" },
-        { type: "image", mimeType: "image/png", data: imageData.toString("base64"), _meta: { filename: imageFilename } },
-        { type: "text", text: caption },
-        { type: "audio", mimeType: "audio/wav", data: audioData.toString("base64"), _meta: { filename: audioFilename } },
-      ],
-    };
+    const content = [
+      { type: "text", text: "原创媒体示例：每个内容块都按服务器返回顺序显示。" },
+      { type: "image", mimeType: "image/png", data: imageData.toString("base64"), _meta: { filename: imageFilename } },
+      { type: "text", text: caption },
+      { type: "audio", mimeType: "audio/wav", data: audioData.toString("base64"), _meta: { filename: audioFilename } },
+    ];
+    if (supplied.includeUnsupportedContent === true) {
+      content.push(
+        {
+          type: "resource_link",
+          name: "外部示例资源",
+          uri: "https://example.invalid/resource",
+          mimeType: "text/html",
+          description: "此资源地址只用于验证工具结果不会自动访问外部地址。",
+        },
+        {
+          type: "resource",
+          resource: {
+            uri: "urn:tool-media-results:embedded-html",
+            mimeType: "text/html",
+            text: '<img src="https://example.invalid/pixel.png" onerror="window.__mcpResourceExecuted=true"><script>window.__mcpResourceExecuted=true</script>',
+          },
+        },
+        { type: "image", mimeType: "image/png", data: "YQ==", _meta: { filename: "损坏的图片.png" } },
+      );
+    }
+    return { content };
   }
 
   if (name === "get_text_note") {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
@@ -29,6 +29,10 @@ app.stdout.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
 app.stderr.setEncoding("utf8").on("data", (chunk) => { appOutput += chunk; });
 const { chromium } = await import("playwright");
 let browser;
+let page;
+const screenshotPath = process.env.TOOL_RESULT_PREVIEW_SCREENSHOT
+  ? resolve(process.env.TOOL_RESULT_PREVIEW_SCREENSHOT)
+  : null;
 
 function signalProcessTree(target, signal) {
   if (process.platform === "win32") target.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
@@ -41,16 +45,23 @@ try {
   await waitForApp();
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ acceptDownloads: true });
-  const page = await context.newPage();
+  page = await context.newPage();
   const consoleErrors = [];
   const pageErrors = [];
   const failedResponses = [];
+  const externalResourceRequests = [];
+  await page.addInitScript(() => { window.__mcpResourceExecuted = false; });
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("response", (response) => {
     if (response.status() >= 500) failedResponses.push(`${response.status()} ${response.url()}`);
+  });
+  page.on("request", (request) => {
+    try {
+      if (new URL(request.url()).hostname === "example.invalid") externalResourceRequests.push(request.url());
+    } catch { /* 非 HTTP 请求不包含外部示例资源。 */ }
   });
   await page.goto(baseUrl);
 
@@ -125,6 +136,23 @@ try {
     return Boolean(element && (element.currentTime > 0.05 || element.ended));
   }, undefined, { timeout: 5_000 });
   assert.ok(await audio.evaluate((element) => element.currentTime > 0.05 || element.ended), "浏览器实际开始播放短音频");
+
+  await page.locator("#field-includeUnsupportedContent").check();
+  const extendedCallPromise = page.waitForResponse((response) => response.url() === `${baseUrl}/api/playground/tools/show_media_gallery/call` && response.request().method() === "POST");
+  await page.locator("#run-button").click();
+  const extendedCall = await extendedCallPromise;
+  assert.ok(extendedCall.ok(), `包含扩展内容的媒体工具调用返回 HTTP ${extendedCall.status()}`);
+  const extendedPayload = await extendedCall.json();
+  await assertExtendedContentResult({
+    page,
+    payload: extendedPayload,
+    blocks: page.locator("#result-content .output-block"),
+    rawDetails: page.locator("#raw-result-details"),
+    rawJson: page.locator("#raw-result-json"),
+    brokenImageNote: "图片预览加载失败（image/png），请展开原始 JSON 结果查看内容。",
+  });
+  await assertBrokenImageResponse(extendedPayload.media[2], baseUrl);
+  await saveScreenshot(page, screenshotPath);
 
   await galleryTool.click();
   const textTool = page.locator(".tool-item").filter({ hasText: "get_text_note" });
@@ -213,6 +241,22 @@ try {
   await catalogResult.locator(".tool-catalog-raw-result summary").click();
   await page.waitForFunction(() => document.querySelector("#tool-catalog-detail [data-raw-result]")?.textContent?.includes("iVBORw0KGgo"));
 
+  await page.locator('#tool-catalog-detail [data-field="includeUnsupportedContent"]').check();
+  const extendedCatalogCallPromise = page.waitForResponse((response) => response.url().includes(`/api/tool-catalog/${encodeURIComponent(savedProfile.id)}/show_media_gallery/call`) && response.request().method() === "POST");
+  await page.locator("#tool-catalog-detail .tool-catalog-run-actions button[type=submit]").click();
+  const extendedCatalogCallResponse = await extendedCatalogCallPromise;
+  assert.ok(extendedCatalogCallResponse.ok(), `目录详情包含扩展内容的调用返回 HTTP ${extendedCatalogCallResponse.status()}`);
+  const extendedCatalogPayload = await extendedCatalogCallResponse.json();
+  await assertExtendedContentResult({
+    page,
+    payload: extendedCatalogPayload,
+    blocks: catalogResult.locator("[data-call-content] .output-block"),
+    rawDetails: catalogResult.locator(".tool-catalog-raw-result"),
+    rawJson: catalogResult.locator("[data-raw-result]"),
+    brokenImageNote: "图片预览加载失败（image/png），请展开原始结果查看内容。",
+  });
+  await assertBrokenImageResponse(extendedCatalogPayload.media[2], baseUrl);
+
   const unsupportedAudioTool = page.locator(".tool-item").filter({ hasText: "get_unsupported_audio" });
   await unsupportedAudioTool.click();
   await page.locator("#selected-name").getByText("get_unsupported_audio", { exact: true }).waitFor();
@@ -236,11 +280,16 @@ try {
   assert.match(download.suggestedFilename(), /\.caf$/, "下载文件扩展名与音频格式一致");
   assert.deepEqual(await readFile(await download.path()), await readFile(unsupportedAudioPath), "浏览器下载文件与示例服务器的 CAF 原始文件字节一致");
 
+  assert.deepEqual(externalResourceRequests, [], "工具结果没有请求 example.invalid 的资源");
+  assert.equal(await page.evaluate(() => window.__mcpResourceExecuted), false, "嵌入 HTML 中的脚本没有执行");
   assert.deepEqual(consoleErrors, [], "浏览器没有 console.error");
   assert.deepEqual(pageErrors, [], "页面没有未处理异常");
   assert.deepEqual(failedResponses, [], "页面没有 HTTP 5xx 响应");
   await browser.close();
-  console.log("工具媒体结果浏览器冒烟通过：真实 MCP 调用展示图片和音频，验证播放、预览下载 MIME、无法播放的音频下载、原始结果入口和纯文字回归。");
+  console.log(`工具媒体结果浏览器冒烟通过：验证真实 MCP 媒体调用、未知内容回退、损坏图片提示、原始 JSON、播放和下载${screenshotPath ? `，截图已保存至 ${screenshotPath}` : ""}。`);
+} catch (error) {
+  await saveScreenshot(page, screenshotPath).catch(() => {});
+  throw error;
 } finally {
   await browser?.close().catch(() => {});
   if (app.exitCode === null) {
@@ -257,6 +306,46 @@ async function assertMediaResponse(url, expectedPath, mimeType, disposition) {
   assert.equal(response.headers.get("content-type"), mimeType, `${url} 保留真实 MIME 类型`);
   assert.match(response.headers.get("content-disposition") || "", new RegExp(`^${disposition}`), `${url} 的处置方式正确`);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(expectedPath), `${url} 字节与示例服务器原始文件一致`);
+}
+
+async function assertExtendedContentResult({ page, payload, blocks, rawDetails, rawJson, brokenImageNote }) {
+  const expectedTypes = ["text", "image", "text", "audio", "resource_link", "resource", "image"];
+  assert.deepEqual(payload.result.content.map((item) => item.type), expectedTypes, "真实 MCP 调用按顺序返回媒体、未知类型和损坏图片内容块");
+  assert.equal(payload.media.length, 3, "服务端为两张图片和音频生成媒体描述");
+  assert.deepEqual(payload.media.map((item) => item.contentIndex), [1, 3, 6]);
+  assert.equal(await blocks.count(), expectedTypes.length, "页面按服务端顺序呈现全部七个内容块");
+  assert.deepEqual(await blocks.evaluateAll((elements) => elements.map((element) => element.dataset.contentIndex)), expectedTypes.map((_, index) => String(index)), "每个结果块保留原始内容索引");
+
+  for (const index of [4, 5]) {
+    const item = payload.result.content[index];
+    const block = blocks.nth(index);
+    assert.equal(await block.locator(".output-label").textContent(), `${item.type} 内容`, "未知 MCP 内容类型使用通用标题");
+    const rawBlock = block.locator("pre.output-text, pre.output-json");
+    assert.deepEqual(JSON.parse(await rawBlock.textContent()), item, "未知 MCP 内容块以完整 JSON 回退呈现");
+    assert.equal(await block.locator("script").count(), 0, "嵌入 HTML 作为文本展示，没有创建可执行脚本元素");
+  }
+
+  await blocks.nth(6).locator(".tool-media-note").getByText(brokenImageNote, { exact: true }).waitFor({ state: "visible" });
+  await rawDetails.locator("summary").click();
+  assert.deepEqual(JSON.parse(await rawJson.textContent()), payload.result, "展开的原始 JSON 与 MCP 结果逐字段完全一致");
+  await rawDetails.locator("summary").click();
+  assert.equal(await rawDetails.evaluate((details) => details.open), false, "原始结果入口可以收起");
+  assert.equal(await page.evaluate(() => window.__mcpResourceExecuted), false, "嵌入 HTML 的脚本没有修改页面状态");
+}
+
+async function assertBrokenImageResponse(media, origin) {
+  const response = await fetch(new URL(media.previewUrl, origin));
+  assert.equal(response.status, 200, "损坏图片仍从本地媒体端点正常返回");
+  assert.equal(response.headers.get("content-type"), "image/png", "损坏图片端点保留图片 MIME 类型");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from("YQ==", "base64"), "损坏图片测试数据确实无法解码为 PNG");
+}
+
+async function saveScreenshot(page, destination) {
+  if (!page || !destination) return;
+  await mkdir(dirname(destination), { recursive: true });
+  const result = page.locator("#result-content");
+  if (await result.isVisible()) await result.screenshot({ path: destination });
+  else await page.screenshot({ path: destination, fullPage: true });
 }
 
 async function waitForApp() {
