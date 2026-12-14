@@ -101,12 +101,28 @@ try {
   assert.match(markdown, /directory.*string，必填.*示例笔记目录路径/);
 
   await page.locator('#tool-catalog-filters [data-filter="all"]').click();
+  await page.locator("#tool-catalog-search").fill("read_notes_directory");
+  assert.equal(await page.locator(".tool-catalog-item").count(), 1, "searching by the complete tool name shows one match");
+  assert.match(await page.locator("#tool-catalog-result-status").textContent(), /显示 1 个工具，共 \d+ 个/, "the result status reports the single name match");
+  await page.locator("#tool-catalog-search").fill("索引");
+  const indexTools = page.locator(".tool-catalog-item");
+  assert.equal(await indexTools.count(), 1, "a distinctive description term shows one match");
+  assert.equal(await indexTools.first().locator("strong").textContent(), "write_markdown_index", "the description term matches the index tool");
+  await page.locator("#tool-catalog-search").fill("definitely-no-tool-match");
+  assert.equal(await page.locator(".tool-catalog-item").count(), 0, "an unknown search term shows no tool matches");
+  assert.match(await page.locator("#tool-catalog-list .tool-catalog-empty").textContent(), /没有符合/, "the empty search state explains that no tools match");
+  assert.match(await page.locator("#tool-catalog-result-status").textContent(), /没有符合当前条件的工具/, "the result status reports that no tools match");
   await page.locator("#tool-catalog-search").fill("read notes");
   const readTool = page.locator(".tool-catalog-item").filter({ hasText: "read_notes_directory" });
   assert.match(await readTool.locator(".tool-catalog-item-parameters").textContent(), /directory（必填）.*示例笔记目录路径/);
   await readTool.locator(".tool-catalog-item-main").click();
   await page.locator("#tool-catalog-detail h3").getByText("read_notes_directory", { exact: true }).waitFor();
+  const directoryField = page.locator('#tool-catalog-detail [data-field="directory"]');
+  assert.equal(await directoryField.count(), 1, "the detail view renders the directory parameter");
+  assert.equal(await directoryField.getAttribute("data-kind"), "string", "the directory parameter uses a string control");
+  assert.match(await page.locator("#tool-catalog-detail .tool-catalog-field-help").textContent(), /示例笔记目录路径/, "the directory parameter explains its expected value");
   const readToolDetail = await page.locator("#tool-catalog-detail").textContent();
+  assert.match(readToolDetail, /directory/);
   assert.match(readToolDetail, /读取目录中的 Markdown 笔记/);
   assert.match(readToolDetail, /示例笔记目录路径/);
   assert.match(readToolDetail, /必填/);

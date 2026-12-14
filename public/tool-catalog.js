@@ -89,7 +89,10 @@ function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-h
   byId('tool-catalog-view').classList.remove('hidden');
   byId('tool-catalog-history-view').classList.toggle('hidden', !showHistory);
   byId('result-pinboard-view').classList.toggle('hidden', !showPinboard);
-  for (const id of ['tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags', 'tool-catalog-snapshots']) {
+  for (const id of [
+    'tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags', 'tool-catalog-result-status',
+    'tool-catalog-snapshots',
+  ]) {
     byId(id).classList.toggle('hidden', showHistory || showPinboard);
   }
   document.querySelector('.tool-catalog-view > .tool-catalog-heading').classList.toggle('hidden', showHistory || showPinboard);
@@ -415,8 +418,37 @@ function renderTags() {
   }
 }
 
+function catalogSearchTerms() {
+  return byId('tool-catalog-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function catalogResultConditions() {
+  const conditions = [];
+  const query = byId('tool-catalog-search').value.trim();
+  if (query) conditions.push(`搜索“${query}”`);
+  if (activeFilter === 'favorites') conditions.push('收藏');
+  if (activeFilter === 'recent') conditions.push('最近');
+  if (activeTag) conditions.push(`标签“${activeTag}”`);
+  return conditions;
+}
+
+function updateCatalogResultStatus(matchCount, totalCount) {
+  const status = byId('tool-catalog-result-status');
+  const conditions = catalogResultConditions();
+  const conditionText = conditions.length ? `（${conditions.join('，')}）` : '';
+  if (!totalCount && !conditions.length) {
+    status.textContent = '当前没有可显示的工具。连接已保存的配置以发现其中的工具。';
+    return;
+  }
+  if (!matchCount) {
+    status.textContent = `没有符合当前条件的工具${conditionText}。`;
+    return;
+  }
+  status.textContent = `显示 ${matchCount} 个工具，共 ${totalCount} 个${conditionText}。`;
+}
+
 function visibleTools() {
-  const query = byId('tool-catalog-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const query = catalogSearchTerms();
   return tools.filter((tool) => {
     const id = toolId(tool);
     if (activeFilter === 'favorites' && !favorites.has(id)) return false;
@@ -437,10 +469,12 @@ function renderList() {
   const container = byId('tool-catalog-list');
   container.replaceChildren();
   if (activeFilter === 'favorites') {
-    renderFavoriteList(container);
+    const matchCount = renderFavoriteList(container);
+    updateCatalogResultStatus(matchCount, favoriteEntries.length);
     return;
   }
   const entries = visibleTools();
+  updateCatalogResultStatus(entries.length, tools.length);
   if (!entries.length) {
     const empty = document.createElement('div');
     empty.className = 'tool-catalog-empty';
@@ -498,7 +532,7 @@ function createToolRow(tool) {
 }
 
 function renderFavoriteList(container) {
-  const query = byId('tool-catalog-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const query = catalogSearchTerms();
   const available = new Map(tools.map((tool) => [toolId(tool), tool]));
   const matches = favoriteEntries.filter((favorite) => {
     const id = favoriteId(favorite.serverId, favorite.toolName);
@@ -512,7 +546,7 @@ function renderFavoriteList(container) {
     empty.className = 'tool-catalog-empty';
     empty.textContent = favoriteEntries.length ? '没有符合这些筛选条件的收藏工具。' : '尚未收藏工具。可在工具目录中点击星标收藏。';
     container.append(empty);
-    return;
+    return 0;
   }
   for (const favorite of matches) {
     const tool = available.get(favoriteId(favorite.serverId, favorite.toolName));
@@ -522,6 +556,7 @@ function renderFavoriteList(container) {
     }
     container.append(createUnavailableFavoriteRow(favorite));
   }
+  return matches.length;
 }
 
 function createUnavailableFavoriteRow(favorite) {
