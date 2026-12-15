@@ -376,12 +376,16 @@ function renderSessionSummary() {
   const count = tools.length;
   byId('tool-catalog-count').textContent = String(count);
   byId('tool-catalog-favorite-count').textContent = String(favoriteEntries.length);
-  byId('tool-catalog-export').disabled = count === 0;
+  byId('tool-catalog-export').disabled = false;
   const header = document.querySelector('.tool-catalog-heading p');
   const serverCount = sessions.length;
-  header.textContent = serverCount
+  const summary = serverCount
     ? `共 ${count} 个工具，分布在 ${serverCount} 个已连接服务器中。可在此搜索、查看并运行工具。`
     : '连接已保存的配置以发现其中的工具。';
+  const unconnectedProfiles = profiles.filter((profile) => !connected.has(profile.id));
+  header.textContent = unconnectedProfiles.length
+    ? `${summary} 未连接服务（${unconnectedProfiles.length} 个）：${unconnectedProfiles.map((profile) => profile.name).join('、')}；这些服务未纳入导出。`
+    : summary;
   byId('tool-catalog-profile').querySelectorAll('option').forEach((option) => {
     const profile = profiles.find((entry) => entry.id === option.value);
     if (profile) option.textContent = `${profileOptionLabel(profile)}${connected.has(profile.id) ? ' · 已连接' : ''}`;

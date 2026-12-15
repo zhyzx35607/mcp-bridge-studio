@@ -401,12 +401,16 @@ async function main(): Promise<void> {
   app.get("/api/tool-catalog/markdown", async (_request, response) => {
     try {
       const tools = await getToolCatalog();
+      const connectedIds = new Set(playground.getConnectedClients().map(({ profile }) => profile.id));
+      const unconnectedServers = (await playground.getProfiles())
+        .filter((profile) => !connectedIds.has(profile.id))
+        .map(({ name }) => name);
       response
         .attachment("MCP工具目录.md")
         .set("Content-Type", "text/markdown; charset=utf-8")
         .set("Cache-Control", "no-store")
         .set("X-Content-Type-Options", "nosniff")
-        .send(renderServerToolCatalogMarkdown(tools));
+        .send(renderServerToolCatalogMarkdown(tools, unconnectedServers));
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
     }
