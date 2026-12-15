@@ -58,6 +58,8 @@ jobs:
       - run: npm run smoke:live-tool-runner
       - run: npm run smoke:connections
       - run: npm run smoke:connection-health
+      - run: npm run test:mcp-client-config
+      - run: npm run smoke:mcp-client-config
       - run: npm run test:server-import-parser
       - run: npm run smoke:server-import
       - run: npm run smoke:local-tool

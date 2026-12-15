@@ -27,6 +27,9 @@ let profiles = [];
 let sessions = [];
 let catalogSnapshots = [];
 let snapshotLoadSequence = 0;
+let clientConfigRequestSequence = 0;
+let clientConfigPreview = '';
+let clientConfigLoading = false;
 let selectedId = '';
 let activeFilter = 'all';
 let activeTag = '';
@@ -91,7 +94,7 @@ function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-h
   byId('result-pinboard-view').classList.toggle('hidden', !showPinboard);
   for (const id of [
     'tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags', 'tool-catalog-result-status',
-    'tool-catalog-snapshots',
+    'tool-catalog-snapshots', 'tool-catalog-client-config',
   ]) {
     byId(id).classList.toggle('hidden', showHistory || showPinboard);
   }
@@ -119,6 +122,89 @@ function selectedProfile() {
 function selectedProfileIsConnected() {
   const profile = selectedProfile();
   return Boolean(profile && sessions.some((session) => session.id === profile.id));
+}
+
+function setClientConfigStatus(message, error = false) {
+  const status = byId('tool-catalog-client-config-status');
+  status.textContent = message;
+  status.classList.toggle('error', error);
+}
+
+function renderClientConfigActions() {
+  const canGenerate = selectedProfileIsConnected();
+  byId('tool-catalog-client-config-format').disabled = !selectedProfile();
+  byId('tool-catalog-client-config-refresh').disabled = !canGenerate || clientConfigLoading;
+  byId('tool-catalog-client-config-copy').disabled = !canGenerate || clientConfigLoading || !clientConfigPreview;
+  byId('tool-catalog-client-config-download').disabled = !canGenerate || clientConfigLoading || !clientConfigPreview;
+}
+
+async function loadClientConfig() {
+  const requestSequence = ++clientConfigRequestSequence;
+  const profile = selectedProfile();
+  const format = byId('tool-catalog-client-config-format').value;
+  const preview = byId('tool-catalog-client-config-preview');
+  const hints = byId('tool-catalog-client-config-hints');
+  clientConfigPreview = '';
+  preview.textContent = '正在生成客户端配置…';
+  hints.replaceChildren();
+
+  if (!profile) {
+    preview.textContent = '尚无可用配置预览。';
+    clientConfigLoading = false;
+    setClientConfigStatus('请先选择一个已保存的服务器配置。');
+    renderClientConfigActions();
+    return;
+  }
+  if (!selectedProfileIsConnected()) {
+    preview.textContent = '连接服务器后即可生成配置。';
+    clientConfigLoading = false;
+    setClientConfigStatus('请先连接当前选中的服务器配置。');
+    renderClientConfigActions();
+    return;
+  }
+
+  clientConfigLoading = true;
+  setClientConfigStatus('正在生成客户端配置…');
+  renderClientConfigActions();
+  try {
+    const payload = await catalogApi(`/api/connections/${encodeURIComponent(profile.id)}/client-config?format=${encodeURIComponent(format)}`);
+    if (requestSequence !== clientConfigRequestSequence
+      || selectedProfile()?.id !== profile.id
+      || byId('tool-catalog-client-config-format').value !== format) return;
+    if (typeof payload.preview !== 'string') throw new Error('服务器未返回有效的 JSON 配置预览。');
+    clientConfigPreview = payload.preview;
+    preview.textContent = payload.preview;
+    for (const message of Array.isArray(payload.hints) ? payload.hints : []) {
+      const item = document.createElement('li');
+      item.textContent = message;
+      hints.append(item);
+    }
+    setClientConfigStatus('配置已生成；请查看上方提示并确认目标客户端的配置格式。');
+  } catch (error) {
+    if (requestSequence !== clientConfigRequestSequence) return;
+    preview.textContent = '无法生成配置预览。';
+    setClientConfigStatus(error instanceof Error ? error.message : '生成客户端配置失败。', true);
+  } finally {
+    if (requestSequence === clientConfigRequestSequence) {
+      clientConfigLoading = false;
+      renderClientConfigActions();
+    }
+  }
+}
+
+function downloadClientConfig() {
+  if (!clientConfigPreview) return;
+  const format = byId('tool-catalog-client-config-format').value;
+  const file = new Blob([clientConfigPreview], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `mcp-client-config-${format}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setClientConfigStatus('已下载客户端 JSON 配置。');
 }
 
 function setSnapshotStatus(message, error = false) {
@@ -2256,6 +2342,7 @@ async function refreshCatalog() {
     renderSnapshotActions();
     render();
     await loadCatalogSnapshots(byId('tool-catalog-snapshot').value);
+    await loadClientConfig();
     setNotice('');
   } catch (error) {
     setNotice(error instanceof Error ? error.message : '无法加载已连接的工具目录。', true);
@@ -2378,7 +2465,16 @@ for (const id of ['explorer-tab', 'recipes-tab', 'tool-recipes-tab', 'workflows-
 byId('tool-catalog-refresh').addEventListener('click', refreshCatalog);
 byId('tool-catalog-connect-button').addEventListener('click', connectProfile);
 byId('tool-catalog-export').addEventListener('click', exportToolCatalog);
-byId('tool-catalog-profile').addEventListener('change', () => { void loadCatalogSnapshots(); });
+byId('tool-catalog-profile').addEventListener('change', () => {
+  void loadCatalogSnapshots();
+  void loadClientConfig();
+});
+byId('tool-catalog-client-config-format').addEventListener('change', loadClientConfig);
+byId('tool-catalog-client-config-refresh').addEventListener('click', loadClientConfig);
+byId('tool-catalog-client-config-copy').addEventListener('click', (event) => {
+  void copyText(clientConfigPreview, event.currentTarget);
+});
+byId('tool-catalog-client-config-download').addEventListener('click', downloadClientConfig);
 byId('tool-catalog-snapshot').addEventListener('change', renderSnapshotActions);
 byId('tool-catalog-save-snapshot').addEventListener('click', saveCatalogSnapshot);
 byId('tool-catalog-compare-snapshot').addEventListener('click', compareCatalogSnapshot);

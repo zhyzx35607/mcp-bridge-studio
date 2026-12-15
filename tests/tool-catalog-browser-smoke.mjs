@@ -79,7 +79,9 @@ try {
 
   const profilesResponse = await fetch(`${baseUrl}/api/playground/profiles`);
   const profilesPayload = await profilesResponse.json();
+  const firstProfile = profilesPayload.profiles.find((profile) => profile.name === "Playground example");
   const secondProfile = profilesPayload.profiles.find((profile) => profile.name === "Tool recipes example");
+  assert.ok(firstProfile, "the credential-bearing example server profile remains saved");
   assert.ok(secondProfile, "the second example server profile is saved");
 
   await page.locator("#tool-catalog-tab").click();
@@ -127,6 +129,40 @@ try {
   assert.match(markdown, /directory.*string，必填.*示例笔记目录路径/);
   assert.match(markdown, /^## 未连接服务$/m);
   assert.match(markdown, /- 离线示例服务/);
+
+  const clientConfigStatus = page.locator("#tool-catalog-client-config-status");
+  await page.waitForFunction(() => document.querySelector("#tool-catalog-client-config-status")?.textContent?.includes("配置已生成"));
+  const mcpServersPreview = await page.locator("#tool-catalog-client-config-preview").textContent();
+  const mcpServersConfig = JSON.parse(mcpServersPreview);
+  assert.ok(mcpServersConfig.mcpServers["Tool recipes example"], "the catalog previews mcpServers configuration for the selected server");
+  const configCopyButton = page.locator("#tool-catalog-client-config-copy");
+  await configCopyButton.click();
+  await page.getByRole("button", { name: "已复制", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), mcpServersPreview, "copy preserves the full JSON preview");
+
+  await page.locator("#tool-catalog-client-config-format").selectOption("servers");
+  await page.waitForFunction(() => document.querySelector("#tool-catalog-client-config-status")?.textContent?.includes("配置已生成"));
+  const serversPreview = await page.locator("#tool-catalog-client-config-preview").textContent();
+  const serversConfig = JSON.parse(serversPreview);
+  assert.equal(serversConfig.servers["Tool recipes example"].type, "stdio", "the servers format includes its transport type");
+  const clientConfigDownloadPromise = page.waitForEvent("download");
+  await page.locator("#tool-catalog-client-config-download").click();
+  const clientConfigDownload = await clientConfigDownloadPromise;
+  assert.equal(clientConfigDownload.suggestedFilename(), "mcp-client-config-servers.json");
+  const clientConfigPath = await clientConfigDownload.path();
+  assert.ok(clientConfigPath, "the client config is available as a downloaded file");
+  assert.equal(await readFile(clientConfigPath, "utf8"), serversPreview, "download preserves the full JSON preview");
+
+  await page.locator("#tool-catalog-profile").selectOption(firstProfile.id);
+  await page.waitForFunction(() => document.querySelector("#tool-catalog-client-config-status")?.textContent?.includes("配置已生成"));
+  const redactedConfig = await page.locator("#tool-catalog-client-config-preview").textContent();
+  assert.ok(!redactedConfig.includes(exampleCredential), "the client config preview never exposes saved connection credentials");
+  assert.match(redactedConfig, /请在本机填写/);
+  assert.match(await clientConfigStatus.textContent(), /配置已生成/);
+  assert.match(await page.locator("#tool-catalog-client-config-hints").textContent(), /已将命令参数中疑似令牌或密钥替换为占位符/);
+  assert.match(await page.locator("#tool-catalog-client-config-hints").textContent(), /工作目录和脚本路径/);
+  await page.locator("#tool-catalog-profile").selectOption(secondProfile.id);
+  await page.waitForFunction(() => document.querySelector("#tool-catalog-client-config-status")?.textContent?.includes("配置已生成"));
 
   await page.locator('#tool-catalog-filters [data-filter="all"]').click();
   await page.locator("#tool-catalog-search").fill("read_notes_directory");

@@ -23,6 +23,7 @@ import {
 } from "./tool_recipes/recipe.js";
 import { mountConnectionPlayground } from "./connection_playground/router.js";
 import { mountConnectionCollection } from "./connection_collection/router.js";
+import { mountMcpClientConfig } from "./mcp_client_config/router.js";
 import { createServerImportRouter } from "./server_import/router.js";
 import { mountResourcePacks } from "./resource_packs/router.js";
 import { ArtifactStore } from "./artifact_gallery/store.js";
@@ -272,6 +273,7 @@ async function main(): Promise<void> {
     (serverId) => serverId === "openapi" && importedOpenApi ? importedOpenApi.tools : undefined,
   );
   mountConnectionCollection(app, playground);
+  mountMcpClientConfig(app, playground);
   app.use("/api/server-import", createServerImportRouter(playground));
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const resourceDemoProfile = {

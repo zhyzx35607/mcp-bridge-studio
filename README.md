@@ -5,6 +5,7 @@ MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的浏览器工作
 ## 功能亮点
 
 - **真实连接与连接健康**　保存常用连接，查看连接状态和最近失败原因，使用已保存配置重新连接并发现工具。
+- **连接配置导入与导出**　从 MCP 客户端 JSON 预览并选择服务器配置，也可在工具目录中为已连接服务生成、复制或下载 `mcpServers` 或 `servers` JSON，迁移到其他客户端。
 - **工具目录与参数表单**　按名称、描述、输入字段或标签搜索工具，按服务器筛选并收藏。依据 MCP `inputSchema` 生成表单，支持字符串、数字、布尔值、枚举、数组与嵌套对象。
 - **可复用的调用**　保存参数预设和含 `{{变量名}}` 的调用模板，搜索调用历史并重新载入参数，使用 CSV 或 TSV 批量运行同一工具。
 - **结果工作台**　固定重要结果，查看原始响应、图片和音频，将对象数组切换为可筛选、排序及导出 CSV 的表格。
@@ -143,7 +144,9 @@ curl http://127.0.0.1:3000/api/playground/state
 curl -X POST http://127.0.0.1:3000/api/connections/CONNECTION_ID/connect
 ```
 
-## 导入 MCP 客户端配置
+## 导入与导出 MCP 客户端配置
+
+### 导入已有配置
 
 在连接面板点击“导入 JSON”，选择文件或粘贴包含 `mcpServers`、VS Code `servers` 的配置。预览识别出的服务器，选择条目并导入常用连接。
 
@@ -160,6 +163,46 @@ curl -X POST http://127.0.0.1:3000/api/connections/CONNECTION_ID/connect
 ```
 
 stdio 配置支持 `command`、`args`、`cwd`、`env`，HTTP 配置支持 `url`、`headers`。连接和健康记录保存在启动应用时工作目录的 `.tmp/connection-playground-profiles.json`。公开 API 会过滤环境变量和请求头中的连接凭据，更新时省略这些字段会保留已保存的值。
+
+### 导出 MCP 客户端配置
+
+在工作区打开“工具目录”，从服务器下拉列表选择已连接的服务。配置导出面板会显示预览和本地路径、环境变量等填写提示；按目标客户端选择 `mcpServers` 或 `servers` 格式，然后复制 JSON 或下载 `.json` 文件。若尚未连接、服务没有工具能力或读取工具列表失败，面板会显示简体中文提示；先在连接面板连接服务并确认工具目录可用后重试。原有“导出 Markdown”工具清单功能仍可继续使用。
+
+stdio 配置沿用已保存的启动命令、参数、工作目录和环境变量名称；HTTP 配置沿用服务器地址和请求头名称。使用前请在目标设备检查本地路径，并补齐本地环境变量或认证信息。生成接口会读取工具列表以确认已连接服务仍可用。
+
+也可以通过 API 获取同一份配置。先从连接列表查看 ID 和状态：
+
+```sh
+curl -fsS http://127.0.0.1:3000/api/connections \
+  | jq -r '.connections[] | [.id, .name, .status] | @tsv'
+```
+
+将 `CONNECTION_ID` 替换为目标连接 ID。默认生成 `mcpServers` 格式；响应包含配置对象 `config`、格式化 JSON 字符串 `preview`，以及需要留意的 `hints`。以下命令保存预览，并显示提示：
+
+```sh
+curl -fsS 'http://127.0.0.1:3000/api/connections/CONNECTION_ID/client-config' \
+  -o "$TMPDIR/mcp-client-config-response.json"
+jq -r '.hints[]?' "$TMPDIR/mcp-client-config-response.json"
+jq -r '.preview' "$TMPDIR/mcp-client-config-response.json" > mcp-client-config.json
+```
+
+VS Code `servers` 格式可在地址末尾加上 `?format=servers`。检查生成的 JSON 后，再在目标 MCP 客户端导入；使用前在目标设备本地确认路径和凭据，将 `cwd`、脚本路径改为目标设备上的有效路径，并补齐客户端所需的环境变量或 HTTP 请求头。
+
+导出的内容是连接配置，不包含工具调用历史、参数预设或当前连接健康状态。下面是可直接继续编辑的 stdio 配置示例：
+
+```json
+{
+  "mcpServers": {
+    "greeting": {
+      "command": "node",
+      "args": ["examples/connection-playground-server.mjs"],
+      "cwd": "/absolute/path/to/mcp-bridge-studio"
+    }
+  }
+}
+```
+
+生成的配置会保留环境变量和 HTTP 请求头的字段名；命中敏感字段名或疑似令牌特征的值会替换为本机填写占位符，其他值会保留。URL 凭据及看起来像密钥的内容、stdio 参数中的疑似令牌也可能被替换。脱敏不能保证识别所有凭据，因此仍要检查 `command`、`args`、`cwd`、服务器地址和生成的 JSON，避免泄露本机路径或秘密。不要把含有凭据的配置提交到代码仓库、发送到公开渠道或交给不可信的 MCP 客户端；stdio 配置只应从可信来源导入，因为连接时会在本机执行命令。
 
 ## 复用参数与调用结果
 
