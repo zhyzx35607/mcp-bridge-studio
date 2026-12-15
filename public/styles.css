@@ -750,6 +750,17 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-catalog-snapshots-actions .workflow-button:disabled { cursor: not-allowed; opacity: .48; }
 .tool-catalog-snapshot-status { min-height: 15px; color: #8da287; font: 8px/1.5 'DM Mono', monospace; }
 .tool-catalog-snapshot-status.error { color: #f2aaa0; }
+.tool-catalog-client-config { display: grid; gap: 9px; margin: 0 0 14px; padding: 13px 15px; border: 1px solid #344135; border-radius: 7px; background: #151c17; }
+.tool-catalog-client-config-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tool-catalog-client-config-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.tool-catalog-client-config-actions .workflow-select { min-width: 150px; }
+.tool-catalog-client-config-actions .workflow-button:disabled, .tool-catalog-client-config-actions .workflow-select:disabled { cursor: not-allowed; opacity: .48; }
+.tool-catalog-client-config-status { min-height: 15px; color: #8da287; font: 8px/1.5 'DM Mono', monospace; }
+.tool-catalog-client-config-status.error { color: #f2aaa0; }
+.tool-catalog-client-config-hints { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tool-catalog-client-config-hints li { padding: 6px 8px; color: #efc582; border: 1px solid #594c34; border-radius: 4px; background: #241f16; font: 8px/1.5 'DM Mono', monospace; }
+.tool-catalog-client-config-preview { max-height: 280px; min-height: 44px; margin: 0; padding: 10px 11px; overflow: auto; color: #bdcbb8; border: 1px solid #29332b; border-radius: 5px; background: #0f1411; font: 8px/1.55 'DM Mono', monospace; white-space: pre; }
+.tool-catalog-client-config-preview code { color: inherit; font: inherit; }
 .tool-catalog-diff { display: grid; gap: 10px; }
 .tool-catalog-diff-intro, .tool-catalog-diff-empty { margin: 0; color: #93a28f; font: 8px/1.5 'DM Mono', monospace; }
 .tool-catalog-diff-section { display: grid; gap: 6px; }
@@ -922,6 +933,8 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 @media (max-width: 930px) {
   .tool-catalog-heading { align-items: flex-start; flex-direction: column; }
   .tool-catalog-connect { justify-content: flex-start; }
+  .tool-catalog-client-config-heading { flex-direction: column; }
+  .tool-catalog-client-config-actions { justify-content: flex-start; }
   .tool-catalog-list { max-height: 320px; }
   .tool-catalog-layout { grid-template-columns: minmax(200px, .75fr) minmax(0, 1.5fr); }
 }
@@ -930,6 +943,8 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .tool-catalog-heading h2 { font-size: 21px; }
   .tool-catalog-connect { width: 100%; }
   .tool-catalog-connect .workflow-select { min-width: 0; flex: 1; }
+  .tool-catalog-client-config-actions { width: 100%; }
+  .tool-catalog-client-config-actions .workflow-select { min-width: 0; flex: 1; }
   .tool-catalog-toolbar { align-items: stretch; flex-direction: column; }
   .tool-catalog-search { max-width: none; }
   .tool-catalog-filters { justify-content: space-between; }

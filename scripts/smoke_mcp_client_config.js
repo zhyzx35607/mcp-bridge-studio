@@ -52,29 +52,22 @@ try {
   assert.ok(configResponse.ok, `the connected client-config endpoint returns HTTP ${configResponse.status}: ${JSON.stringify(configPayload)}`);
   assertNoCredentials(configPayload);
 
-  const config = configPayload.config ?? configPayload.configuration ?? configPayload.clientConfig ?? configPayload;
+  assert.equal(configPayload.connectionId, profile.id, "the preview is associated with the requested saved connection");
+  const config = configPayload.config;
   assert.ok(config && typeof config === "object" && config.mcpServers, "the response contains an MCP client configuration");
   const serverConfig = config.mcpServers[profile.name];
   assert.ok(serverConfig, "mcpServers identifies the saved connection by its display name");
   assert.equal(serverConfig.command, profile.command, "the client configuration preserves the executable");
   assert.deepEqual(serverConfig.args, profile.args, "the client configuration preserves the MCP server arguments");
   assert.equal(serverConfig.cwd, profile.cwd, "the client configuration preserves the working directory");
+  assert.equal(
+    serverConfig.env.MCP_CLIENT_CONFIG_SMOKE_TOKEN,
+    "<请在本机填写 MCP_CLIENT_CONFIG_SMOKE_TOKEN>",
+    "the client configuration keeps the environment key but replaces its saved value",
+  );
+  assert.ok(configPayload.hints.some((hint) => hint.includes("已隐藏已保存的环境变量值")), "the response explains the credential redaction");
 
-  const responseConnectionId = configPayload.connectionId
-    ?? configPayload.profileId
-    ?? configPayload.connection?.id
-    ?? configPayload.profile?.id
-    ?? configPayload.id;
-  if (responseConnectionId !== undefined) {
-    assert.equal(responseConnectionId, profile.id, "the preview is associated with the requested saved connection");
-  } else {
-    assert.equal(Object.keys(config.mcpServers)[0], profile.name, "the configuration entry keeps the requested connection identity");
-  }
-
-  const preview = configPayload.preview
-    ?? configPayload.previewText
-    ?? configPayload.previewJson
-    ?? configPayload.json;
+  const preview = configPayload.preview;
   assert.equal(typeof preview, "string", "the endpoint makes a textual JSON preview available");
   const previewConfig = JSON.parse(preview);
   assert.deepEqual(previewConfig.mcpServers, config.mcpServers, "the preview renders the returned MCP client configuration");

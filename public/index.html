@@ -112,6 +112,21 @@
               <div id="tool-catalog-snapshot-status" class="tool-catalog-snapshot-status" role="status" aria-live="polite"></div>
               <div id="tool-catalog-diff" class="tool-catalog-diff" aria-live="polite"></div>
             </section>
+            <section class="tool-catalog-client-config" id="tool-catalog-client-config" aria-labelledby="tool-catalog-client-config-title">
+              <div class="tool-catalog-client-config-heading">
+                <div class="tool-catalog-snapshots-copy"><h3 id="tool-catalog-client-config-title">导出 MCP 客户端配置</h3><p>使用上方当前选中的已连接服务器生成配置。请在目标设备核对本地路径，并补齐标记为“请在本机填写”的环境变量或认证信息。可切换 JSON 格式、复制或下载。</p></div>
+                <div class="tool-catalog-client-config-actions">
+                  <label class="visually-hidden" for="tool-catalog-client-config-format">配置格式</label>
+                  <select id="tool-catalog-client-config-format" class="workflow-select"><option value="mcpServers">mcpServers 格式</option><option value="servers">servers 格式</option></select>
+                  <button type="button" id="tool-catalog-client-config-refresh" class="workflow-button secondary" disabled>重新生成</button>
+                  <button type="button" id="tool-catalog-client-config-copy" class="workflow-button secondary" disabled>复制 JSON</button>
+                  <button type="button" id="tool-catalog-client-config-download" class="workflow-button secondary" disabled>下载 JSON</button>
+                </div>
+              </div>
+              <div id="tool-catalog-client-config-status" class="tool-catalog-client-config-status" role="status" aria-live="polite">选择并连接一个服务器配置后生成客户端配置。</div>
+              <ul id="tool-catalog-client-config-hints" class="tool-catalog-client-config-hints" aria-label="配置提示"></ul>
+              <pre class="tool-catalog-client-config-preview"><code id="tool-catalog-client-config-preview">尚无可用配置预览。</code></pre>
+            </section>
             <div id="tool-catalog-notice" class="tool-catalog-notice hidden" role="status"></div>
             <div id="tool-catalog-toolbar" class="tool-catalog-toolbar">
               <label class="tool-catalog-search"><span aria-hidden="true">⌕</span><input id="tool-catalog-search" type="search" placeholder="按工具名称或描述搜索，也可输入参数名…" autocomplete="off" aria-label="搜索已连接的工具" /></label>
