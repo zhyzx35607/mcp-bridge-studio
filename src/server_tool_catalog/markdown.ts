@@ -61,39 +61,58 @@ function catalogParameters(tool: ToolCatalogTool): Parameter[] {
   return flatten(properties, "", [...required]);
 }
 
-export function renderServerToolCatalogMarkdown(tools: ToolCatalogTool[]): string {
+export function renderServerToolCatalogMarkdown(tools: ToolCatalogTool[], unconnectedServers: string[] = []): string {
   const orderedTools = [...tools].sort((left, right) =>
-    left.server.localeCompare(right.server, "zh-CN") || left.name.localeCompare(right.name, "zh-CN"),
+    left.server.localeCompare(right.server, "zh-CN")
+      || left.serverId.localeCompare(right.serverId, "zh-CN")
+      || left.name.localeCompare(right.name, "zh-CN"),
   );
-  const sections = orderedTools.map((tool) => {
-    const lines = [
-      `## \`${markdownInline(tool.name)}\``,
-      "",
-      `服务器：\`${markdownInline(tool.server || "已连接的服务器")}\``,
-      "",
-      markdownInline(tool.description) || "暂无用途说明。",
-      "",
-      "参数说明",
-    ];
-    const parameters = catalogParameters(tool);
-    if (!parameters.length) {
-      lines.push("", "- 无输入参数。");
-    } else {
-      for (const parameter of parameters) {
-        const requirement = parameter.required ? "必填" : "选填";
-        const description = markdownInline(parameter.schema.description) || "暂无说明。";
-        lines.push("", `- \`${markdownInline(parameter.name)}\`（${schemaLabel(parameter.schema)}，${requirement}）— ${description}`);
+  const groups = new Map<string, { name: string; tools: ToolCatalogTool[] }>();
+  for (const tool of orderedTools) {
+    const group = groups.get(tool.serverId) ?? { name: tool.server || "已连接的服务器", tools: [] };
+    group.tools.push(tool);
+    groups.set(tool.serverId, group);
+  }
+  const sections = [...groups.values()].map((group) => {
+    const tools = group.tools.map((tool) => {
+      const lines = [
+        `### \`${markdownInline(tool.name)}\``,
+        "",
+        markdownInline(tool.description) || "暂无用途说明。",
+        "",
+        "参数说明",
+      ];
+      const parameters = catalogParameters(tool);
+      if (!parameters.length) {
+        lines.push("", "- 无输入参数。");
+      } else {
+        for (const parameter of parameters) {
+          const requirement = parameter.required ? "必填" : "选填";
+          const description = markdownInline(parameter.schema.description) || "暂无说明。";
+          lines.push("", `- \`${markdownInline(parameter.name)}\`（${schemaLabel(parameter.schema)}，${requirement}）— ${description}`);
+        }
       }
-    }
-    return lines.join("\n");
+      return lines.join("\n");
+    });
+    return [`## \`${markdownInline(group.name)}\``, "", ...tools.flatMap((tool, index) => index ? ["", tool] : [tool])].join("\n");
   });
+  const unconnectedSection = unconnectedServers.length
+    ? [
+      "## 未连接服务",
+      "",
+      "以下已保存服务当前未连接，因此未纳入本次工具目录：",
+      "",
+      ...unconnectedServers.map((server) => `- ${markdownInline(server) || "未命名服务"}`),
+    ]
+    : [];
 
   return [
     "# MCP 服务器工具目录",
     "",
-    `共 ${orderedTools.length} 个工具，来自 ${new Set(orderedTools.map((tool) => tool.serverId)).size} 个已连接服务器。`,
+    `共 ${orderedTools.length} 个工具，来自 ${groups.size} 个已连接服务器。`,
     "",
-    ...(sections.length ? sections.flatMap((section, index) => index ? ["---", "", section] : [section]) : ["暂无可导出的工具。"]),
+    ...(sections.length ? sections.flatMap((section, index) => index ? ["---", "", section] : [section]) : ["尚未连接 MCP 服务，因此没有可导出的工具。请先连接服务并发现工具后再导出。"]),
+    ...(unconnectedSection.length ? ["", ...unconnectedSection] : []),
     "",
   ].join("\n");
 }

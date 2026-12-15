@@ -42,6 +42,16 @@ try {
   await waitForApp();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  const pageErrors = [];
+  const consoleErrors = [];
+  const serverErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
+  });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
   await page.goto(baseUrl);
 
@@ -74,6 +84,7 @@ try {
 
   await page.locator("#tool-catalog-tab").click();
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#tool-catalog-export").isDisabled(), false, "an empty catalog can be exported to show that no services are connected");
   await page.waitForFunction(
     (profileId) => Array.from(document.querySelector("#tool-catalog-profile").options)
       .some((option) => option.value === profileId),
@@ -82,6 +93,17 @@ try {
   await page.locator("#tool-catalog-profile").selectOption(secondProfile.id);
   await page.locator("#tool-catalog-connect-button").click();
   await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("2 个已连接服务器"), undefined, { timeout: 60_000 });
+
+  const unconnectedProfileResponse = await fetch(`${baseUrl}/api/playground/profiles`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      profile: { id: "offline-profile", name: "离线示例服务", transport: "stdio", command: process.execPath, args: [] },
+    }),
+  });
+  assert.equal(unconnectedProfileResponse.status, 200, "an unconnected profile can be saved alongside live sessions");
+  await page.locator("#tool-catalog-refresh").click();
+  await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("离线示例服务；这些服务未纳入导出"));
 
   const catalogResponse = await fetch(`${baseUrl}/api/tool-catalog`);
   const catalog = await catalogResponse.json();
@@ -96,9 +118,15 @@ try {
   assert.ok(markdownPath, "the catalog export is available as a downloaded file");
   const markdown = await readFile(markdownPath, "utf8");
   assert.match(markdown, /# MCP 服务器工具目录/);
+  assert.match(markdown, /^## `Playground example`$/m);
+  assert.match(markdown, /^## `Tool recipes example`$/m);
+  assert.match(markdown, /^### `greet`$/m);
+  assert.match(markdown, /^### `read_notes_directory`$/m);
   assert.match(markdown, /read_notes_directory/);
   assert.match(markdown, /读取目录中的 Markdown 笔记/);
   assert.match(markdown, /directory.*string，必填.*示例笔记目录路径/);
+  assert.match(markdown, /^## 未连接服务$/m);
+  assert.match(markdown, /- 离线示例服务/);
 
   await page.locator('#tool-catalog-filters [data-filter="all"]').click();
   await page.locator("#tool-catalog-search").fill("read_notes_directory");
@@ -216,8 +244,11 @@ try {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `Explorer ${language} copy preserves the complete example`);
   }
 
+  assert.deepEqual(pageErrors, [], "the workspace has no uncaught browser errors");
+  assert.deepEqual(consoleErrors, [], "the workspace has no browser console errors");
+  assert.deepEqual(serverErrors, [], "the workspace has no HTTP 5xx responses");
   await browser.close();
-  console.log("工具目录浏览器冒烟测试通过，已连接两个真实 MCP 示例服务器，完成搜索、收藏、目录调用与工具浏览器调用，并核对 Python、TypeScript 示例的实际参数、连接凭据遮蔽和剪贴板内容。");
+  console.log("工具目录浏览器冒烟测试通过，已连接两个真实 MCP 示例服务器，完成搜索、收藏、目录调用与工具浏览器调用，并核对 Python、TypeScript 示例、连接凭据遮蔽、剪贴板内容及零浏览器错误/HTTP 5xx。");
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) {
