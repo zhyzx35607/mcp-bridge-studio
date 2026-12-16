@@ -55,6 +55,7 @@
     "test:resource-packs-exports": "node --import tsx tests/resource-packs-exports-smoke.mjs",
     "smoke:resource-packs": "node tests/resource-packs-smoke.mjs",
     "smoke:prompt-templates": "node scripts/smoke-prompt-templates.mjs",
+    "smoke:prompt-resource-browser": "node --import tsx scripts/smoke_prompt_resource_browser.ts",
     "recipes": "node src/tool_recipes/cli.mjs",
     "smoke:tool-recipes": "node scripts/smoke-tool-recipes.mjs"
   },

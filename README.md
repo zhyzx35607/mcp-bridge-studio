@@ -193,6 +193,12 @@ stdio 配置支持 `command`、`args`、`cwd`、`env`，HTTP 配置支持 `url`�
 
 ## 资源、提示词与阅读包
 
+### 在主工作台中使用
+
+运行 `npm run playground:demo` 并打开 <http://127.0.0.1:3000>。在连接面板中点击“填入资源示例”或“填入提示词示例”，再点击“连接服务器”；也可以填写自己的 MCP 服务器配置并连接。连接后，从左侧“资源”或“提示词”目录选择条目：资源详情可填写模板参数并点击“读取资源”，提示词详情可填写参数并点击“生成对话”。
+
+点击顶部“阅读包”可整理已连接服务器中的文本和 Markdown 资源：在资源库点击“加入阅读包”，调整阅读顺序和标题后保存，并可导出 Markdown 或离线 HTML。
+
 ### 浏览资源
 
 运行 `npm run resource-browser:demo` 后打开资源浏览页，即可搜索、读取文本或 JSON、填写模板参数，以及复制或下载资源内容。示例包含以下地址。
@@ -281,7 +287,7 @@ npm run smoke:connection-health
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |
 | 工具流程与配方 | `npm run smoke:tool-workflows`、`npm run smoke:tool-chains`、`npm run smoke:tool-recipes` |
-| 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates` |
+| 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates`、`npm run smoke:prompt-resource-browser` |
 | 客户端配置导入与真实调用 | `npm run smoke:local-tool` |
 
 ### 浏览器冒烟检查

@@ -257,8 +257,13 @@ const promptTemplatesUI = createPromptTemplatesUI({
   copyText,
   getServerId: () => activeProfile?.id || activeProfile?.name || 'current-server',
   openResource(item) {
-    if (!byId('explorer-tab').classList.contains('active')) byId('explorer-tab').click();
-    openCatalogItem('resources', item);
+    const target = new URL('/resource-browser/', window.location.origin);
+    target.searchParams.set('serverId', item.serverId || activeProfile?.id || '');
+    target.searchParams.set('uri', item.uri);
+    if (item.name) target.searchParams.set('name', item.name);
+    if (item.mimeType) target.searchParams.set('mimeType', item.mimeType);
+    if (item.description) target.searchParams.set('description', item.description);
+    window.open(target, '_blank', 'noopener');
   },
 });
 
@@ -329,6 +334,18 @@ function renderSavedConnections(activeId = activeProfile?.id) {
     open.disabled = pendingSavedConnections.has(connection.id);
     open.textContent = open.disabled ? '正在连接…' : connected ? '发现工具' : '重新连接';
     open.addEventListener('click', () => connectSavedConnection(connection, open));
+    const browseResources = document.createElement('button');
+    browseResources.type = 'button';
+    browseResources.className = 'text-button saved-connection-resources';
+    browseResources.disabled = pendingSavedConnections.has(connection.id);
+    browseResources.textContent = browseResources.disabled ? '正在连接…' : '浏览资源';
+    browseResources.addEventListener('click', () => connectSavedConnection(connection, browseResources, 'resources'));
+    const browsePrompts = document.createElement('button');
+    browsePrompts.type = 'button';
+    browsePrompts.className = 'text-button saved-connection-prompts';
+    browsePrompts.disabled = pendingSavedConnections.has(connection.id);
+    browsePrompts.textContent = browsePrompts.disabled ? '正在连接…' : '浏览提示词';
+    browsePrompts.addEventListener('click', () => connectSavedConnection(connection, browsePrompts, 'prompts'));
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'text-button saved-connection-edit';
@@ -349,7 +366,7 @@ function renderSavedConnections(activeId = activeProfile?.id) {
     remove.className = 'text-button saved-connection-delete';
     remove.textContent = '删除';
     remove.addEventListener('click', () => deleteSavedConnection(connection));
-    actions.append(open, edit, rename, remove);
+    actions.append(open, browseResources, browsePrompts, edit, rename, remove);
     row.append(details, status, actions);
     container.append(row);
   }
@@ -569,7 +586,7 @@ byId('server-import-json').addEventListener('input', () => {
 });
 byId('server-import-catalog').addEventListener('click', () => byId('tool-catalog-tab').click());
 
-async function connectSavedConnection(connection, button) {
+async function connectSavedConnection(connection, button, destination = 'tools') {
   if (pendingSavedConnections.has(connection.id)) return;
   pendingSavedConnections.add(connection.id);
   button.disabled = true;
@@ -589,10 +606,17 @@ async function connectSavedConnection(connection, button) {
     if (!connectedServerIds.has(connection.id)) throw new Error('连接尚未就绪，请检查服务器状态后重试。');
     refreshToolCatalog();
     byId('saved-profile').value = connection.id;
-    byId('connection-hint').textContent = `已连接「${connection.name}」，工具列表已打开。`;
+    const destinationLabel = destination === 'resources' ? '资源浏览器' : destination === 'prompts' ? '提示词列表' : '工具列表';
+    byId('connection-hint').textContent = `已连接「${connection.name}」，${destinationLabel}已打开。`;
+    if (destination === 'resources') {
+      const target = new URL('/resource-browser/', window.location.origin);
+      target.searchParams.set('serverId', connection.id);
+      window.location.assign(target.href);
+      return;
+    }
     if (!byId('explorer-tab').classList.contains('active')) byId('explorer-tab').click();
     byId('tool-search').value = '';
-    byId('tab-tools').click();
+    byId(destination === 'prompts' ? 'tab-prompts' : 'tab-tools').click();
     byId('tool-search').focus();
   } catch (error) {
     await loadProfiles();

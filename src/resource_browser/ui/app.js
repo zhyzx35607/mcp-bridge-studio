@@ -5,6 +5,7 @@ const state = {
   selectedResource: null,
   lastRead: null,
   downloadUrls: [],
+  requestedResourceOpened: false,
 };
 
 const listElement = byId("resource-list");
@@ -65,6 +66,7 @@ async function loadCatalog() {
     renderCatalog();
     const count = state.catalogServers.reduce((total, server) => total + (server.resources?.length || 0) + (server.resourceTemplates?.length || 0), 0);
     setStatus("catalog-status", state.catalogServers.length ? `已发现 ${count} 项资源` : "暂未连接 MCP 服务器");
+    openRequestedResource();
   } catch (error) {
     state.catalogServers = [];
     renderCatalog();
@@ -73,6 +75,27 @@ async function loadCatalog() {
   } finally {
     refresh.disabled = false;
   }
+}
+
+function openRequestedResource() {
+  if (state.requestedResourceOpened) return;
+  const query = new URLSearchParams(window.location.search);
+  const serverId = query.get("serverId");
+  const uri = query.get("uri");
+  if (!serverId || !uri) return;
+  const server = state.catalogServers.find((entry) => entry.id === serverId);
+  if (!server) {
+    setStatus("catalog-status", "无法打开链接资源，请确认对应的 MCP 服务器仍已连接。", true);
+    return;
+  }
+  const item = server.resources?.find((resource) => resource.uri === uri) || {
+    uri,
+    name: query.get("name") || uri,
+    description: query.get("description") || "提示词模板链接的资源",
+    ...(query.get("mimeType") ? { mimeType: query.get("mimeType") } : {}),
+  };
+  state.requestedResourceOpened = true;
+  selectResource(server, item, false);
 }
 
 function setStatus(id, message, error = false) {
