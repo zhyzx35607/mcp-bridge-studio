@@ -170,9 +170,14 @@ try {
   await referenceFile.saveAs(referencePath);
   const referenceMarkdown = await readFile(referencePath, "utf8");
   assert.match(referenceMarkdown, /资源链接：会后邮件撰写要点.*text\/plain.*example:\/\//, "非文本资源链接按元信息导出，没有伪装为正文");
-  await page.getByRole("button", { name: /在资源阅读器中打开/ }).click();
-  await page.locator("#resource-reader .resource-document").getByText("会后邮件建议", { exact: false }).waitFor();
-  assert.match(await page.locator("#resource-reader .resource-metadata").textContent(), /example:\/\/prompt-workbench\/reference-note/);
+  const resourceBrowserPromise = context.waitForEvent("page");
+  await page.getByRole("button", { name: /在资源浏览器中打开/ }).click();
+  const resourceBrowser = await resourceBrowserPromise;
+  await resourceBrowser.waitForURL(/\/resource-browser\//);
+  await resourceBrowser.locator("#resource-content .resource-document").getByText("会后邮件建议", { exact: false }).waitFor();
+  assert.equal(await resourceBrowser.locator("#resource-uri").textContent(), "example://prompt-workbench/reference-note", "链接资源在资源浏览器中自动打开");
+  assert.equal(await resourceBrowser.locator("#resource-content .resource-mime").getAttribute("data-mime"), "text/plain", "资源浏览器显示服务器返回的 MIME 类型");
+  await resourceBrowser.close();
 
   await page.locator("#explorer-tab").click();
   await page.locator("#saved-profile").selectOption("");

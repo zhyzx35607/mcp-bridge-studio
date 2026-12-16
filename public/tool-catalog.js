@@ -2342,7 +2342,7 @@ async function refreshCatalog() {
     renderSnapshotActions();
     render();
     await loadCatalogSnapshots(byId('tool-catalog-snapshot').value);
-    await loadClientConfig();
+    if (!byId('tool-catalog-view').classList.contains('hidden')) await loadClientConfig();
     setNotice('');
   } catch (error) {
     setNotice(error instanceof Error ? error.message : '无法加载已连接的工具目录。', true);
