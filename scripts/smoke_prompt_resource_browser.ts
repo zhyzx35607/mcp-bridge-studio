@@ -20,7 +20,7 @@ let browser;
 let baseUrl;
 
 function createBrowserDiagnostics() {
-  return { console: [], page: [], serverFailures: [] };
+  return { console: [], page: [], serverFailures: [], clientConfigRequests: [] };
 }
 
 function startApp() {
@@ -37,6 +37,11 @@ function startApp() {
 }
 
 function monitorPage(page, diagnostics) {
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/client-config")) {
+      diagnostics.clientConfigRequests.push({ method: request.method(), url: request.url() });
+    }
+  });
   page.on("console", (message) => {
     if (message.type() === "error") diagnostics.console.push({ url: page.url(), text: message.text() });
   });
@@ -63,14 +68,16 @@ async function saveSanitizedScreenshot(page, fileName) {
   await page.screenshot({
     path: resolve(artifactDirectory, fileName),
     fullPage: true,
-    mask: [page.locator("input"), page.locator("textarea"), page.locator(".prompt-message")],
+    mask: [page.locator("input"), page.locator("textarea")],
+    maskColor: "#34423a",
   });
 }
 
 function assertNoBrowserErrors(diagnostics, label) {
+  assert.deepEqual(diagnostics.serverFailures, [], `${label} HTTP 5xx：${JSON.stringify(diagnostics.serverFailures)}\n${app.output}`);
   assert.deepEqual(diagnostics.console, [], `${label}浏览器 console error：${JSON.stringify(diagnostics.console)}`);
   assert.deepEqual(diagnostics.page, [], `${label}浏览器 pageerror：${JSON.stringify(diagnostics.page)}`);
-  assert.deepEqual(diagnostics.serverFailures, [], `${label} HTTP 5xx：${JSON.stringify(diagnostics.serverFailures)}\n${app.output}`);
+  assert.deepEqual(diagnostics.clientConfigRequests, [], `${label}非工具目录视图不请求客户端配置：${JSON.stringify(diagnostics.clientConfigRequests)}`);
 }
 
 try {
@@ -99,6 +106,7 @@ try {
   await resourceNavigation;
   await page.waitForFunction(() => document.querySelector("#catalog-status")?.textContent.includes("已发现"), undefined, { timeout: 15_000 });
   assert.equal(new URL(page.url()).searchParams.get("serverId"), savedConnection.id, "资源浏览器由常用连接卡片打开并保留服务 ID");
+  await saveSanitizedScreenshot(page, "resource-list.png");
   const referenceResource = page.locator('.resource-item[data-resource-uri="example://prompt-workbench/reference-note"]');
   await referenceResource.waitFor({ state: "visible", timeout: 15_000 });
   await referenceResource.click();
@@ -127,15 +135,15 @@ try {
   assert.equal(await recipient.evaluate((input) => input.required), true, "收件人参数标记为必填");
   assert.equal(await meetingNotes.evaluate((input) => input.required), true, "会议记录参数标记为必填");
   assert.equal(await tone.evaluate((input) => input.required), false, "语气参数标记为可选");
-  await recipient.fill("林然");
-  await meetingNotes.fill("发布标记：周五上线 v2.4");
+  await recipient.fill("虚构收件人-验收样例");
+  await meetingNotes.fill("虚构验收事项：仅用于 CI 工作台截图");
   await tone.fill("正式");
   const promptResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/prompt-templates/meeting_follow_up/get") && response.request().method() === "POST");
   await page.getByRole("button", { name: "生成对话" }).click();
   const promptResponse = await promptResponsePromise;
   assert.equal(promptResponse.status(), 200, "带参数的 prompts/get 调用成功");
   const result = (await promptResponse.json()).result;
-  assert.ok(result.messages[0].content.text.includes("林然") && result.messages[0].content.text.includes("周五上线 v2.4"), "真实 MCP 响应包含提交的参数");
+  assert.ok(result.messages[0].content.text.includes("虚构收件人-验收样例") && result.messages[0].content.text.includes("虚构验收事项：仅用于 CI 工作台截图"), "真实 MCP 响应包含提交的虚构验收参数");
   await page.locator(".prompt-message").nth(1).waitFor({ state: "visible" });
   assert.equal(await page.locator(".prompt-message").count(), 2, "工作台展示服务器返回的两条提示词消息");
   await saveSanitizedScreenshot(page, "prompt-success.png");
