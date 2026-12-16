@@ -22,6 +22,17 @@ let activeProfile = null;
 let connectionActive = false;
 let reconnectBusy = false;
 const pendingSavedConnections = new Set();
+const connectionExportClients = [
+  { id: 'claude-desktop', label: 'Claude Desktop' },
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'vscode', label: 'VS Code（Copilot）' },
+];
+let expandedSavedConnectionId = '';
+let savedConnectionExportClient = connectionExportClients[0].id;
+let savedConnectionExportStatus = 'idle';
+let savedConnectionExportResult = null;
+let savedConnectionExportError = '';
+let savedConnectionExportRequestId = 0;
 let serverImportPreview = [];
 let serverImportBusy = false;
 let serverImportComplete = false;
@@ -349,10 +360,183 @@ function renderSavedConnections(activeId = activeProfile?.id) {
     remove.className = 'text-button saved-connection-delete';
     remove.textContent = '删除';
     remove.addEventListener('click', () => deleteSavedConnection(connection));
-    actions.append(open, edit, rename, remove);
+    const exportButton = document.createElement('button');
+    exportButton.type = 'button';
+    exportButton.className = 'secondary-button saved-connection-export-toggle';
+    exportButton.textContent = expandedSavedConnectionId === connection.id ? '收起导出' : '导出配置';
+    exportButton.setAttribute('aria-expanded', String(expandedSavedConnectionId === connection.id));
+    exportButton.addEventListener('click', () => {
+      if (expandedSavedConnectionId === connection.id) {
+        expandedSavedConnectionId = '';
+        savedConnectionExportRequestId += 1;
+        renderSavedConnections(activeId);
+        return;
+      }
+      expandedSavedConnectionId = connection.id;
+      savedConnectionExportClient = defaultSavedConnectionExportClient(connection);
+      savedConnectionExportResult = null;
+      savedConnectionExportError = '';
+      savedConnectionExportStatus = 'loading';
+      void loadSavedConnectionExport(connection);
+    });
+    actions.append(open, exportButton, edit, rename, remove);
     row.append(details, status, actions);
+    if (expandedSavedConnectionId === connection.id) {
+      row.append(createSavedConnectionExportPanel(connection));
+    }
     container.append(row);
   }
+}
+
+function createSavedConnectionExportPanel(connection) {
+  const panel = document.createElement('section');
+  panel.className = 'saved-connection-export-panel';
+  panel.setAttribute('aria-label', `导出「${connection.name}」的客户端配置`);
+
+  const heading = document.createElement('div');
+  heading.className = 'saved-connection-export-heading';
+  const title = document.createElement('strong');
+  title.textContent = '客户端配置';
+  const refresh = document.createElement('button');
+  refresh.type = 'button';
+  refresh.className = 'text-button saved-connection-export-refresh';
+  refresh.textContent = '重新生成';
+  refresh.disabled = savedConnectionExportStatus === 'loading';
+  refresh.addEventListener('click', () => void loadSavedConnectionExport(connection));
+  heading.append(title, refresh);
+
+  const controls = document.createElement('div');
+  controls.className = 'saved-connection-export-controls';
+  const label = document.createElement('label');
+  label.className = 'saved-connection-export-client';
+  const labelText = document.createElement('span');
+  labelText.textContent = '目标客户端';
+  const select = document.createElement('select');
+  select.className = 'workflow-select';
+  select.setAttribute('aria-label', '选择要导出的 MCP 客户端配置格式');
+  for (const client of connectionExportClients) {
+    const option = new Option(client.label, client.id);
+    option.disabled = !isConnectionExportClientSupported(connection, client.id);
+    select.add(option);
+  }
+  select.value = savedConnectionExportClient;
+  select.addEventListener('change', () => {
+    if (!isConnectionExportClientSupported(connection, select.value)) {
+      savedConnectionExportClient = defaultSavedConnectionExportClient(connection);
+      select.value = savedConnectionExportClient;
+      return;
+    }
+    savedConnectionExportClient = select.value;
+    void loadSavedConnectionExport(connection);
+  });
+  label.append(labelText, select);
+
+  const status = document.createElement('span');
+  status.className = `saved-connection-export-status${savedConnectionExportStatus === 'error' ? ' error' : ''}`;
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.textContent = savedConnectionExportStatus === 'loading'
+    ? '正在生成配置…'
+    : savedConnectionExportStatus === 'error'
+      ? savedConnectionExportError
+      : savedConnectionExportResult
+        ? '配置已生成，可复制或下载。'
+        : '选择客户端后生成此连接的配置。';
+  controls.append(label, status);
+
+  panel.append(heading, controls);
+  const help = document.createElement('p');
+  help.className = 'saved-connection-export-help';
+  help.textContent = 'VS Code（Copilot）使用当前原生 mcpServers 配置格式。';
+  panel.append(help);
+  if (connection.transport === 'http') {
+    const unsupported = document.createElement('p');
+    unsupported.className = 'saved-connection-export-help';
+    unsupported.textContent = 'Claude Desktop 不支持通过本地 JSON 导入 HTTP 连接；请在 Claude Desktop 设置中使用连接器，或改选 Cursor、VS Code（Copilot）。';
+    panel.append(unsupported);
+  }
+  const warning = document.createElement('p');
+  warning.className = 'saved-connection-export-warning';
+  warning.textContent = '注意：导出内容会包含已保存的环境变量或 HTTP 请求头凭据。请妥善保管文件，避免分享或提交到代码库。';
+  panel.append(warning);
+  if (savedConnectionExportResult) {
+    const output = document.createElement('div');
+    output.className = 'saved-connection-export-output';
+    const filename = document.createElement('strong');
+    filename.className = 'saved-connection-export-filename';
+    filename.textContent = savedConnectionExportResult.filename;
+    const code = document.createElement('pre');
+    code.className = 'saved-connection-export-content';
+    code.textContent = savedConnectionExportResult.content;
+    const actions = document.createElement('div');
+    actions.className = 'saved-connection-export-actions';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'secondary-button';
+    copy.textContent = '复制配置内容';
+    copy.addEventListener('click', () => void copyText(savedConnectionExportResult.content, copy, '复制配置内容', ['已复制', '复制失败']));
+    const download = document.createElement('button');
+    download.type = 'button';
+    download.className = 'secondary-button';
+    download.textContent = '下载文件';
+    download.addEventListener('click', () => downloadSavedConnectionExport(savedConnectionExportResult));
+    actions.append(copy, download);
+    output.append(filename, code, actions);
+    panel.append(output);
+  }
+  return panel;
+}
+
+async function loadSavedConnectionExport(connection) {
+  if (!isConnectionExportClientSupported(connection, savedConnectionExportClient)) {
+    savedConnectionExportClient = defaultSavedConnectionExportClient(connection);
+  }
+  const client = savedConnectionExportClient;
+  const requestId = ++savedConnectionExportRequestId;
+  savedConnectionExportStatus = 'loading';
+  savedConnectionExportResult = null;
+  savedConnectionExportError = '';
+  renderSavedConnections();
+  try {
+    const path = `/api/connections/${encodeURIComponent(connection.id)}/export?client=${encodeURIComponent(client)}`;
+    const payload = await api(path);
+    if (requestId !== savedConnectionExportRequestId || expandedSavedConnectionId !== connection.id) return;
+    if (!isPlainObject(payload) || payload.client !== client || typeof payload.filename !== 'string' || typeof payload.content !== 'string') {
+      throw new Error('服务器返回了无效的配置导出。');
+    }
+    savedConnectionExportResult = payload;
+    savedConnectionExportStatus = 'ready';
+  } catch (error) {
+    if (requestId !== savedConnectionExportRequestId || expandedSavedConnectionId !== connection.id) return;
+    savedConnectionExportError = error instanceof Error ? error.message : '无法生成配置。';
+    savedConnectionExportStatus = 'error';
+  }
+  renderSavedConnections();
+}
+
+function refreshExpandedSavedConnectionExport(connection) {
+  if (expandedSavedConnectionId === connection.id) void loadSavedConnectionExport(connection);
+}
+
+function isConnectionExportClientSupported(connection, client) {
+  return !(connection.transport === 'http' && client === 'claude-desktop');
+}
+
+function defaultSavedConnectionExportClient(connection) {
+  return connection.transport === 'http' ? 'cursor' : connectionExportClients[0].id;
+}
+
+function downloadSavedConnectionExport(exported) {
+  const filename = exported.filename.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+  const blob = new Blob([`${exported.content}\n`], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename || 'mcp-config.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 function setServerImportStatus(message, state = '') {
@@ -610,10 +794,12 @@ async function renameSavedConnection(connection) {
   if (!name || name === connection.name) return;
   try {
     const payload = await api(`/api/connections/${encodeURIComponent(connection.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+    const renamedConnection = payload.connection || { ...connection, name };
     await loadProfiles();
-    if (payload.connection && byId('saved-profile').value === connection.id) fillProfile(payload.connection);
+    refreshExpandedSavedConnectionExport(renamedConnection);
+    if (byId('saved-profile').value === connection.id) fillProfile(renamedConnection);
     if (activeProfile?.id === connection.id) {
-      activeProfile = payload.connection || { ...activeProfile, name };
+      activeProfile = renamedConnection;
       setConnection(connectionActive ? 'connected' : 'idle', connectionActive ? '已连接' : '连接服务器');
     }
     byId('connection-hint').textContent = `已将连接重命名为「${name}」。`;
@@ -626,6 +812,13 @@ async function deleteSavedConnection(connection) {
   if (!window.confirm(`确定删除常用连接「${connection.name}」吗？`)) return;
   try {
     await api(`/api/connections/${encodeURIComponent(connection.id)}`, { method: 'DELETE' });
+    if (expandedSavedConnectionId === connection.id) {
+      expandedSavedConnectionId = '';
+      savedConnectionExportRequestId += 1;
+      savedConnectionExportResult = null;
+      savedConnectionExportError = '';
+      savedConnectionExportStatus = 'idle';
+    }
     if (byId('saved-profile').value === connection.id) {
       byId('saved-profile').value = '';
       fillProfile({ name: '', transport: 'stdio', command: '', args: [], cwd: '', url: '' });
@@ -2861,6 +3054,7 @@ byId('save-profile').addEventListener('click', async () => {
     if (saved?.id) {
       byId('saved-profile').value = saved.id;
       fillProfile(saved);
+      refreshExpandedSavedConnectionExport(saved);
     }
     byId('connection-hint').textContent = `已将「${saved?.name || profile.name}」保存在本地。`;
   } catch (error) {

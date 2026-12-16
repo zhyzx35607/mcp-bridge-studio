@@ -159,6 +159,18 @@ curl -X POST http://127.0.0.1:3000/api/connections/CONNECTION_ID/connect
 
 stdio 配置支持 `command`、`args`、`cwd`、`env`，HTTP 配置支持 `url`、`headers`。连接和健康记录保存在启动应用时工作目录的 `.tmp/connection-playground-profiles.json`。公开 API 会过滤环境变量和请求头中的连接凭据，更新时省略这些字段会保留已保存的值。
 
+## 导出到 MCP 客户端
+
+在“常用连接”中找到要复用的连接，点击该连接的“导出配置”，选择目标客户端，即可查看只读 JSON 预览。点击“复制配置内容”复制 JSON，或点击“下载文件”保存配置。导出使用当前已保存的连接设置；修改连接后请先保存，再点击“重新生成”刷新预览。
+
+Claude Desktop：仅支持 stdio 连接导出，文件名为 `claude_desktop_config.json`，服务器位于 `mcpServers` 根节。HTTP 连接不能导出为 Claude Desktop 本地 JSON，请通过 Claude Desktop 设置中的“连接器”添加，或改用 Cursor、VS Code。
+
+Cursor：支持 stdio 和 HTTP 连接，将导出的 `mcpServers` 根节合并到 `.cursor/mcp.json`。
+
+VS Code Copilot：支持 stdio 和 HTTP 连接，导出文件名为 `mcp-config.json`，使用 Copilot 原生 `mcpServers` 根节。个人配置文件位于 `$COPILOT_HOME/mcp-config.json`（未设置时为 `~/.copilot/mcp-config.json`）；如需在项目中共享，可将条目合并到工作区根目录的 `.mcp.json`。
+
+导出文件只包含所选连接；若客户端配置文件已有其他服务器，请合并导出的服务器条目，避免覆盖原有配置。导出包含已保存的环境变量和 HTTP 请求头中的实际凭据，请妥善保管，不要分享或提交到代码仓库。
+
 ## 复用参数与调用结果
 
 - 在工具表单中保存命名参数预设，之后从“参数预设”载入并调整。也可以从调用历史保存参数。

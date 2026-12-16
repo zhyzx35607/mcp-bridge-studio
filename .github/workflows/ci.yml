@@ -3,14 +3,15 @@ name: CI
 on:
   push:
     branches:
-      - main
+      - "**"
   pull_request:
     branches:
       - main
 
 jobs:
-  verify:
+  build-and-openapi:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
     steps:
@@ -25,39 +26,107 @@ jobs:
           node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
       - run: npm run typecheck
       - run: npm run test:openapi
+
+  data-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run test:resource-packs-exports
       - run: npm run test:tool-recipes
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs
       - run: npm run test:tool-catalog
-      - run: npm run smoke:tool-catalog
       - run: npm run test:tool-catalog-diff
+      - run: npm run test:tool-form-presets-store
+      - run: npm run test:tool-call-presets-store
+      - run: npm run test:tool-result-table-data
+      - run: npm run test:workflow
+      - run: npm run test:protocol
+      - run: npm run test:playground
+      - run: npm run test:server-import-parser
+
+  tool-browser-smokes-a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke:tool-catalog
       - run: npm run smoke:tool-catalog-diff
       - run: npm run smoke:tool-favorites
       - run: npm run smoke:tool-forms
       - run: npm run smoke:tool-form-presets
-      - run: npm run test:tool-form-presets-store
       - run: npm run smoke:tool-call-presets
-      - run: npm run test:tool-call-presets-store
       - run: npm run smoke:tool-call-history
       - run: npm run smoke:tool-chains
+
+  tool-browser-smokes-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:tool-workflows
       - run: npm run smoke:tool-batch
       - run: npm run smoke:tool-media-results
-      - run: npm run test:tool-result-table-data
       - run: npm run smoke:tool-result-table
       - run: npm run smoke:tool-snippet-export
       - run: npm run smoke:curl-command-export
-      - run: npm run smoke:resource-packs
-      - run: npm run smoke:prompt-templates
       - run: npm run smoke:tool-recipes
-      - run: npm run smoke:resource-reader
-      - run: npm run smoke:resource-browser
-      - run: npm run test:workflow
-      - run: npm run test:protocol
-      - run: npm run test:playground
+
+  connection-smokes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:live-tool-runner
       - run: npm run smoke:connections
+      - run: npm run smoke:client-config-export
       - run: npm run smoke:connection-health
-      - run: npm run test:server-import-parser
       - run: npm run smoke:server-import
       - run: npm run smoke:local-tool
+
+  resource-smokes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke:resource-packs
+      - run: npm run smoke:prompt-templates
+      - run: npm run smoke:resource-reader
+      - run: npm run smoke:resource-browser

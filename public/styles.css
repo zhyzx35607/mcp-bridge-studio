@@ -120,8 +120,25 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .saved-connection-status.error::before { background: #ee9386; }
 .saved-connection-actions { display: flex; align-items: center; gap: 8px; }
 .saved-connection-open { min-height: 27px; font-size: 9px; }
+.saved-connection-export-toggle { min-height: 27px; padding: 0 8px; font-size: 9px; white-space: nowrap; }
 .saved-connection-actions .text-button { font-size: 9px; white-space: nowrap; }
 .saved-connection-delete:hover { color: #f19d92; }
+.saved-connection-export-panel { grid-column: 1 / -1; display: grid; gap: 9px; padding: 10px; border-top: 1px solid #2b362e; border-radius: 0 0 5px 5px; background: #141a16; }
+.saved-connection-export-heading, .saved-connection-export-controls, .saved-connection-export-actions { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.saved-connection-export-heading strong { color: #dce5dc; font-size: 10px; font-weight: 600; }
+.saved-connection-export-refresh { font-size: 9px; }
+.saved-connection-export-refresh:disabled { opacity: .55; cursor: default; }
+.saved-connection-export-client { display: flex; align-items: center; gap: 9px; color: #98a598; font: 9px 'DM Mono', monospace; }
+.saved-connection-export-client .workflow-select { min-width: 165px; height: 29px; font-size: 9px; }
+.saved-connection-export-status { color: #8d9b8f; font: 9px/1.5 'DM Mono', monospace; }
+.saved-connection-export-status.error { color: #f0a59c; }
+.saved-connection-export-help { margin: 0; color: #98a598; font-size: 9px; line-height: 1.55; }
+.saved-connection-export-warning { margin: 0; padding: 8px 9px; color: #e7c27c; border: 1px solid #51452d; border-radius: 4px; background: #211d14; font-size: 9px; line-height: 1.55; }
+.saved-connection-export-output { display: grid; gap: 7px; }
+.saved-connection-export-filename { color: #b7d2a9; font: 9px 'DM Mono', monospace; overflow-wrap: anywhere; }
+.saved-connection-export-content { max-height: 240px; margin: 0; padding: 10px; overflow: auto; color: #c8d5c8; border: 1px solid #303a32; border-radius: 5px; background: #101512; font: 9px/1.55 'DM Mono', monospace; white-space: pre; }
+.saved-connection-export-actions { justify-content: flex-end; }
+.saved-connection-export-actions .secondary-button { min-height: 27px; padding: 0 9px; font-size: 9px; }
 .server-import { margin: 0 0 14px; padding: 13px; border: 1px solid #303c33; border-radius: 7px; background: #111713; scroll-margin-top: 16px; }
 .server-import-heading h3 { margin: 5px 0 5px; color: #e0e9df; font: 600 13px 'Manrope', sans-serif; }
 .server-import-heading p { margin: 0 0 12px; color: #879389; font-size: 10px; line-height: 1.55; }
@@ -402,6 +419,15 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
   .saved-connection-status { grid-column: 1; grid-row: 2; }
   .saved-connection-actions { grid-column: 2; grid-row: 1 / span 2; flex-wrap: wrap; justify-content: flex-end; }
   .saved-connection-actions .text-button { font-size: 8px; }
+  .saved-connection-export-toggle { min-height: 25px; padding: 0 6px; font-size: 8px; }
+  .saved-connection-export-panel { gap: 8px; padding: 9px 7px; }
+  .saved-connection-export-controls { align-items: stretch; flex-direction: column; }
+  .saved-connection-export-client { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .saved-connection-export-client .workflow-select { width: 100%; min-width: 0; max-width: none; }
+  .saved-connection-export-status { overflow-wrap: anywhere; }
+  .saved-connection-export-content { max-height: 190px; font-size: 8px; }
+  .saved-connection-export-actions { justify-content: stretch; }
+  .saved-connection-export-actions .secondary-button { flex: 1; }
   .connection-footer { align-items: flex-start; flex-direction: column; margin: 12px -12px 0; padding: 10px 12px; }
   .connection-footer > div { width: 100%; }
   .connection-footer .run-button { flex: 1; }

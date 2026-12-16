@@ -15,6 +15,11 @@ await mkdir(tempRoot, { recursive: true });
 const storageDirectory = await mkdtemp(resolve(tempRoot, "connection-collection-smoke-"));
 const stdioSecret = "stdio-secret-value";
 const httpSecret = "http-secret-value";
+const exportClients = [
+  { client: "claude-desktop", filename: "claude_desktop_config.json", section: "mcpServers" },
+  { client: "cursor", filename: "mcp.json", section: "mcpServers" },
+  { client: "vscode", filename: "mcp-config.json", section: "mcpServers", stdioType: "stdio", httpType: "http" },
+];
 let child;
 let rejectingHttpServer;
 
@@ -69,6 +74,54 @@ try {
   });
   assert.equal(resavedHttp.connection.headers, undefined, "updating an HTTP connection without headers does not return its request secrets");
   assert.deepEqual(await storedProfile(storageDirectory, httpConnection.id), httpConnection, "updating a connection without headers preserves the saved request headers");
+
+  for (const format of exportClients) {
+    const stdioExport = await fetchConnectionExport(first.baseUrl, connection.id, format.client);
+    assert.equal(stdioExport.response.status, 200, `${format.client} stdio export succeeds`);
+    assert.equal(stdioExport.response.headers.get("cache-control"), "no-store", `${format.client} credential export is not cached`);
+    assert.equal(stdioExport.payload.client, format.client);
+    assert.equal(stdioExport.payload.filename, format.filename);
+    assert.deepEqual(JSON.parse(stdioExport.payload.content), {
+      [format.section]: {
+        [connection.name]: {
+          ...(format.stdioType ? { type: format.stdioType } : {}),
+          command: connection.command,
+          args: connection.args,
+          cwd: connection.cwd,
+          env: connectionWithEnv.env,
+        },
+      },
+    }, `${format.client} stdio export includes its saved environment credential and connection settings`);
+
+    const httpExport = await fetchConnectionExport(first.baseUrl, httpConnection.id, format.client);
+    if (format.client === "claude-desktop") {
+      assert.equal(httpExport.response.status, 400, "Claude Desktop rejects HTTP profiles that require a connector instead of a local JSON config");
+      assert.match(httpExport.payload.error, /连接器/);
+      assert.match(httpExport.payload.error, /Cursor/);
+      assert.match(httpExport.payload.error, /VS Code Copilot/);
+      assert.equal(httpExport.payload.content, undefined, "an unsupported Claude Desktop HTTP export does not generate misleading configuration");
+      assertNoSecrets(httpExport.payload);
+      continue;
+    }
+    assert.equal(httpExport.response.status, 200, `${format.client} HTTP export succeeds`);
+    assert.equal(httpExport.response.headers.get("cache-control"), "no-store", `${format.client} credential export is not cached`);
+    assert.equal(httpExport.payload.client, format.client);
+    assert.equal(httpExport.payload.filename, format.filename);
+    assert.deepEqual(JSON.parse(httpExport.payload.content), {
+      [format.section]: {
+        [httpConnection.name]: {
+          ...(format.httpType ? { type: format.httpType } : {}),
+          url: httpConnection.url,
+          headers: httpConnection.headers,
+        },
+      },
+    }, `${format.client} HTTP export includes its saved request-header credential and connection settings`);
+  }
+
+  const invalidExport = await fetchConnectionExport(first.baseUrl, connection.id, "unsupported-client");
+  assert.equal(invalidExport.response.status, 400, "an unsupported export client is rejected");
+  const missingExport = await fetchConnectionExport(first.baseUrl, "missing-connection", "cursor");
+  assert.equal(missingExport.response.status, 404, "an export for a missing saved connection is rejected");
 
   const rejectedHttpResponse = await fetch(`${first.baseUrl}/api/connections/${httpConnection.id}/connect`, {
     method: "POST",
@@ -239,6 +292,12 @@ async function request(baseUrl, route, body, method = body === undefined ? "GET"
   assert.ok(response.ok, `${route} returned HTTP ${response.status}: ${JSON.stringify(payload)}`);
   assertNoSecrets(payload);
   return payload;
+}
+
+async function fetchConnectionExport(baseUrl, connectionId, client) {
+  const response = await fetch(`${baseUrl}/api/connections/${encodeURIComponent(connectionId)}/export?client=${encodeURIComponent(client)}`);
+  const payload = await response.json().catch(() => ({}));
+  return { response, payload };
 }
 
 function assertNoSecrets(payload) {

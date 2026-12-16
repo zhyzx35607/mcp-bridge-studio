@@ -1,5 +1,10 @@
 import express, { type Express, type Router } from "express";
 import { toPublicConnectionProfile, type ConnectionHealth, type ConnectionProfile } from "../connection_playground/router.js";
+import {
+  ConnectionConfigExportError,
+  generateConnectionConfigExport,
+  isConnectionConfigExportClient,
+} from "../connection_config_export/generator.js";
 
 type Playground = {
   getProfiles: () => Promise<ConnectionProfile[]>;
@@ -75,6 +80,25 @@ export function createConnectionCollection(playground: Playground): { router: Ro
       }
       response.json(await state());
     } catch (error) { response.status(500).json({ error: errorMessage(error) }); }
+  });
+
+  router.get("/:id/export", async (request, response) => {
+    if (!isConnectionConfigExportClient(request.query.client)) {
+      response.status(400).json({ error: "请选择受支持的 MCP 客户端配置格式。" });
+      return;
+    }
+    try {
+      const profile = (await playground.getProfiles()).find(({ id }) => id === request.params.id);
+      if (!profile) {
+        response.status(404).json({ error: "找不到这个已保存的连接。" });
+        return;
+      }
+      response
+        .set("Cache-Control", "no-store")
+        .json(generateConnectionConfigExport(profile, request.query.client));
+    } catch (error) {
+      response.status(error instanceof ConnectionConfigExportError ? 400 : 500).json({ error: errorMessage(error) });
+    }
   });
 
   router.post("/:id/connect", async (request, response) => {
