@@ -23,8 +23,8 @@ const httpServer = createServer(async (request, response) => {
     enableJsonResponse: true,
   });
 
-  mcpServer.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [
+  mcpServer.setRequestHandler(ListToolsRequestSchema, async (incoming) => {
+    const tools = [
       {
         name: "echo",
         description: "原样返回输入文本，作为成功的工具调用结果。",
@@ -46,8 +46,10 @@ const httpServer = createServer(async (request, response) => {
         description: "返回 MCP 工具错误，用于演示工作台中的错误结果展示。",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
       },
-    ],
-  }));
+    ];
+    if (incoming.params?.cursor === "intentional-error-page") return { tools: [tools[1]] };
+    return { tools: [tools[0]], nextCursor: "intentional-error-page" };
+  });
 
   mcpServer.setRequestHandler(CallToolRequestSchema, async (incoming) => {
     const arguments_ = incoming.params.arguments ?? {};

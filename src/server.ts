@@ -133,7 +133,7 @@ async function main(): Promise<void> {
     stdio.onclose = () => console.error("MCP stdio server closed the connection.");
 
     await client.connect(stdio);
-    const { tools } = await client.listTools();
+    const tools = await listAllTools(client);
     console.log(`Connected to MCP server; discovered ${tools.length} tool(s).`);
   }
 
@@ -372,7 +372,7 @@ async function main(): Promise<void> {
       return;
     }
     try {
-      response.json(await connectedClient.listTools());
+      response.json({ tools: await listAllTools(connectedClient) });
     } catch (error) {
       response.status(502).json({ error: errorMessage(error) });
     }
@@ -381,11 +381,11 @@ async function main(): Promise<void> {
   const getToolCatalog = async () => {
     const entries = await Promise.all(playground.getConnectedClients().map(async ({ profile, client: sessionClient }) => {
       if (!sessionClient.getServerCapabilities()?.tools) return [];
-      const { tools } = await sessionClient.listTools();
+      const tools = await listAllTools(sessionClient);
       return tools.map((tool) => toCatalogTool(tool, profile.id, profile.name));
     }));
     if (client && options.command && client.getServerCapabilities()?.tools) {
-      const { tools } = await client.listTools();
+      const tools = await listAllTools(client);
       entries.push(tools.map((tool) => toCatalogTool(tool, `cli-${path.basename(options.command!)}`, path.basename(options.command!))));
     }
     if (importedOpenApi) {
