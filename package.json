@@ -26,6 +26,7 @@
     "smoke:mcp-client-config": "node scripts/smoke_mcp_client_config.js",
     "smoke:live-tool-runner": "node scripts/smoke_live_tool_runner.js",
     "smoke:tool-playground": "node scripts/smoke_tool_playground.mjs",
+    "smoke:tool-playground-recovery": "node scripts/smoke_tool_playground_recovery.mjs",
     "test:server-import-parser": "node --import tsx tests/server-import-parser.test.mjs",
     "smoke:server-import": "node tests/server-import-e2e-smoke.mjs",
     "smoke:server-import-browser": "node tests/server-import-browser-smoke.mjs",

@@ -1934,7 +1934,7 @@ function makeField(name, schema, required) {
     control.dataset.enumValues = JSON.stringify(schema.enum);
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Choose a value…';
+    placeholder.textContent = '请选择一个值…';
     if (schema.default === undefined) placeholder.selected = true;
     control.append(placeholder);
     schema.enum.forEach((optionValue, index) => {
@@ -1955,8 +1955,8 @@ function makeField(name, schema, required) {
     if (required) control.dataset.required = 'true';
     control.checked = schema.default === true;
     const description = document.createElement('span');
-    description.textContent = schema.default === true ? 'Enabled' : 'Enable';
-    control.addEventListener('change', () => { description.textContent = control.checked ? 'Enabled' : 'Enable'; });
+    description.textContent = schema.default === true ? '已启用' : '启用';
+    control.addEventListener('change', () => { description.textContent = control.checked ? '已启用' : '启用'; });
     row.append(control, description);
     wrapper.append(labelRow, row);
     addDescription(wrapper, schema.description);
@@ -1984,7 +1984,7 @@ function makeField(name, schema, required) {
     if (schema.format === 'uri' || schema.format === 'url') control.type = 'url';
     if (schema.format === 'date') control.type = 'date';
     if (schema.format === 'date-time') control.type = 'datetime-local';
-    control.placeholder = schema.examples?.[0] !== undefined ? String(schema.examples[0]) : (schema.default !== undefined ? String(schema.default) : `Enter ${name}…`);
+    control.placeholder = schema.examples?.[0] !== undefined ? String(schema.examples[0]) : (schema.default !== undefined ? String(schema.default) : `请输入 ${name}…`);
     if (Object.hasOwn(schema, 'default')) control.value = String(schema.default);
     control.dataset.valueType = type === 'integer' || type === 'number' ? type : 'string';
   }
@@ -2018,16 +2018,17 @@ function readArguments() {
       empty = control.value === '';
       if (!empty) value = JSON.parse(control.dataset.enumValues)[Number(control.value)];
     } else {
-      const raw = control.value.trim();
-      empty = raw === '';
+      const raw = control.value;
+      const normalized = raw.trim();
+      empty = normalized === '';
       if (!empty) {
         try {
-          if (type === 'number' || type === 'integer') value = Number(raw);
-          else if (type === 'array' || type === 'object' || type === 'json') value = JSON.parse(raw);
+          if (type === 'number' || type === 'integer') value = Number(normalized);
+          else if (type === 'array' || type === 'object' || type === 'json') value = JSON.parse(normalized);
           else value = raw;
         } catch {
-          const expected = type === 'array' ? 'array' : type === 'object' ? 'object' : 'JSON';
-          markInvalid(wrapperFor(control), control, `Enter valid ${expected} data.`);
+          const expected = type === 'array' ? 'JSON 数组' : type === 'object' ? 'JSON 对象' : 'JSON';
+          markInvalid(wrapperFor(control), control, `请输入有效的${expected}。`);
           return { error: true };
         }
       }
@@ -2037,21 +2038,21 @@ function readArguments() {
     wrapper.querySelector('.field-error')?.remove();
     if (empty) {
       if (control.dataset.required) {
-        markInvalid(wrapper, control, 'This field is required.');
+        markInvalid(wrapper, control, '此项为必填项。');
         return { error: true };
       }
       continue;
     }
     if (type === 'integer' && !Number.isInteger(value)) {
-      markInvalid(wrapper, control, 'Enter a whole number.');
+      markInvalid(wrapper, control, '请输入整数。');
       return { error: true };
     }
     if ((type === 'number' || type === 'integer') && !Number.isFinite(value)) {
-      markInvalid(wrapper, control, 'Enter a valid number.');
+      markInvalid(wrapper, control, '请输入有效数字。');
       return { error: true };
     }
     if ((type === 'array' && !Array.isArray(value)) || (type === 'object' && !isPlainObject(value))) {
-      markInvalid(wrapper, control, type === 'array' ? 'Enter a JSON array.' : 'Enter a JSON object.');
+      markInvalid(wrapper, control, type === 'array' ? '请输入 JSON 数组。' : '请输入 JSON 对象。');
       return { error: true };
     }
     argumentsObject[name] = value;
@@ -2376,7 +2377,7 @@ function renderResult(result, request, durationMs, artifacts = [], mediaResults 
   const hasSnippets = !reportedError && typeof snippets?.python === 'string' && typeof snippets?.typescript === 'string';
   showToolSnippets(hasSnippets ? snippets : null);
   showCurlCommandExport(reportedError ? null : curlExport);
-  setResultState(reportedError ? 'error' : 'success', reportedError ? '工具错误' : '已完成');
+  setResultState(reportedError ? 'error' : 'success', reportedError ? '工具错误' : '调用成功');
 }
 
 byId('raw-result-details').addEventListener('toggle', (event) => {
@@ -2431,18 +2432,19 @@ async function runTool(event) {
     block.className = 'output-block';
     const label = document.createElement('div');
     label.className = 'output-label';
-    label.textContent = '请求失败';
+    label.textContent = '工具调用失败';
     const pre = document.createElement('pre');
     pre.className = 'output-text output-error';
-    pre.textContent = error instanceof Error ? error.message : '工具请求失败。';
+    const detail = error instanceof Error ? error.message : '';
+    pre.textContent = detail ? `工具调用失败：${detail}` : '工具调用失败，请检查参数和服务器状态后重试。';
     block.append(label, pre);
     content.append(block);
-    byId('result-kind').textContent = '调用失败';
+    byId('result-kind').textContent = '工具调用失败';
     lastOutput = pre.textContent;
     byId('result-duration').textContent = '';
     byId('copy-result').classList.remove('hidden');
     showCurlCommandExport(null);
-    setResultState('error', '失败');
+    setResultState('error', '调用失败');
   } finally {
     if (requestId === activeCall) {
       runButton.disabled = false;
