@@ -221,12 +221,23 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
 
   async function discover(client: Client): Promise<Catalog> {
     const [tools, resources, resourceTemplates, prompts] = await Promise.all([
-      client.listTools().catch(() => ({ tools: [] })),
+      listTools(client).catch(() => []),
       listResources(client),
       listResourceTemplates(client),
       client.listPrompts().catch(() => ({ prompts: [] })),
     ]);
-    return { tools: tools.tools, resources, resourceTemplates, prompts: prompts.prompts };
+    return { tools, resources, resourceTemplates, prompts: prompts.prompts };
+  }
+
+  async function listTools(client: Client): Promise<Catalog["tools"]> {
+    const tools: Catalog["tools"] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await client.listTools(cursor ? { cursor } : undefined);
+      tools.push(...page.tools);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return tools;
   }
 
   async function listResources(client: Client) {
@@ -415,7 +426,7 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
         id: profile.id,
         name: profile.name,
         health: getHealth(profile.id),
-        toolsCount: (await client.listTools().catch(() => ({ tools: [] }))).tools.length,
+        toolsCount: (await listTools(client).catch(() => [])).length,
       })));
       response.json({ sessions: connected, activeId: active?.profile.id });
     } catch (error) { response.status(500).json({ error: errorMessage(error) }); }

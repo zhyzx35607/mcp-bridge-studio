@@ -155,6 +155,7 @@ try {
   await form.waitFor({ state: "visible" });
   assert.equal(await form.locator("[data-field=name]").count(), 1, "首页快捷项直接打开真实工具参数表单");
   await form.locator('[data-field="name"]').waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector('#tool-catalog-detail [data-field="name"]')?.value === "Mira");
   assert.equal(await form.locator('[data-field="name"]').inputValue(), "Mira", "快捷项选中的预设自动填入真实工具表单");
   assert.equal(await form.locator('[data-field="style"]').inputValue(), "formal", "预设完整填入对应工具参数");
   await form.locator('[data-field="name"]').fill("Mira from favorite");

@@ -88,6 +88,8 @@ node examples/live-tool-runner-server.mjs
 
 结果会回显文本，结构化结果的 `echoed` 字段也会包含相同内容。`intentional_error` 可用于查看 MCP 工具错误的展示方式。
 
+调用后，结果面板会显示服务器实际返回的结构化内容。成功调用还会生成 Python 或 TypeScript 示例；切换语言后点击“复制示例”，即可复制包含连接方式、工具名和本次参数的完整调用代码，便于在本地复现。
+
 命令行冒烟检查会自动启动这个 HTTP 示例，验证工具发现和真实调用。
 
 ```sh
@@ -337,12 +339,21 @@ npm run smoke:connection-health
 
 `npm test` 和 `smoke:connection-health` 均可在安装 npm 依赖后直接运行，无需安装 Chromium。
 
+### 工具工作台端到端冒烟检查
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playground
+```
+
+该检查启动本地 Streamable HTTP 示例服务和网页工作台，用浏览器连接并跨分页发现工具，实际调用 `echo` 与 `intentional_error`，检查页面中的成功和错误结果，以及 Python、TypeScript 示例的复制内容。运行前需安装 Playwright Chromium。
+
 ### 按功能运行检查
 
 | 检查范围 | 命令 |
 | --- | --- |
 | TypeScript 类型与构建 | `npm run typecheck`、`npm run build` |
 | 浏览器连接 Streamable HTTP 并调用本地 MCP 工具 | `npm run smoke:live-tool-runner` |
+| 网页工具工作台真实调用、结果展示与示例复制 | `npm run smoke:tool-playground` |
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |
