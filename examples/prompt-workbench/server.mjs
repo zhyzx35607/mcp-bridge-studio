@@ -8,6 +8,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 
 const referenceUri = "example://prompt-workbench/reference-note";
+const emptyUri = "example://prompt-workbench/empty-result";
+const failingUri = "example://prompt-workbench/read-failure";
 const referenceNote = "会后邮件建议：内容简洁，逐项列出负责人，并写明已确认的截止日期。";
 
 const prompts = [
@@ -118,15 +120,31 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
 });
 
 server.setRequestHandler(ListResourcesRequestSchema, async () => ({
-  resources: [{
-    uri: referenceUri,
-    name: "会后邮件撰写要点",
-    description: "简短的会后邮件撰写建议，供提示词模板引用。",
-    mimeType: "text/plain",
-  }],
+  resources: [
+    {
+      uri: referenceUri,
+      name: "会后邮件撰写要点",
+      description: "简短的会后邮件撰写建议，供提示词模板引用。",
+      mimeType: "text/plain",
+    },
+    {
+      uri: emptyUri,
+      name: "空内容资源",
+      description: "用于验证服务器返回空资源时的预览反馈。",
+      mimeType: "text/plain",
+    },
+    {
+      uri: failingUri,
+      name: "读取失败资源",
+      description: "用于验证服务器拒绝读取资源时的错误反馈。",
+      mimeType: "text/plain",
+    },
+  ],
 }));
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+  if (request.params.uri === emptyUri) return { contents: [] };
+  if (request.params.uri === failingUri) throw new Error("示例资源读取失败");
   if (request.params.uri !== referenceUri) {
     throw new Error(`未知资源：${request.params.uri}`);
   }

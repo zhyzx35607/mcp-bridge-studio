@@ -15,7 +15,7 @@ const workDirectory = await mkdtemp(resolve(temporaryRoot, "prompt-resource-brow
 let app;
 let browser;
 let baseUrl;
-const browserErrors = { console: [], page: [], server: [], responseBodies: [] };
+const browserErrors = { console: [], expectedHttpErrors: [], page: [], server: [], expectedServerFailures: [], responseBodies: [] };
 
 function startApp() {
   const child = spawn(process.execPath, ["--import", tsxLoader, appEntry], {
@@ -32,15 +32,23 @@ function startApp() {
 
 function monitorPage(page) {
   page.on("console", (message) => {
-    if (message.type() === "error") browserErrors.console.push(`${page.url()}: ${message.text()}`);
+    if (message.type() === "error") {
+      const errors = message.text() === "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+        ? browserErrors.expectedHttpErrors
+        : browserErrors.console;
+      errors.push(`${page.url()}: ${message.text()}`);
+    }
   });
   page.on("pageerror", (error) => browserErrors.page.push(`${page.url()}: ${error.message}`));
   page.on("response", (response) => {
     if (response.status() >= 500) {
-      const index = browserErrors.server.push(`${response.status()} ${response.url()}`) - 1;
+      const errors = response.status() === 502 && new URL(response.url()).pathname === "/api/resource-browser/read"
+        ? browserErrors.expectedServerFailures
+        : browserErrors.server;
+      const index = errors.push(`${response.status()} ${response.url()}`) - 1;
       browserErrors.responseBodies.push(response.text()
-        .then((body) => { browserErrors.server[index] += `: ${body}`; })
-        .catch(() => { browserErrors.server[index] += ": 响应体不可读取"; }));
+        .then((body) => { errors[index] += `: ${body}`; })
+        .catch(() => { errors[index] += ": 响应体不可读取"; }));
     }
   });
 }
@@ -77,6 +85,21 @@ try {
   assert.equal(await page.locator("#resource-uri").textContent(), "example://prompt-workbench/reference-note", "资源浏览器选中了示例服务器的资源");
   assert.equal(await page.locator("#resource-content .resource-mime").getAttribute("data-mime"), "text/plain", "资源预览显示服务器返回的 MIME 类型");
 
+  const emptyResource = page.locator('.resource-item[data-resource-uri="example://prompt-workbench/empty-result"]');
+  await emptyResource.click();
+  await page.locator("#resource-content .unsupported").getByText("服务器返回了空资源。", { exact: true }).waitFor();
+  assert.equal(await page.locator("#resource-status").textContent(), "读取完成，部分内容暂不支持预览，可下载原始文件。", "空 MCP 资源结果显示明确反馈");
+
+  const failingResource = page.locator('.resource-item[data-resource-uri="example://prompt-workbench/read-failure"]');
+  const failedReadPromise = page.waitForResponse((response) => response.url().endsWith("/api/resource-browser/read") && response.status() === 502);
+  await failingResource.click();
+  const failedRead = await failedReadPromise;
+  const failedReadMessage = "资源读取失败：MCP error -32603: 示例资源读取失败";
+  assert.deepEqual(await failedRead.json(), { error: failedReadMessage }, "读取失败由真实 MCP 服务器返回并映射为明确错误");
+  await page.locator("#resource-status").getByText(failedReadMessage, { exact: true }).waitFor();
+  assert.ok(await page.locator("#resource-status").evaluate((element) => element.classList.contains("error")), "读取失败状态使用错误样式");
+  assert.equal(await page.locator("#resource-content").textContent(), "", "读取失败时不保留上一个资源的预览内容");
+
   await page.goto(baseUrl);
   const promptNavigation = page.waitForFunction(() => document.querySelector("#tab-prompts")?.classList.contains("active"));
   await page.locator(`.saved-connection-row[data-connection-id="${savedConnection.id}"] .saved-connection-prompts`).click();
@@ -105,12 +128,15 @@ try {
 
   await Promise.all(browserErrors.responseBodies);
   assert.deepEqual(browserErrors.server, [], `HTTP 5xx：${browserErrors.server.join("; ")}\n${app.output}`);
+  assert.equal(browserErrors.expectedServerFailures.length, 1, `仅出现断言覆盖的资源读取失败：${browserErrors.expectedServerFailures.join("; ")}`);
+  assert.match(browserErrors.expectedServerFailures[0], /502 .*\/api\/resource-browser\/read: \{"error":"资源读取失败：MCP error -32603: 示例资源读取失败"\}/);
+  assert.equal(browserErrors.expectedHttpErrors.length, 1, `仅出现断言覆盖的 HTTP 502 浏览器提示：${browserErrors.expectedHttpErrors.join("; ")}`);
   assert.deepEqual(browserErrors.console, [], `浏览器 console error：${browserErrors.console.join("; ")}`);
   assert.deepEqual(browserErrors.page, [], `浏览器 pageerror：${browserErrors.page.join("; ")}`);
-  console.log("提示词/资源浏览器 smoke 通过：真实 MCP 连接、资源预览、提示词参数和调用均正常，无浏览器或 HTTP 5xx 错误。");
+  console.log("提示词/资源浏览器 smoke 通过：真实 MCP 连接、资源预览、空结果与读取失败反馈、提示词调用及进程清理均正常。");
 } finally {
-  await stopApp(app);
   await browser?.close().catch(() => {});
+  await stopApp(app);
   await rm(workDirectory, { recursive: true, force: true });
 }
 
@@ -123,7 +149,7 @@ async function waitForApp(child) {
     if (address) {
       baseUrl = `http://127.0.0.1:${address[1]}`;
       try {
-        const response = await fetch(`${baseUrl}/api/playground/state`);
+        const response = await fetch(`${baseUrl}/api/playground/state`, { signal: AbortSignal.timeout(1_000) });
         if (response.ok) return;
       } catch { /* 工作台正在启动。 */ }
     }
@@ -139,19 +165,45 @@ function processState(child) {
 }
 
 async function stopApp(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (!child) return;
   if (baseUrl) await fetch(`${baseUrl}/api/playground/disconnect`, { method: "POST" }).catch(() => {});
   signalProcessTree(child, "SIGTERM");
-  await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_500)]);
-  if (child.exitCode === null && child.signalCode === null) {
+  if (!await waitForProcessTreeExit(child, 2_500)) {
     signalProcessTree(child, "SIGKILL");
-    await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(1_500)]);
+    if (!await waitForProcessTreeExit(child, 1_500)) {
+      throw new Error(`工作台进程组未能退出（${processState(child)}）：\n${child.output}`);
+    }
+  }
+}
+
+async function waitForProcessTreeExit(child, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const childRunning = child.exitCode === null && child.signalCode === null;
+    if (!childRunning && !processGroupExists(child)) return true;
+    await delay(50);
+  }
+  return child.exitCode !== null || child.signalCode !== null
+    ? !processGroupExists(child)
+    : false;
+}
+
+function processGroupExists(child) {
+  if (process.platform === "win32" || child.pid === undefined) return false;
+  try {
+    process.kill(-child.pid, 0);
+    return true;
+  } catch (error) {
+    if (error?.code === "ESRCH") return false;
+    if (error?.code === "EPERM") return true;
+    throw error;
   }
 }
 
 function signalProcessTree(child, signal) {
   if (process.platform === "win32") child.kill(signal === "SIGKILL" ? "SIGTERM" : signal);
   else if (child.pid !== undefined) {
-    try { process.kill(-child.pid, signal); } catch { /* 进程组可能已经退出。 */ }
+    try { process.kill(-child.pid, signal); }
+    catch (error) { if (error?.code !== "ESRCH") throw error; }
   }
 }
