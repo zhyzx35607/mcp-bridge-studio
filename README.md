@@ -238,6 +238,18 @@ VS Code `servers` 格式可在地址末尾加上 `?format=servers`。检查生�
 
 ## 资源、提示词与阅读包
 
+### 在主工作台中使用
+
+使用 Node.js 22 或更新版本，在仓库根目录执行 `npm ci`，再运行 `npm run playground:demo` 并打开 <http://127.0.0.1:3000>。
+
+1. 在连接面板点击“填入资源示例”或“填入提示词示例”，也可填写自己的 MCP 服务器配置。点击“保存连接”，在“常用连接”中找到对应服务卡片。
+2. 点击卡片的“浏览资源”，应用会连接该服务器并打开 `/resource-browser/`。选择资源即可读取预览；资源模板需先填写必填参数，再点击“打开资源”。读取成功后可复制或下载内容。
+3. 从资源浏览页点击“管理连接”返回工作台，再点击同一卡片的“浏览提示词”。选择模板、填写必填参数并点击“生成对话”，即可按角色查看消息、复制内容或下载 Markdown。
+
+已连接时也可从左侧“资源”或“提示词”目录选择条目。主工作台的资源模板使用“读取资源”按钮。
+
+点击顶部“阅读包”可整理已连接服务器中的文本和 Markdown 资源：在资源库点击“加入阅读包”，调整阅读顺序和标题后保存，并可导出 Markdown 或离线 HTML。
+
 ### 浏览资源
 
 运行 `npm run resource-browser:demo` 后打开资源浏览页，即可搜索、读取文本或 JSON、填写模板参数，以及复制或下载资源内容。示例包含以下地址。
@@ -252,6 +264,15 @@ VS Code `servers` 格式可在地址末尾加上 `?format=servers`。检查生�
 ### 使用提示词模板
 
 在连接面板点击“填入提示词示例”并连接，或自行连接 `node examples/prompt-workbench/server.mjs`。打开左侧“提示词”，选择 `meeting_follow_up`、`project_update` 或 `reference_note`，填写参数并获取消息。结果按角色展示，可复制单条消息或下载完整对话 Markdown。
+
+若消息包含资源链接，点击“在资源浏览器中打开：…”会在新页面中打开同一服务器的对应资源并读取预览，原提示词页面会保留。
+
+### 浏览失败时恢复
+
+1. 在工作台“常用连接”中检查对应服务卡片的连接状态和“最近失败”；资源浏览页可通过“管理连接”返回。确认 stdio 命令、脚本路径与工作目录正确，或 HTTP 服务及端点可用。
+2. 修正并保存配置或恢复服务器后，点击卡片的“重新连接”，再使用“浏览资源”或“浏览提示词”进入对应页面。
+3. 模板调用失败时，检查是否已填写全部必填参数，再点击“打开资源”（主工作台为“读取资源”）或“生成对话”重试。
+4. 资源列表未更新时点击“刷新列表”，重新选择资源或点击“重新读取”；提示词列表可通过主工作台的目录刷新按钮重新发现，再选择模板生成对话。
 
 ### 命令行读取资源
 
@@ -326,7 +347,7 @@ npm run smoke:connection-health
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |
 | 工具流程与配方 | `npm run smoke:tool-workflows`、`npm run smoke:tool-chains`、`npm run smoke:tool-recipes` |
-| 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates` |
+| 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates`、`npm run smoke:prompt-resource-browser` |
 | 客户端配置导入与真实调用 | `npm run smoke:local-tool` |
 
 ### 浏览器冒烟检查
@@ -339,3 +360,19 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npm run smoke:local-tool
 ```
 
 后续浏览器检查沿用相同的 `PLAYWRIGHT_BROWSERS_PATH`。所有脚本入口可在 [package.json](package.json) 中查看。
+
+### 资源与提示词浏览检查
+
+安装上述 Chromium 后，运行 `npm run smoke:prompt-resource-browser`。该检查使用真实本地 MCP 服务验证连接保存、服务卡片跳转、资源预览、空结果与读取失败提示，以及提示词生成。
+
+可选设置 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR`，将检查截图保留到指定目录；不设置时无需保留截图。
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" \
+PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts" \
+npm run smoke:prompt-resource-browser
+```
+
+### 本次 CI 故障记录
+
+官方运行 `49791463837` 的详细日志访问返回 HTTP 403，尚不能从日志确认失败根因。原失败 SHA 的本地检查已通过，但这仅是本地验收结果，不代表该官方运行已恢复；仍需具备日志权限后复核并重跑官方 CI。

@@ -281,13 +281,14 @@ export function createPromptTemplatesUI({ api, copyText, openResource, getServer
       const link = document.createElement('button');
       link.type = 'button';
       link.className = 'prompt-resource-open workflow-button secondary';
-      link.textContent = `在资源阅读器中打开：${content.title || content.name || content.uri}`;
+      link.textContent = `在资源浏览器中打开：${content.title || content.name || content.uri}`;
       link.addEventListener('click', () => openResource({
         name: content.title || content.name || content.uri,
         title: content.title || content.name || content.uri,
         uri: content.uri,
         mimeType: content.mimeType,
         description: content.description || '',
+        serverId: getServerId(),
       }));
       target.append(details, link);
     } else {

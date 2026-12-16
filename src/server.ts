@@ -288,6 +288,7 @@ async function main(): Promise<void> {
     await playground.connectProfile(resourceDemoProfile);
   }
   const currentClient = () => client ?? playground.getClient();
+  const promptTemplatesClient = () => playground.getClient() ?? client;
   mountResourceBrowser(app, () => [
     ...playground.getConnectedClients().map(({ profile, client: connectedClient }) => ({
       profile: { id: profile.id, name: profile.name },
@@ -318,7 +319,7 @@ async function main(): Promise<void> {
     recordToolCallEntry,
   );
   mountResourceReader(app, currentClient);
-  mountPromptTemplates(app, currentClient);
+  mountPromptTemplates(app, promptTemplatesClient);
   mountToolRecipes(
     app,
     path.resolve(process.cwd(), ".tmp"),
@@ -379,10 +380,11 @@ async function main(): Promise<void> {
 
   const getToolCatalog = async () => {
     const entries = await Promise.all(playground.getConnectedClients().map(async ({ profile, client: sessionClient }) => {
+      if (!sessionClient.getServerCapabilities()?.tools) return [];
       const { tools } = await sessionClient.listTools();
       return tools.map((tool) => toCatalogTool(tool, profile.id, profile.name));
     }));
-    if (client && options.command) {
+    if (client && options.command && client.getServerCapabilities()?.tools) {
       const { tools } = await client.listTools();
       entries.push(tools.map((tool) => toCatalogTool(tool, `cli-${path.basename(options.command!)}`, path.basename(options.command!))));
     }
