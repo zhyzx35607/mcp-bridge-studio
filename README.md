@@ -48,7 +48,7 @@ npm start
 
 ### 连接本地 stdio 示例
 
-运行 `npm run playground:demo` 并打开工作台，在连接面板填写以下内容。工作目录使用当前仓库根目录的绝对路径，启动参数每行填写一项。
+运行 `npm run playground:demo` 并打开工作台，在连接面板填写以下内容。此命令只启动网页工作台，不会自动启动或连接示例 MCP 服务器。工作目录使用当前仓库根目录的绝对路径，启动参数每行填写一项。
 
 | 字段 | 值 |
 | --- | --- |
@@ -86,7 +86,7 @@ node examples/live-tool-runner-server.mjs
 }
 ```
 
-结果会回显文本，结构化结果的 `echoed` 字段也会包含相同内容。`intentional_error` 可用于查看 MCP 工具错误的展示方式。
+结果会回显文本，结构化结果的 `echoed` 字段也会包含相同内容。运行 `intentional_error` 可查看示例服务器返回的 MCP 工具错误：结果带有 `isError: true`，但这表示服务器已响应，并非连接失败。
 
 调用后，结果面板会显示服务器实际返回的结构化内容。成功调用还会生成 Python 或 TypeScript 示例；切换语言后点击“复制示例”，即可复制包含连接方式、工具名和本次参数的完整调用代码，便于在本地复现。
 
@@ -120,6 +120,8 @@ npm run smoke:live-tool-runner
 4. 连接成功后查看工具列表，选择一个工具填写参数并调用，确认服务恢复。
 
 连接失败会保留原有条目，可以继续用该条目的已保存配置重试。
+
+工具调用结果中的 MCP 工具错误（例如 `intentional_error` 的 `isError: true`）与连接或传输失败不同：前者已有工具结果，修正参数或服务器逻辑后，在工具表单点击“运行工具”再次调用即可；后者无法取得 MCP 工具结果，传输调用异常时 API 返回 HTTP 502，工作台未建立活动会话时返回 HTTP 409。遇到连接或传输失败时，按上面步骤检查“最近失败”、修复配置或恢复服务器并重新连接，再运行工具。
 
 ### 发现服务器工具
 
@@ -354,6 +356,7 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playgroun
 | TypeScript 类型与构建 | `npm run typecheck`、`npm run build` |
 | 浏览器连接 Streamable HTTP 并调用本地 MCP 工具 | `npm run smoke:live-tool-runner` |
 | 网页工具工作台真实调用、结果展示与示例复制 | `npm run smoke:tool-playground` |
+| 工具输入保留、重复调用与 MCP 工具错误后的恢复 | `npm run smoke:tool-playground-recovery` |
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |

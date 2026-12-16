@@ -2191,9 +2191,10 @@ async function runCatalogTool(tool, form, result, button, history) {
     result.classList.add('is-error');
     const message = error instanceof Error ? error.message : '工具调用失败。';
     callContent.dataset.callError = '';
-    callContent.textContent = message;
-    result.querySelector('[data-raw-result]').textContent = message;
-    setNotice('工具调用失败，请查看结果详情后重试。', true);
+    const detail = `工具调用失败：${message}`;
+    callContent.textContent = detail;
+    result.querySelector('[data-raw-result]').textContent = detail;
+    setNotice('工具调用失败，请检查参数和服务器状态后重试。', true);
   } finally {
     button.disabled = false;
     button.innerHTML = '<span aria-hidden="true">▶</span> 运行工具';
