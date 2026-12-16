@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,19 +9,18 @@ import { fileURLToPath } from "node:url";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const appEntry = resolve(projectRoot, "src/server.ts");
 const tsxLoader = fileURLToPath(import.meta.resolve("tsx"));
-const port = await availablePort();
-const baseUrl = `http://127.0.0.1:${port}`;
 const temporaryRoot = process.env.TMPDIR || tmpdir();
 const workDirectory = await mkdtemp(resolve(temporaryRoot, "prompt-resource-browser-smoke-"));
 
 let app;
 let browser;
+let baseUrl;
 const browserErrors = { console: [], page: [], server: [], responseBodies: [] };
 
 function startApp() {
   const child = spawn(process.execPath, ["--import", tsxLoader, appEntry], {
     cwd: workDirectory,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "0" },
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -121,10 +119,14 @@ async function waitForApp(child) {
     if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error(`工作台提前退出（${processState(child)}）：\n${child.output}`);
     }
-    try {
-      const response = await fetch(`${baseUrl}/api/playground/state`);
-      if (response.ok) return;
-    } catch { /* 工作台正在启动。 */ }
+    const address = child.output.match(/MCP Connection Playground: http:\/\/127\.0\.0\.1:(\d+)/);
+    if (address) {
+      baseUrl = `http://127.0.0.1:${address[1]}`;
+      try {
+        const response = await fetch(`${baseUrl}/api/playground/state`);
+        if (response.ok) return;
+      } catch { /* 工作台正在启动。 */ }
+    }
     await delay(200);
   }
   throw new Error(`工作台在 60 秒内未能启动（${processState(child)}）：\n${child.output}`);
@@ -138,7 +140,7 @@ function processState(child) {
 
 async function stopApp(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  await fetch(`${baseUrl}/api/playground/disconnect`, { method: "POST" }).catch(() => {});
+  if (baseUrl) await fetch(`${baseUrl}/api/playground/disconnect`, { method: "POST" }).catch(() => {});
   signalProcessTree(child, "SIGTERM");
   await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(2_500)]);
   if (child.exitCode === null && child.signalCode === null) {
@@ -152,16 +154,4 @@ function signalProcessTree(child, signal) {
   else if (child.pid !== undefined) {
     try { process.kill(-child.pid, signal); } catch { /* 进程组可能已经退出。 */ }
   }
-}
-
-async function availablePort() {
-  const probe = createServer();
-  await new Promise((resolveListen, reject) => {
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", resolveListen);
-  });
-  const address = probe.address();
-  if (!address || typeof address === "string") throw new Error("无法分配本地测试端口");
-  await new Promise((resolveClose, reject) => probe.close((error) => error ? reject(error) : resolveClose()));
-  return address.port;
 }
