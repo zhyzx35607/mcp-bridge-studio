@@ -94,6 +94,22 @@ try {
   );
   assert.deepEqual(await readArguments(reopenedForm), expectedArguments, "the saved set restores all tool input fields");
 
+  const renamedPresetName = `${presetName} renamed`;
+  const renameDialogPromise = page.waitForEvent("dialog");
+  const renameClickPromise = reopenedForm.locator("[data-rename-tool-preset]").click();
+  const renameDialog = await renameDialogPromise;
+  assert.equal(renameDialog.type(), "prompt", "renaming a saved set asks for its new name");
+  await renameDialog.accept(renamedPresetName);
+  await renameClickPromise;
+  await presetSelect.locator("option").filter({ hasText: renamedPresetName }).waitFor({ state: "attached" });
+  assert.equal(
+    await presetSelect.locator("option").evaluateAll((options, originalName) =>
+      options.filter((option) => option.textContent?.trim() === originalName).length,
+    presetName),
+    0,
+    "the original name is replaced",
+  );
+
   const callUrl = `${baseUrl}/api/tool-catalog/${encodeURIComponent(serverId)}/echo_schema/call`;
   const callResponsePromise = page.waitForResponse((response) => response.url() === callUrl);
   await reopenedForm.locator("button[type=submit]").click();
@@ -114,13 +130,13 @@ try {
 
   await page.reload();
   await openEchoTool(page);
-  const reloadedPreset = page.locator(".tool-catalog-input-form [data-tool-preset-select] option").filter({ hasText: presetName });
+  const reloadedPreset = page.locator(".tool-catalog-input-form [data-tool-preset-select] option").filter({ hasText: renamedPresetName });
   assert.equal(await reloadedPreset.count(), 0, "the deleted set stays gone after reloading the tool");
 
   assert.deepEqual(consoleErrors, [], "the browser console has no errors");
   assert.deepEqual(pageErrors, [], "the page has no uncaught errors");
   assert.deepEqual(serverErrors, [], "the browser receives no HTTP 5xx responses");
-  console.log("Saved tool inputs browser smoke passed: connected a real stdio MCP server, saved and restored arguments through the UI, submitted them, and verified deletion.");
+  console.log("Saved tool inputs browser smoke passed: connected a real stdio MCP server, saved, restored, renamed, and submitted arguments through the UI, then verified deletion.");
 } finally {
   await browser?.close().catch(() => {});
   if (app) {
