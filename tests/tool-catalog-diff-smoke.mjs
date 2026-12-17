@@ -124,31 +124,31 @@ try {
     toolName: "search_records",
     name: "limit",
     kind: "changed",
-    before: { type: "integer", required: false },
-    after: { type: "number", required: true },
-    changedFields: ["required", "type"],
-  }, "the comparison reports both the changed parameter type and its new required status");
-  assert.deepEqual(parameterChange("includeArchived")?.before, { type: "boolean", required: false });
-  assert.deepEqual(parameterChange("includeArchived")?.after, { type: "boolean", required: true });
-  assert.deepEqual(parameterChange("region")?.before, { type: "string", required: false });
-  assert.deepEqual(parameterChange("region")?.after, { type: "array", required: false });
+    before: { type: "integer", required: false, description: "最多返回条数。" },
+    after: { type: "number", required: true, description: "最多返回条数（现为必填）。" },
+    changedFields: ["required", "type", "description"],
+  }, "the comparison reports changed parameter type, required status, and description");
+  assert.deepEqual(parameterChange("includeArchived")?.before, { type: "boolean", required: false, description: "是否包含归档记录。" });
+  assert.deepEqual(parameterChange("includeArchived")?.after, { type: "boolean", required: true, description: "是否包含归档记录（现为必填）。" });
+  assert.deepEqual(parameterChange("region")?.before, { type: "string", required: false, description: "区域代码。" });
+  assert.deepEqual(parameterChange("region")?.after, { type: "array", required: false, description: "区域代码列表（类型已变化）。" });
   assert.deepEqual(parameterChange("workspace"), {
     toolName: "search_records",
     name: "workspace",
     kind: "added",
-    after: { type: "string", required: true },
+    after: { type: "string", required: true, description: "工作区标识（新增必填参数）。" },
   }, "newly added required parameters include their current value");
   assert.deepEqual(parameterChange("category"), {
     toolName: "search_records",
     name: "category",
     kind: "removed",
-    before: { type: "string", required: false },
+    before: { type: "string", required: false, description: "分类筛选值。" },
   }, "a renamed parameter is shown as the old name being removed");
   assert.deepEqual(parameterChange("categoryId"), {
     toolName: "search_records",
     name: "categoryId",
     kind: "added",
-    after: { type: "string", required: false },
+    after: { type: "string", required: false, description: "分类标识（参数已改名）。" },
   }, "a renamed parameter is shown as the new name being added");
   await page.waitForFunction(() => document.querySelector("#tool-catalog-diff")?.textContent?.includes("get_record"), undefined, { timeout: 60_000 });
   const diffText = await page.locator("#tool-catalog-diff").textContent();

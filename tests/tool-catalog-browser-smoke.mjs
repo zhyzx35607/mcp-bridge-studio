@@ -45,11 +45,13 @@ try {
   const pageErrors = [];
   const consoleErrors = [];
   const serverErrors = [];
+  const apiResponses = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   page.on("response", (response) => {
+    if (response.url().includes("/api/")) apiResponses.push(`${response.status()} ${new URL(response.url()).pathname}`);
     if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
@@ -87,11 +89,29 @@ try {
   await page.locator("#tool-catalog-tab").click();
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
   assert.equal(await page.locator("#tool-catalog-export").isDisabled(), false, "an empty catalog can be exported to show that no services are connected");
-  await page.waitForFunction(
-    (profileId) => Array.from(document.querySelector("#tool-catalog-profile").options)
-      .some((option) => option.value === profileId),
-    secondProfile.id,
-  );
+  try {
+    await page.waitForFunction(
+      (profileId) => Array.from(document.querySelector("#tool-catalog-profile").options)
+        .some((option) => option.value === profileId),
+      secondProfile.id,
+    );
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      notice: document.querySelector("#tool-catalog-notice")?.textContent,
+      profiles: Array.from(document.querySelector("#tool-catalog-profile")?.options ?? [], (option) => ({
+        value: option.value,
+        label: option.textContent,
+      })),
+    }));
+    throw new Error(`${error.message}\nCatalog refresh diagnostic: ${JSON.stringify({
+      state,
+      apiResponses,
+      pageErrors,
+      consoleErrors,
+      serverErrors,
+      appOutput: appOutput.slice(-4000).replaceAll(exampleCredential, "[REDACTED]"),
+    }, null, 2)}`);
+  }
   await page.locator("#tool-catalog-profile").selectOption(secondProfile.id);
   await page.locator("#tool-catalog-connect-button").click();
   await page.waitForFunction(() => document.querySelector(".tool-catalog-heading p")?.textContent?.includes("2 个已连接服务器"), undefined, { timeout: 60_000 });
