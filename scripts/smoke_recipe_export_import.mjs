@@ -107,9 +107,29 @@ try {
   await importedCard.waitFor({ state: "visible" });
 
   await connectFixture(recipientPage);
+  let releaseRecipeRefresh;
+  let resolveRecipeRefreshFetched;
+  const recipeRefreshFetched = new Promise((resolveRefresh) => { resolveRecipeRefreshFetched = resolveRefresh; });
+  const recipeRefreshHold = new Promise((resolveRefresh) => { releaseRecipeRefresh = resolveRefresh; });
+  await recipientPage.route("**/api/recipes", async (route) => {
+    const response = await route.fetch();
+    resolveRecipeRefreshFetched();
+    await recipeRefreshHold;
+    await route.fulfill({ response });
+  });
+  const recipeRefreshResponsePromise = recipientPage.waitForResponse((response) =>
+    response.url().endsWith("/api/recipes") && response.request().method() === "GET");
   await recipientPage.locator("#recipes-tab").click();
-  await importedCard.locator('textarea[data-recipe-input="recipient"]').fill('"Ada"');
-  await importedCard.locator('textarea[data-recipe-input="greetingStyle"]').fill('"formal"');
+  try {
+    await recipeRefreshFetched;
+    await importedCard.locator('textarea[data-recipe-input="recipient"]').fill('"Ada"');
+    await importedCard.locator('textarea[data-recipe-input="greetingStyle"]').fill('"formal"');
+  } finally {
+    releaseRecipeRefresh();
+  }
+  const recipeRefreshResponse = await recipeRefreshResponsePromise;
+  assert.ok(recipeRefreshResponse.ok(), `recipe refresh returned HTTP ${recipeRefreshResponse.status()}`);
+  await recipientPage.unroute("**/api/recipes");
   const replayRequestPromise = recipientPage.waitForRequest((request) =>
     request.url().endsWith(`/api/recipes/${imported.id}/replay`) && request.method() === "POST");
   const replayResponsePromise = recipientPage.waitForResponse((response) =>
