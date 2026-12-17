@@ -518,6 +518,107 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
     }
   });
 
+  router.post("/tools/:name/compare", async (request, response) => {
+    const leftSessionId = request.body?.leftSessionId;
+    const rightSessionId = request.body?.rightSessionId;
+    if (typeof leftSessionId !== "string" || !leftSessionId.trim()
+      || typeof rightSessionId !== "string" || !rightSessionId.trim()) {
+      response.status(400).json({ error: "leftSessionId and rightSessionId must be non-empty strings" });
+      return;
+    }
+    if (leftSessionId === rightSessionId) {
+      response.status(400).json({ error: "Choose two different MCP sessions to compare." });
+      return;
+    }
+    const supplied = request.body?.arguments;
+    if (supplied !== undefined && (typeof supplied !== "object" || supplied === null || Array.isArray(supplied))) {
+      response.status(400).json({ error: "arguments must be a JSON object" });
+      return;
+    }
+    const name = request.params.name;
+    if (!name) {
+      response.status(400).json({ error: "tool name must be a non-empty string" });
+      return;
+    }
+    const args = (supplied ?? {}) as Record<string, unknown>;
+
+    async function callForSession(sessionId: string): Promise<{
+      profileId: string;
+      profileName: string;
+      ok: boolean;
+      result?: Awaited<ReturnType<Client["callTool"]>>;
+      error?: string;
+    }> {
+      const connection = sessions.get(sessionId);
+      if (!connection) {
+        return {
+          profileId: sessionId,
+          profileName: sessionId,
+          ok: false,
+          error: "That MCP session is not connected.",
+        };
+      }
+
+      const executedAt = new Date().toISOString();
+      const start = process.hrtime.bigint();
+      try {
+        const result = await connection.client.callTool({ name, arguments: args });
+        const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+        const toolError = isRecord(result) && result.isError === true
+          ? redactProfileSecrets(
+            (Array.isArray(result.content) ? result.content : [])
+              .filter((item): item is Record<string, unknown> => isRecord(item))
+              .filter((item) => item.type === "text" && typeof item.text === "string")
+              .map((item) => item.text as string).join("\n").trim()
+              || "MCP tool returned an error result.",
+            connection.profile,
+          )
+          : undefined;
+        await logToolCall(onToolCall, {
+          serverId: connection.profile.id,
+          serverName: connection.profile.name,
+          toolName: name,
+          arguments: args,
+          result,
+          ...(toolError ? { error: toolError } : {}),
+          durationMs,
+          executedAt,
+        });
+        return {
+          profileId: connection.profile.id,
+          profileName: connection.profile.name,
+          ok: !toolError,
+          result,
+          ...(toolError ? { error: toolError } : {}),
+        };
+      } catch (error) {
+        const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+        const safeError = redactProfileSecrets(errorMessage(error), connection.profile) || "Tool call failed.";
+        await logToolCall(onToolCall, {
+          serverId: connection.profile.id,
+          serverName: connection.profile.name,
+          toolName: name,
+          arguments: args,
+          error: safeError,
+          durationMs,
+          executedAt,
+        });
+        return {
+          profileId: connection.profile.id,
+          profileName: connection.profile.name,
+          ok: false,
+          error: safeError,
+        };
+      }
+    }
+
+    const [left, right] = await Promise.all([
+      callForSession(leftSessionId),
+      callForSession(rightSessionId),
+    ]);
+    response.json({ left, right });
+  });
+
   router.post("/tools/:name/call", async (request, response) => {
     if (!active) {
       response.status(409).json({ error: "Connect to an MCP server before running a tool." });

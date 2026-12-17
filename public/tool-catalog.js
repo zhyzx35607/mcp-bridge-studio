@@ -937,6 +937,176 @@ function addFieldHelp(field, schema, tool, name) {
   return field;
 }
 
+function renderToolCompare(tool, form) {
+  const section = document.createElement('section');
+  section.className = 'tool-catalog-compare';
+  const heading = document.createElement('div');
+  heading.className = 'tool-catalog-subheading';
+  const title = document.createElement('span');
+  title.className = 'section-kicker';
+  title.textContent = '跨服务器对比';
+  const description = document.createElement('span');
+  description.textContent = '使用相同参数，在两个服务器上各执行一次此工具。';
+  heading.append(title, description);
+
+  const connectedSessions = sessions.filter((session) => typeof session.id === 'string' && session.id);
+  const leftSelect = document.createElement('select');
+  leftSelect.className = 'compare-select';
+  leftSelect.setAttribute('aria-label', '选择第一个已连接服务器');
+  const rightSelect = document.createElement('select');
+  rightSelect.className = 'compare-select';
+  rightSelect.setAttribute('aria-label', '选择第二个已连接服务器');
+  for (const [index, select] of [leftSelect, rightSelect].entries()) {
+    select.append(new Option(index === 0 ? '选择第一个服务器…' : '选择第二个服务器…', ''));
+    for (const session of connectedSessions) {
+      const profile = profiles.find((entry) => entry.id === session.id);
+      select.append(new Option(session.name || profile?.name || session.id, session.id));
+    }
+  }
+  const preferredLeft = connectedSessions.find((session) => session.id === tool.serverId) || connectedSessions[0];
+  const preferredRight = connectedSessions.find((session) => session.id !== preferredLeft?.id);
+  if (preferredLeft) leftSelect.value = preferredLeft.id;
+  if (preferredRight) rightSelect.value = preferredRight.id;
+
+  const compareButton = document.createElement('button');
+  compareButton.type = 'button';
+  compareButton.className = 'workflow-button';
+  compareButton.textContent = '对比运行';
+  const status = document.createElement('p');
+  status.className = 'tool-catalog-compare-status';
+  status.setAttribute('aria-live', 'polite');
+  const results = document.createElement('div');
+  results.className = 'compare-results hidden';
+  const leftCard = createToolCompareResultCard('第一个服务器');
+  const rightCard = createToolCompareResultCard('第二个服务器');
+  results.append(leftCard.card, rightCard.card);
+
+  const updateSelection = () => {
+    const enoughSessions = connectedSessions.length >= 2;
+    const distinctSelections = leftSelect.value && rightSelect.value && leftSelect.value !== rightSelect.value;
+    compareButton.disabled = !enoughSessions || !distinctSelections;
+    if (!enoughSessions) status.textContent = '至少需要两个已连接的服务器配置才能进行对比。';
+    else if (!distinctSelections) status.textContent = '请选择两个不同的已连接服务器配置。';
+    else status.textContent = '工具会在两个服务器上实际执行，请确认操作适合重复运行。';
+  };
+  leftSelect.addEventListener('change', updateSelection);
+  rightSelect.addEventListener('change', updateSelection);
+  compareButton.addEventListener('click', () => {
+    void runToolComparison(tool, form, leftSelect, rightSelect, compareButton, status, results, leftCard, rightCard);
+  });
+  updateSelection();
+  const controls = document.createElement('div');
+  controls.className = 'compare-controls';
+  controls.append(leftSelect, rightSelect, compareButton);
+  section.append(heading, controls, status, results);
+  return section;
+}
+
+function createToolCompareResultCard(defaultName) {
+  const card = document.createElement('article');
+  card.className = 'compare-result';
+  const header = document.createElement('div');
+  header.className = 'compare-result-header';
+  const name = document.createElement('strong');
+  name.textContent = defaultName;
+  const actions = document.createElement('div');
+  actions.className = 'tool-catalog-result-actions';
+  const state = document.createElement('span');
+  state.className = 'result-state';
+  state.textContent = '待运行';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'compare-copy';
+  copy.textContent = '复制结果';
+  copy.disabled = true;
+  copy.addEventListener('click', () => copyText(copy.dataset.copyValue || '', copy));
+  actions.append(state, copy);
+  header.append(name, actions);
+  const body = document.createElement('div');
+  body.className = 'compare-result-body';
+  card.append(header, body);
+  return { card, name, state, copy, body };
+}
+
+function renderToolCompareOutcome(card, outcome, fallbackName) {
+  const response = outcome && typeof outcome === 'object' ? outcome : {};
+  const hasResult = Object.hasOwn(response, 'result') && response.result !== undefined;
+  const rawText = hasResult
+    ? (typeof response.result === 'string' ? response.result : JSON.stringify(response.result, null, 2))
+    : (response.error || '服务器未返回结果。');
+  const succeeded = response.ok === true;
+  card.name.textContent = response.profileName || fallbackName;
+  card.state.textContent = succeeded ? '完成' : '失败';
+  card.state.classList.toggle('error', !succeeded);
+  card.card.classList.toggle('is-error', !succeeded);
+  card.body.replaceChildren();
+  if (hasResult) renderCatalogCallResult(response.result, [], card.body);
+  if (response.error) {
+    const error = document.createElement('p');
+    error.className = 'compare-error';
+    error.textContent = response.error;
+    card.body.append(error);
+  }
+  if (!hasResult && !response.error) {
+    const empty = document.createElement('p');
+    empty.textContent = '服务器未返回结果。';
+    card.body.append(empty);
+  }
+  card.copy.dataset.copyValue = rawText;
+  card.copy.disabled = false;
+}
+
+async function runToolComparison(tool, form, leftSelect, rightSelect, button, status, results, leftCard, rightCard) {
+  if (!form.reportValidity()) return;
+  const leftSessionId = leftSelect.value;
+  const rightSessionId = rightSelect.value;
+  if (!leftSessionId || !rightSessionId || leftSessionId === rightSessionId) {
+    status.textContent = '请选择两个不同的已连接服务器配置。';
+    return;
+  }
+  let args;
+  try { args = readArguments(form, tool); }
+  catch (error) {
+    status.textContent = error instanceof Error ? error.message : '请检查工具输入。';
+    return;
+  }
+
+  const sessionName = (sessionId) => sessions.find((session) => session.id === sessionId)?.name
+    || profiles.find((profile) => profile.id === sessionId)?.name
+    || sessionId;
+  results.classList.remove('hidden');
+  button.disabled = true;
+  button.textContent = '正在对比…';
+  status.textContent = '正在两个服务器上并行执行工具…';
+  for (const [card, sessionId] of [[leftCard, leftSessionId], [rightCard, rightSessionId]]) {
+    card.name.textContent = sessionName(sessionId);
+    card.state.textContent = '运行中';
+    card.state.classList.remove('error');
+    card.card.classList.remove('is-error');
+    card.copy.disabled = true;
+    card.copy.dataset.copyValue = '';
+    card.body.textContent = '正在等待工具结果…';
+  }
+  try {
+    const payload = await catalogApi(`/api/playground/tools/${encodeURIComponent(tool.name)}/compare`, {
+      method: 'POST',
+      body: JSON.stringify({ leftSessionId, rightSessionId, arguments: args }),
+    });
+    renderToolCompareOutcome(leftCard, payload.left, sessionName(leftSessionId));
+    renderToolCompareOutcome(rightCard, payload.right, sessionName(rightSessionId));
+    status.textContent = '对比执行完成。';
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '工具对比失败。';
+    const failedOutcome = (profileName) => ({ ok: false, profileName, error: `对比请求失败：${message}` });
+    renderToolCompareOutcome(leftCard, failedOutcome(sessionName(leftSessionId)), sessionName(leftSessionId));
+    renderToolCompareOutcome(rightCard, failedOutcome(sessionName(rightSessionId)), sessionName(rightSessionId));
+    status.textContent = `对比失败：${message}`;
+  } finally {
+    button.textContent = '对比运行';
+    button.disabled = !(leftSelect.value && rightSelect.value && leftSelect.value !== rightSelect.value && sessions.length >= 2);
+  }
+}
+
 function markSubtreePresent(root) {
   for (const element of [root, ...root.querySelectorAll('[data-kind], [data-object-container], [data-array-container]')]) {
     element.dataset.present = 'true';
@@ -1391,6 +1561,7 @@ function renderDetail() {
   }
   actions.append(run);
   fields.append(actions);
+  const comparison = renderToolCompare(tool, fields);
   const result = document.createElement('section');
   result.className = 'tool-catalog-run-result hidden';
   result.setAttribute('aria-live', 'polite');
@@ -1478,7 +1649,7 @@ function renderDetail() {
       button.disabled = false;
     }
   });
-  detail.append(intro, renderExamples(tool, fields), fields, previews, history);
+  detail.append(intro, renderExamples(tool, fields), fields, comparison, previews, history);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
 }
