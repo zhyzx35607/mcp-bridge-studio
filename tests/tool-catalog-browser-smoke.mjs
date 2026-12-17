@@ -247,8 +247,9 @@ try {
   assert.deepEqual(call.request.params.arguments, { directory: fixtureDirectory });
   for (const [language, code] of Object.entries(catalogSnippets)) {
     const card = page.locator(".tool-catalog-snippet-card").filter({ has: page.locator(`[data-snippet-language="${language}"]`) });
+    const copied = card.getByRole("button", { name: "已复制", exact: true }).waitFor();
     await card.getByRole("button", { name: "复制", exact: true }).click();
-    await card.getByRole("button", { name: "已复制", exact: true }).waitFor();
+    await copied;
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `catalog ${language} copy preserves the complete example`);
   }
 
