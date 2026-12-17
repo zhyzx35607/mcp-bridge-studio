@@ -19,6 +19,7 @@ let browser;
 let context;
 const browserIssues = [];
 const toolCallRequests = [];
+const catalogCallRequests = [];
 
 function startNode(args, cwd) {
   const child = spawn(process.execPath, args, {
@@ -103,6 +104,9 @@ try {
     if (request.method() === "POST" && pathname.startsWith("/api/playground/tools/") && pathname.endsWith("/call")) {
       toolCallRequests.push(request);
     }
+    if (request.method() === "POST" && pathname.startsWith("/api/tool-catalog/") && pathname.endsWith("/call")) {
+      catalogCallRequests.push(request);
+    }
   });
 
   await page.goto(appUrl);
@@ -114,6 +118,9 @@ try {
   await page.locator("#connection-form").evaluate((form) => form.requestSubmit());
   const connectResponse = await connectResponsePromise;
   assert.ok(connectResponse.ok(), `the MCP connection returned HTTP ${connectResponse.status()}`);
+  const connection = await connectResponse.json();
+  const serverId = connection.state?.profileId;
+  assert.ok(serverId, "the connected MCP server has a profile id for catalog calls");
 
   await page.locator(".connection.connected").waitFor({ state: "visible", timeout: 20_000 });
   await page.waitForFunction(() => document.querySelectorAll("button.tool-item").length === 2, undefined, { timeout: 10_000 });
@@ -156,9 +163,47 @@ try {
   assert.equal(recoveredEcho.result.isError, undefined, "a later tool call succeeds after an MCP service error");
   assert.deepEqual(recoveredEcho.result.structuredContent, { echoed: "The connection still works after a tool error." });
   await page.locator(".connection.connected").waitFor({ state: "visible" });
+
+  await page.locator("#tool-catalog-tab").click();
+  await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
+  await page.locator(".tool-catalog-item").filter({ hasText: "intentional_error" }).locator(".tool-catalog-item-main").click();
+  await page.locator("#tool-catalog-detail h3").getByText("intentional_error", { exact: true }).waitFor();
+  const catalogErrorResponsePromise = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/tool-catalog/${encodeURIComponent(serverId)}/intentional_error/call`
+    && response.request().method() === "POST");
+  await page.locator(".tool-catalog-run-actions button[type=submit]").click();
+  const catalogErrorResponse = await catalogErrorResponsePromise;
+  assert.ok(catalogErrorResponse.ok(), `the catalog intentional_error call returned HTTP ${catalogErrorResponse.status()}`);
+  const catalogError = await catalogErrorResponse.json();
+  assert.equal(catalogError.result.isError, true, "the catalog receives the MCP service error result");
+  assert.equal(catalogError.result.content[0].text, "这是示例服务器有意返回的工具错误。");
+  const catalogResult = page.locator(".tool-catalog-run-result");
+  await catalogResult.locator("[data-call-content][data-call-error]").waitFor();
+  await catalogResult.locator("[data-call-content] .output-text").getByText("这是示例服务器有意返回的工具错误。", { exact: true }).waitFor();
+  assert.equal(await catalogResult.evaluate((result) => result.classList.contains("is-error")), true, "the catalog marks the MCP result as an error");
+
+  await page.locator(".tool-catalog-item").filter({ hasText: "echo" }).locator(".tool-catalog-item-main").click();
+  await page.locator("#tool-catalog-detail h3").getByText("echo", { exact: true }).waitFor();
+  const catalogEchoText = "The tool catalog recovers after an MCP tool error.";
+  await page.locator('#tool-catalog-detail [data-field="text"]').fill(catalogEchoText);
+  const catalogEchoResponsePromise = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/tool-catalog/${encodeURIComponent(serverId)}/echo/call`
+    && response.request().method() === "POST");
+  await page.locator(".tool-catalog-run-actions button[type=submit]").click();
+  const catalogEchoResponse = await catalogEchoResponsePromise;
+  assert.ok(catalogEchoResponse.ok(), `the catalog echo call returned HTTP ${catalogEchoResponse.status()}`);
+  const catalogEcho = await catalogEchoResponse.json();
+  assert.equal(catalogEcho.result.isError, undefined, "the catalog echo succeeds after the MCP service error");
+  assert.deepEqual(catalogEcho.result.structuredContent, { echoed: catalogEchoText });
+  await page.locator(".tool-catalog-run-result [data-call-content] .output-text").getByText(catalogEchoText, { exact: true }).waitFor();
+  assert.equal(await catalogResult.evaluate((result) => result.classList.contains("is-error")), false, "the successful catalog result replaces the error state");
+  assert.deepEqual(catalogCallRequests.map((request) => new URL(request.url()).pathname), [
+    `/api/tool-catalog/${encodeURIComponent(serverId)}/intentional_error/call`,
+    `/api/tool-catalog/${encodeURIComponent(serverId)}/echo/call`,
+  ], "both calls go through the tool catalog endpoint");
   assert.deepEqual(browserIssues, [], `the browser reported issues: ${browserIssues.join(" | ")}`);
 
-  console.log("Tool playground recovery smoke passed: tools listed, echo replayed with preserved input, MCP service errors rendered, and the next call recovered successfully.");
+  console.log("Tool playground recovery smoke passed: tools listed, echo replayed with preserved input, MCP service errors rendered, and both Explorer and tool catalog recovered successfully.");
 } catch (error) {
   console.error("Tool playground recovery smoke failed:");
   console.error(error instanceof Error ? error.stack : error);

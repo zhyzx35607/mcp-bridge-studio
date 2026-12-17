@@ -302,8 +302,14 @@ try {
     await page.locator(`#tool-snippet-export [data-snippet-language="${language}"]`).click();
     assert.equal(await page.locator(`#tool-snippet-export [data-snippet-language="${language}"]`).getAttribute("aria-selected"), "true");
     const copyButton = page.locator("#copy-tool-snippet");
+    await page.waitForFunction(() => document.querySelector("#copy-tool-snippet")?.textContent?.includes("复制示例"));
+    const copyFeedback = page.waitForFunction(() => {
+      const status = document.querySelector("#copy-tool-snippet")?.textContent ?? "";
+      return status.includes("已复制") || status.includes("复制失败");
+    });
     await copyButton.click();
-    await page.waitForFunction(() => document.querySelector("#copy-tool-snippet")?.textContent?.includes("已复制"));
+    await copyFeedback;
+    assert.match(await copyButton.textContent(), /已复制/, `Explorer ${language} copy succeeds`);
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `Explorer ${language} copy preserves the complete example`);
   }
 
