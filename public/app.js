@@ -1606,6 +1606,10 @@ async function loadRecipes() {
 
 function renderRecipes() {
   const library = byId('recipe-library');
+  const inputDrafts = new Map([...library.querySelectorAll('.recipe-card')].map((card) => [
+    card.dataset.recipeId,
+    new Map([...card.querySelectorAll('[data-recipe-input]')].map((input) => [input.dataset.recipeInput, input.value])),
+  ]));
   library.replaceChildren();
   if (!recipes.length) {
     const empty = document.createElement('div');
@@ -1618,10 +1622,10 @@ function renderRecipes() {
     library.append(empty);
     return;
   }
-  for (const recipe of recipes) library.append(makeRecipeCard(recipe));
+  for (const recipe of recipes) library.append(makeRecipeCard(recipe, inputDrafts.get(recipe.id)));
 }
 
-function makeRecipeCard(recipe) {
+function makeRecipeCard(recipe, inputDraft = new Map()) {
   const lastRun = recipe.lastRun;
   const card = document.createElement('article');
   card.className = 'recipe-card';
@@ -1659,10 +1663,14 @@ function makeRecipeCard(recipe) {
     value.dataset.recipeInput = variable.name;
     value.rows = Array.isArray(variable.exampleValue) || isPlainObject(variable.exampleValue) ? 3 : 1;
     value.spellcheck = false;
-    const inputValue = lastRun?.inputs && Object.hasOwn(lastRun.inputs, variable.name)
-      ? lastRun.inputs[variable.name]
-      : variable.exampleValue;
-    value.value = JSON.stringify(inputValue, null, 2);
+    if (inputDraft.has(variable.name)) {
+      value.value = inputDraft.get(variable.name);
+    } else {
+      const inputValue = lastRun?.inputs && Object.hasOwn(lastRun.inputs, variable.name)
+        ? lastRun.inputs[variable.name]
+        : variable.exampleValue;
+      value.value = JSON.stringify(inputValue, null, 2);
+    }
     field.append(label, value);
     inputs.append(field);
   }
@@ -1801,9 +1809,10 @@ async function exportRecipe(recipe) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'recipe'}.json`;
+    const filename = recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recipe';
+    link.download = `${filename}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showRecipeNotice(`已导出配方“${recipe.name}”。`);
   } catch (error) {
     showRecipeNotice(error instanceof Error ? error.message : '导出配方失败。', true);

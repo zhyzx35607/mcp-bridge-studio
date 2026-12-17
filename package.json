@@ -62,7 +62,8 @@
     "smoke:prompt-resource-browser": "node --import tsx scripts/smoke_prompt_resource_browser.ts",
     "recipes": "node src/tool_recipes/cli.mjs",
     "smoke:tool-recipes": "node scripts/smoke-tool-recipes.mjs",
-    "smoke:call-recipes": "node scripts/smoke_call_recipes.mjs"
+    "smoke:call-recipes": "node scripts/smoke_call_recipes.mjs",
+    "smoke:recipe-sharing": "node scripts/smoke_recipe_export_import.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
