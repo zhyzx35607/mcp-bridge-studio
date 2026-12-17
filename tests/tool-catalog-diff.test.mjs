@@ -40,7 +40,22 @@ const reordered = compareToolCatalogs(
   [{ name: "lookup", inputSchema: { type: "object", required: ["a"], properties: { a: { type: "string" }, b: { type: "integer" } } } }],
   [{ name: "lookup", inputSchema: { type: "object", required: ["a"], properties: { b: { type: "integer" }, a: { type: "string" } } } }],
 );
-assert.deepEqual(reordered, { addedTools: [], removedTools: [], parameterChanges: [] });
+assert.deepEqual(reordered, { addedTools: [], removedTools: [], parameterChanges: [], toolDescriptionChanges: [] });
+
+const nullableTypeChange = compareToolCatalogs(
+  [{ name: "lookup", inputSchema: { properties: { value: { type: ["string", "null"] } } } }],
+  [{ name: "lookup", inputSchema: { properties: { value: { type: "string" } } } }],
+);
+assert.deepEqual(nullableTypeChange.parameterChanges, [
+  {
+    toolName: "lookup",
+    name: "value",
+    kind: "changed",
+    before: { type: "null | string", required: false },
+    after: { type: "string", required: false },
+    changedFields: ["type"],
+  },
+]);
 
 const scratchDirectory = path.resolve(".tmp");
 await mkdir(scratchDirectory, { recursive: true });

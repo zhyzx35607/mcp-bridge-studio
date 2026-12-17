@@ -112,6 +112,16 @@
               <div id="tool-catalog-snapshot-status" class="tool-catalog-snapshot-status" role="status" aria-live="polite"></div>
               <div id="tool-catalog-diff" class="tool-catalog-diff" aria-live="polite"></div>
             </section>
+            <section class="tool-catalog-schema-compare" aria-labelledby="tool-catalog-schema-title">
+              <div class="tool-catalog-snapshots-copy"><h3 id="tool-catalog-schema-title">跨服务器工具 Schema 对照</h3><p>选择两个已连接的服务器和一个工具，查看输入参数类型、必填状态及说明的差异。比较只读取工具清单，不会执行工具。</p></div>
+              <div class="tool-catalog-schema-controls">
+                <label><span>左侧服务器</span><select id="tool-catalog-schema-left" class="workflow-select"><option value="">选择服务器…</option></select></label>
+                <label><span>右侧服务器</span><select id="tool-catalog-schema-right" class="workflow-select"><option value="">选择服务器…</option></select></label>
+                <label><span>工具</span><select id="tool-catalog-schema-tool" class="workflow-select" disabled><option value="">先选择服务器…</option></select></label>
+              </div>
+              <div id="tool-catalog-schema-status" class="tool-catalog-schema-status" role="status" aria-live="polite"></div>
+              <div id="tool-catalog-schema-result" class="tool-catalog-schema-result" aria-live="polite"></div>
+            </section>
             <section class="tool-catalog-client-config" id="tool-catalog-client-config" aria-labelledby="tool-catalog-client-config-title">
               <div class="tool-catalog-client-config-heading">
                 <div class="tool-catalog-snapshots-copy"><h3 id="tool-catalog-client-config-title">导出 MCP 客户端配置</h3><p>使用上方当前选中的已连接服务器生成配置。请在目标设备核对本地路径，并补齐标记为“请在本机填写”的环境变量或认证信息。可切换 JSON 格式、复制或下载。</p></div>
