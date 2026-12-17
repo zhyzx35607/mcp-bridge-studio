@@ -14,6 +14,7 @@ await mkdir(storageDirectory);
 let connected = true;
 let invokeTool = async () => ({ content: [{ type: "text", text: "unexpected call" }] });
 const calls = [];
+const recipientCalls = [];
 const history = [];
 const client = {
   listTools: async () => ({ tools: [{ name: "echo" }] }),
@@ -22,13 +23,27 @@ const client = {
     return invokeTool(input);
   },
 };
+const recipientClient = {
+  listTools: async () => ({ tools: [{ name: "echo" }] }),
+  callTool: async (input) => {
+    recipientCalls.push(input);
+    return { content: [{ type: "text", text: "recipient connection" }] };
+  },
+};
+let activeConnection = { id: "source-server", name: "Source server" };
+let activeClient = client;
 
 const app = express();
 app.use(express.json());
 app.use("/api/recipes", createToolRecipesRouter(
   storageDirectory,
-  () => connected ? client : undefined,
-  () => ({ id: "fixture-server", name: "Recipe API fixture" }),
+  (connection) => {
+    if (!connected) return undefined;
+    if (connection?.id === "source-server") return client;
+    if (connection?.id === "recipient-server") return recipientClient;
+    return activeClient;
+  },
+  () => activeConnection,
   undefined,
   async (call) => history.push(call),
 ));
@@ -62,12 +77,42 @@ try {
   });
   assert.equal(created.response.status, 201);
   const recipeId = created.payload.recipe.id;
+  assert.deepEqual(created.payload.recipe.connection, activeConnection);
 
   const successfulRun = await request(`/${recipeId}/replay`, "POST", { inputs: { message: "first run" } });
   assert.equal(successfulRun.response.status, 200);
   assert.equal(successfulRun.payload.success, true);
   assert.equal(successfulRun.payload.recipe.lastRun.status, "success");
   assert.deepEqual(successfulRun.payload.recipe.lastRun.inputs, { message: "first run" });
+
+  const exportResponse = await fetch(`${baseUrl}/${recipeId}/export`);
+  assert.equal(exportResponse.status, 200);
+  const exportedRecipe = await exportResponse.json();
+  assert.equal(exportedRecipe.name, "Echo input");
+  assert.equal(Object.hasOwn(exportedRecipe, "connection"), false, "an export omits the source connection reference");
+  assert.equal(Object.hasOwn(exportedRecipe, "lastRun"), false, "an export omits potentially sensitive run data");
+
+  const imported = await request("/import", "POST", {
+    recipe: {
+      ...exportedRecipe,
+      connection: { id: "obsolete-source", name: "Unavailable source" },
+      lastRun: successfulRun.payload.recipe.lastRun,
+    },
+  });
+  assert.equal(imported.response.status, 201);
+  assert.notEqual(imported.payload.recipe.id, recipeId, "an ID collision generates a new recipe ID");
+  assert.equal(Object.hasOwn(imported.payload.recipe, "connection"), false, "import drops stale source connection references");
+  assert.equal(Object.hasOwn(imported.payload.recipe, "lastRun"), false, "import drops shared run details");
+
+  activeConnection = { id: "recipient-server", name: "Recipient server" };
+  activeClient = recipientClient;
+  const importedRun = await request(`/${imported.payload.recipe.id}/replay`, "POST", { inputs: { message: "shared" } });
+  assert.equal(importedRun.response.status, 200);
+  assert.equal(importedRun.payload.success, true);
+  assert.deepEqual(recipientCalls, [{ name: "echo", arguments: { message: "shared" } }], "an imported recipe replays against the recipient's active connection");
+
+  activeConnection = { id: "source-server", name: "Source server" };
+  activeClient = client;
 
   const toolErrorResult = {
     content: [{ type: "text", text: "The fixture rejected this input." }],

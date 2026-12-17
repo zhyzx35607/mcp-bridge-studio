@@ -78,9 +78,12 @@ export function createToolRecipesRouter(
         response.status(404).json({ error: "未找到此工具配方。" });
         return;
       }
+      const exported = { ...recipe };
+      delete exported.connection;
+      delete exported.lastRun;
       response.set("Content-Type", "application/json; charset=utf-8");
       response.set("Content-Disposition", 'attachment; filename="tool-recipe.json"');
-      response.json(recipe);
+      response.json(exported);
     } catch (error) {
       response.status(500).json({ error: errorMessage(error) });
     }

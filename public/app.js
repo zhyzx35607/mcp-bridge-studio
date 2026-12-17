@@ -1803,7 +1803,7 @@ async function exportRecipe(recipe) {
     link.href = url;
     link.download = `${recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'recipe'}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showRecipeNotice(`已导出配方“${recipe.name}”。`);
   } catch (error) {
     showRecipeNotice(error instanceof Error ? error.message : '导出配方失败。', true);

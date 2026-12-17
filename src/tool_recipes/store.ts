@@ -272,6 +272,8 @@ export class RecipeStore {
   import(value: unknown): Promise<ToolRecipe> {
     return this.exclusive(async () => {
       const imported = validateToolRecipe(value);
+      delete imported.connection;
+      delete imported.lastRun;
       const recipes = await this.read();
       if (recipes.some((recipe) => recipe.id === imported.id)) {
         imported.id = randomUUID();
