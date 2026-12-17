@@ -750,6 +750,33 @@ function exportRecipe() {
   } catch (error) { setNotice(error.message, true); }
 }
 
+async function importRecipeFile(file) {
+  if (!file) return;
+  try {
+    let recipe;
+    try {
+      recipe = JSON.parse(await file.text());
+    } catch {
+      throw new Error('无法识别该文件：请选择有效的工具配方 JSON 文件。');
+    }
+    if (!validRecipe(recipe)) {
+      throw new Error('无法识别该文件：内容不是工具配方。请选择从“工具配方”入口导出的 JSON 文件。');
+    }
+
+    const payload = await api('/api/tool-recipes/import', { recipe });
+    state.recipe = normalizeRecipe(payload.recipe);
+    state.results = {};
+    await refreshSavedRecipes(state.recipe.id);
+    writeDetails();
+    renderInputs(); renderSteps(); renderResults(); renderSavedRecipes(state.recipe.id);
+    setNotice(`已导入配方“${state.recipe.name}”，请确认此工作区已连接所需 MCP 工具后运行。`);
+  } catch (error) {
+    setNotice(`导入失败。${error instanceof Error ? error.message : '无法识别该配方文件。'}`, true);
+  } finally {
+    byId('tool-recipe-file').value = '';
+  }
+}
+
 function finalResult() {
   const last = state.recipe.steps.at(-1);
   return last ? state.results[last.id]?.result : undefined;
@@ -839,6 +866,8 @@ function bind() {
   byId('duplicate-recipe').addEventListener('click', duplicateRecipe);
   byId('new-recipe').addEventListener('click', startNewRecipe);
   byId('export-recipe').addEventListener('click', exportRecipe);
+  byId('import-tool-recipe').addEventListener('click', () => byId('tool-recipe-file').click());
+  byId('tool-recipe-file').addEventListener('change', (event) => importRecipeFile(event.target.files?.[0]));
   byId('saved-recipes').addEventListener('change', (event) => chooseRecipe(event.target.value));
   byId('run-recipe').addEventListener('click', runRecipe);
   byId('copy-final-result').addEventListener('click', copyFinalResult);

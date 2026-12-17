@@ -272,6 +272,29 @@ export function createRecipeDefinitionsRouter(storageDirectory: string): Router 
     }
   });
 
+  router.post("/import", async (request, response) => {
+    try {
+      response.status(201).json({ recipe: await recipes.import(request.body?.recipe) });
+    } catch (error) {
+      response.status(400).json({ error: errorMessage(error) });
+    }
+  });
+
+  router.get("/:id/export", async (request, response) => {
+    try {
+      const recipe = await recipes.get(request.params.id);
+      if (!recipe) {
+        response.status(404).json({ error: "Tool recipe not found." });
+        return;
+      }
+      response.set("Content-Type", "application/json; charset=utf-8");
+      response.set("Content-Disposition", 'attachment; filename="tool-recipe.json"');
+      response.json(recipe);
+    } catch (error) {
+      response.status(500).json({ error: errorMessage(error) });
+    }
+  });
+
   router.put("/:id", async (request, response) => {
     try {
       const recipe = await recipes.update(request.params.id, request.body?.recipe);
