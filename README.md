@@ -7,10 +7,11 @@ MCP Bridge Studio 是用于本地开发和试用 MCP 服务器的浏览器工作
 - **真实连接与连接健康**　保存常用连接，查看连接状态和最近失败原因，使用已保存配置重新连接并发现工具。
 - **连接配置导入与导出**　从 MCP 客户端 JSON 预览并选择服务器配置，也可在工具目录中为已连接服务生成、复制或下载 `mcpServers` 或 `servers` JSON，迁移到其他客户端。
 - **工具目录与参数表单**　按名称、描述、输入字段或标签搜索工具，按服务器筛选并收藏。依据 MCP `inputSchema` 生成表单，支持字符串、数字、布尔值、枚举、数组与嵌套对象。
+- **单工具调用配方**　将一个工具调用命名保存，设置输入变量和 JSON 示例值，之后可编辑运行输入并重放。
 - **可复用的调用**　保存参数预设和含 `{{变量名}}` 的调用模板，搜索调用历史并重新载入参数，使用 CSV 或 TSV 批量运行同一工具。
 - **结果工作台**　固定重要结果，查看原始响应、图片和音频，将对象数组切换为可筛选、排序及导出 CSV 的表格。
 - **工具升级对照与代码导出**　保存工具清单快照，对照工具和参数变化，导出 Markdown 目录、Python 或 TypeScript 示例及 curl 命令。
-- **工具流程与配方**　编排多个真实工具调用，将前序结果传入后续步骤，保存流程并查看逐步运行记录。
+- **多步骤工具流程与配方**　编排多个真实工具调用，将前序结果传入后续步骤，保存流程并查看逐步运行记录。
 - **资源、提示词与阅读包**　搜索和读取资源，填写资源模板参数，获取 MCP 提示词消息，将文本资源整理为可导出的阅读包。
 
 ## 安装
@@ -212,13 +213,16 @@ VS Code `servers` 格式可在地址末尾加上 `?format=servers`。检查生�
 
 - 在工具表单中保存命名参数预设，之后从“参数预设”载入并调整。也可以从调用历史保存参数。
 - 在“调用模板”中保存连接、工具和参数，使用 `{{变量名}}` 标记每次运行需要填写的值，填写变量后执行。
+- 在工具浏览中选择工具并填写参数，点击“保存为配方”可保存单个工具调用。为配方命名后，可为各项工具参数设置变量名和 JSON 示例值。
+- 打开工作区的“配方”页运行单工具配方。初次使用时，空列表会提示先在工具浏览中选择工具、填写示例值并保存；已有配方会显示对应的工具与连接。
+- 在配方卡片中编辑变量的 JSON 输入并点击“重放配方”。成功后卡片显示最近结果和运行时间，并可展开查看 JSON-RPC 请求；失败时页面会显示错误提示。
 - 在“调用记录”中按服务器、工具及关键词搜索参数或结果，将原参数载入表单后再次运行。
 - 将重要结果固定到“结果工作台”，之后查看完整内容或载入原调用。
 - 在结果详情中查看文字、图片、音频和原始响应。对象数组支持表格视图，可筛选、排序、选择列并下载 CSV。
 - 在结果详情复制 Python、TypeScript 或 curl 调用示例。根据代码中的占位符填写连接凭据后即可继续使用。
 - 升级 MCP 服务前保存工具清单快照，重新连接后对照工具增删、参数类型和必填项变化。
 
-## 工具流程、配方与批量调用
+## 多步骤工具流程、配方与批量调用
 
 “工具流程”支持按顺序运行同一服务器上的多个工具。新建流程、选择服务器、添加步骤并填写参数后，可以保存并运行。后续步骤可引用前序结果，引用格式如下。
 
@@ -238,7 +242,7 @@ VS Code `servers` 格式可在地址末尾加上 `?format=servers`。检查生�
 
 运行记录会显示每步状态、实际参数和返回结果，生成的索引保存在 `.tmp/notes-index.md`。修正失败步骤后可从该步骤继续运行。
 
-“工具配方”可从真实调用结果记录步骤，命名保存后编辑参数并再次执行。在“工具目录”中选择工具并点击“批量运行”，可粘贴 CSV 或 TSV、映射参数字段、预览和校验输入，再逐行调用并导出结果。
+“工具配方”编辑器支持从真实调用结果记录步骤，命名保存后编辑步骤参数并再次执行。这类多步骤配方与上文工作区“配方”页中的单工具调用配方相互独立。在“工具目录”中选择工具并点击“批量运行”，可粘贴 CSV 或 TSV、映射参数字段、预览和校验输入，再逐行调用并导出结果。
 
 ## 资源、提示词与阅读包
 
@@ -349,6 +353,14 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playgroun
 
 该检查启动本地 Streamable HTTP 示例服务和网页工作台，用浏览器连接并跨分页发现工具，实际调用 `echo` 与 `intentional_error`，检查页面中的成功和错误结果，以及 Python、TypeScript 示例的复制内容。运行前需安装 Playwright Chromium。
 
+### 单工具配方浏览器冒烟检查
+
+```sh
+node scripts/smoke_call_recipes.mjs
+```
+
+该检查启动隔离的工作台和问候语 MCP 示例服务，通过浏览器验证配方空列表、保存并重新载入配方、修改输入后重放真实 MCP 调用，以及页面和服务端保存的结果与运行时间。运行前需安装 Playwright Chromium。
+
 ### 按功能运行检查
 
 | 检查范围 | 命令 |
@@ -360,7 +372,8 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playgroun
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |
-| 工具流程与配方 | `npm run smoke:tool-workflows`、`npm run smoke:tool-chains`、`npm run smoke:tool-recipes` |
+| 单工具配方浏览器流程 | `node scripts/smoke_call_recipes.mjs`（需安装 Playwright Chromium） |
+| 多步骤工具流程与配方 | `npm run smoke:tool-workflows`、`npm run smoke:tool-chains`、`npm run smoke:tool-recipes` |
 | 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates`、`npm run smoke:prompt-resource-browser` |
 | 客户端配置导入与真实调用 | `npm run smoke:local-tool` |
 

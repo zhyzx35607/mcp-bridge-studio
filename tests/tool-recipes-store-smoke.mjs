@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { RecipeStore, resolveRecipeArguments } from "../src/tool_recipes/store.ts";
+import { RecipeStore, resolveRecipeArguments, resolveRecipeInputs } from "../src/tool_recipes/store.ts";
 
-const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const scratchRoot = path.join(workspace, ".tmp");
-await mkdir(scratchRoot, { recursive: true });
-const storageDirectory = await mkdtemp(path.join(scratchRoot, "tool-recipes-store-"));
+const temporaryRoot = process.env.TMPDIR || os.tmpdir();
+const missionDirectory = await mkdtemp(path.join(temporaryRoot, "mcp-bridge-studio-tool-recipes-store-"));
+const storageDirectory = path.join(missionDirectory, "store");
+await mkdir(storageDirectory);
 
 try {
   const store = new RecipeStore(storageDirectory);
@@ -33,11 +33,16 @@ try {
     query: "weather",
     options: { limit: 5, exact: true },
   });
+  assert.deepEqual(resolveRecipeInputs(recipe, { searchTerm: "weather" }), {
+    searchTerm: "weather",
+    limit: 3,
+  }, "omitted inputs resolve to their example values for restoring the form");
   assert.throws(() => resolveRecipeArguments(recipe, { missing: "value" }), /Unknown recipe input/);
 
   const executedAt = new Date().toISOString();
   const updated = await store.recordRun(recipe.id, {
     executedAt,
+    inputs: { searchTerm: "weather", limit: 5 },
     arguments: { query: "weather", options: { limit: 5, exact: true } },
     request: { method: "tools/call", params: { name: "search" } },
     result: { content: [{ type: "text", text: "Rain tomorrow" }] },
@@ -47,6 +52,7 @@ try {
   const restored = new RecipeStore(storageDirectory);
   const stored = await restored.get(recipe.id);
   assert.equal(stored?.connection?.id, "profile-1");
+  assert.deepEqual(stored?.lastRun?.inputs, { searchTerm: "weather", limit: 5 });
   assert.deepEqual(stored?.lastRun?.result, { content: [{ type: "text", text: "Rain tomorrow" }] });
 
   const imported = await restored.import(stored);
@@ -54,5 +60,5 @@ try {
   assert.equal((await restored.list()).length, 2);
   console.log("Tool recipe store and request binding checks passed.");
 } finally {
-  await rm(storageDirectory, { recursive: true, force: true });
+  await rm(missionDirectory, { recursive: true, force: true });
 }

@@ -288,6 +288,27 @@ async function main(): Promise<void> {
     await playground.connectProfile(resourceDemoProfile);
   }
   const currentClient = () => client ?? playground.getClient();
+  const toolRecipeConnection = () => {
+    const active = playground.getProfileReference();
+    if (active) return active;
+    const profile = cliProfile();
+    return client && profile ? { id: profile.id, name: profile.name } : undefined;
+  };
+  const toolRecipeClient = (connection?: { id?: string; name?: string }) => {
+    const reference = connection ?? toolRecipeConnection();
+    if (!reference || (!reference.id && !reference.name)) return currentClient();
+
+    const connected = playground.getConnectedClients().find(({ profile }) => reference.id
+      ? profile.id === reference.id
+      : profile.name === reference.name);
+    if (connected) return connected.client;
+
+    const commandProfile = cliProfile();
+    const matchesCommand = commandProfile && (reference.id
+      ? reference.id === commandProfile.id
+      : reference.name === commandProfile.name);
+    return matchesCommand ? client : undefined;
+  };
   const promptTemplatesClient = () => playground.getClient() ?? client;
   mountResourceBrowser(app, () => [
     ...playground.getConnectedClients().map(({ profile, client: connectedClient }) => ({
@@ -323,8 +344,8 @@ async function main(): Promise<void> {
   mountToolRecipes(
     app,
     path.resolve(process.cwd(), ".tmp"),
-    currentClient,
-    () => playground.getProfileReference() ?? (client && options.command ? { name: path.basename(options.command) } : undefined),
+    toolRecipeClient,
+    toolRecipeConnection,
     artifacts,
     recordToolCallEntry,
   );

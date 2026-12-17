@@ -652,8 +652,12 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .recipe-run { min-height: 29px; font-size: 9px; }
 .recipe-last-run { padding: 0 12px 12px; }
 .recipe-result-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: #b9c8b7; font: 9px 'DM Mono', monospace; }
+.recipe-run-status { padding: 2px 6px; border: 1px solid #354037; border-radius: 999px; color: #8f9a90; background: #171d19; font-size: 8px; white-space: nowrap; }
+.recipe-run-status.success { color: #b7d8a7; border-color: #3b503a; background: #19221a; }
+.recipe-run-status.failed { color: #f3a19a; border-color: #603e39; background: #251a18; }
 .recipe-executed-at { color: #748178; font: 8px 'DM Mono', monospace; text-align: right; }
 .recipe-last-result, .recipe-request { max-height: 230px; overflow: auto; margin: 0; padding: 9px; color: #c8d7c3; border: 1px solid #2c362e; border-radius: 5px; background: #101512; font: 9px/1.6 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.recipe-last-result.error { color: #f3a19a; border-color: #603e39; background: #1b1413; }
 .recipe-request-details { margin-top: 8px; color: #8c998e; font: 9px 'DM Mono', monospace; }
 .recipe-request-details summary { cursor: pointer; }
 .recipe-request { margin-top: 6px; }
