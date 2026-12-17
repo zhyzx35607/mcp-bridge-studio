@@ -63,7 +63,7 @@
     "recipes": "node src/tool_recipes/cli.mjs",
     "smoke:tool-recipes": "node scripts/smoke-tool-recipes.mjs",
     "smoke:call-recipes": "node scripts/smoke_call_recipes.mjs",
-    "smoke:recipe-sharing": "node scripts/smoke_recipe_export_import.mjs"
+    "smoke:recipe-sharing": "node scripts/smoke_recipe_export.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
