@@ -38,6 +38,8 @@ jobs:
       - run: npm run test:tool-form-presets-store
       - run: npm run smoke:tool-call-presets
       - run: npm run test:tool-call-presets-store
+      - run: npm run test:tool-call-markdown
+      - run: npm run smoke:mcp-call-markdown-export
       - run: npm run smoke:tool-call-history
       - run: npm run smoke:tool-chains
       - run: npm run smoke:tool-workflows

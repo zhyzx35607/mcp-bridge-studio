@@ -221,6 +221,13 @@
                 <div class="result-content" id="result-content">
                   <div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>
                 </div>
+                <section class="tool-call-markdown-preview hidden" id="tool-call-markdown-preview" aria-labelledby="tool-call-markdown-title">
+                  <div class="tool-call-markdown-heading">
+                    <div><div class="section-kicker">可导出的调用记录</div><h4 id="tool-call-markdown-title">Markdown 预览</h4></div>
+                    <button type="button" class="copy-button" id="download-tool-call-markdown" aria-controls="tool-call-markdown-content">下载 Markdown</button>
+                  </div>
+                  <pre id="tool-call-markdown-content" class="tool-call-markdown-content" aria-label="工具调用 Markdown 预览" tabindex="0"></pre>
+                </section>
                 <div class="result-footer"><span id="result-kind">暂无结果</span><span id="result-duration"></span><button type="button" class="copy-button" id="record-tool-step" disabled>记录为配方步骤</button><button type="button" class="copy-button hidden" id="generate-curl-export" aria-controls="curl-command-export" aria-expanded="false">生成 HTTP 请求示例</button><button type="button" class="copy-button hidden" id="copy-result">复制结果 <span>⧉</span></button></div>
                 <details class="raw-result-details hidden" id="raw-result-details"><summary>查看原始 JSON 结果</summary><pre id="raw-result-json" class="output-json"></pre></details>
                 <details class="request-details hidden" id="request-details"><summary>JSON-RPC 请求</summary><pre id="request-json" class="output-json"></pre><button type="button" class="copy-button" id="copy-request">复制请求示例 <span>⧉</span></button></details>
