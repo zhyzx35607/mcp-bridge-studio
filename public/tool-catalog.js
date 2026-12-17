@@ -27,6 +27,7 @@ let profiles = [];
 let sessions = [];
 let catalogSnapshots = [];
 let snapshotLoadSequence = 0;
+let schemaCompareRequestSequence = 0;
 let clientConfigRequestSequence = 0;
 let clientConfigPreview = '';
 let clientConfigLoading = false;
@@ -94,7 +95,7 @@ function setActiveTab(showHistory = false, selectedTabId = showHistory ? 'call-h
   byId('result-pinboard-view').classList.toggle('hidden', !showPinboard);
   for (const id of [
     'tool-catalog-notice', 'tool-catalog-toolbar', 'tool-catalog-tags', 'tool-catalog-result-status',
-    'tool-catalog-snapshots', 'tool-catalog-client-config',
+    'tool-catalog-snapshots', 'tool-catalog-schema-compare', 'tool-catalog-client-config',
   ]) {
     byId(id).classList.toggle('hidden', showHistory || showPinboard);
   }
@@ -476,6 +477,306 @@ function renderSessionSummary() {
     const profile = profiles.find((entry) => entry.id === option.value);
     if (profile) option.textContent = `${profileOptionLabel(profile)}${connected.has(profile.id) ? ' · 已连接' : ''}`;
   });
+}
+
+function connectedSessionName(sessionId) {
+  return sessions.find((session) => session.id === sessionId)?.name
+    || profiles.find((profile) => profile.id === sessionId)?.name
+    || sessionId;
+}
+
+function renderSchemaCompareServers() {
+  const leftSelect = byId('tool-catalog-schema-left');
+  const rightSelect = byId('tool-catalog-schema-right');
+  const currentLeft = leftSelect.value;
+  const currentRight = rightSelect.value;
+  const availableSessions = [...new Map(sessions
+    .filter((session) => typeof session.id === 'string' && session.id)
+    .map((session) => [session.id, session])).values()];
+
+  for (const [select, placeholder] of [
+    [leftSelect, '选择服务器…'],
+    [rightSelect, '选择服务器…'],
+  ]) {
+    select.replaceChildren(new Option(placeholder, ''));
+    for (const session of availableSessions) {
+      select.append(new Option(connectedSessionName(session.id), session.id));
+    }
+  }
+
+  if (availableSessions.some((session) => session.id === currentLeft)) leftSelect.value = currentLeft;
+  if (availableSessions.some((session) => session.id === currentRight)) rightSelect.value = currentRight;
+  if (!leftSelect.value && availableSessions.length) {
+    const preferred = availableSessions.find((session) => session.id === selectedTool()?.serverId)
+      || availableSessions[0];
+    leftSelect.value = preferred.id;
+  }
+  if (!rightSelect.value) {
+    const preferred = availableSessions.find((session) => session.id !== leftSelect.value);
+    if (preferred) rightSelect.value = preferred.id;
+  }
+  renderSchemaCompareTools();
+}
+
+function renderSchemaCompareTools() {
+  const toolSelect = byId('tool-catalog-schema-tool');
+  const leftServerId = byId('tool-catalog-schema-left').value;
+  const rightServerId = byId('tool-catalog-schema-right').value;
+  const oldToolName = toolSelect.value;
+  const names = [...new Set(tools
+    .filter((tool) => (tool.serverId === leftServerId || tool.serverId === rightServerId)
+      && typeof tool.name === 'string' && tool.name)
+    .map((tool) => tool.name))].sort((left, right) => left.localeCompare(right));
+
+  toolSelect.replaceChildren(new Option(names.length ? '选择工具…' : '所选服务器没有可用工具', ''));
+  for (const name of names) toolSelect.append(new Option(name, name));
+  const preferredName = names.includes(oldToolName)
+    ? oldToolName
+    : names.includes(selectedTool()?.name) ? selectedTool().name : names[0];
+  if (preferredName) toolSelect.value = preferredName;
+  toolSelect.disabled = names.length === 0 || !leftServerId || !rightServerId || leftServerId === rightServerId;
+
+  if (!leftServerId || !rightServerId) {
+    updateSchemaCompare('请选择两个已连接的服务器。');
+  } else if (leftServerId === rightServerId) {
+    updateSchemaCompare('请选择两个不同的服务器。');
+  } else if (!names.length) {
+    updateSchemaCompare('所选服务器当前没有可比较的工具。');
+  } else {
+    updateSchemaCompare();
+  }
+}
+
+function setSchemaCompareStatus(message, error = false) {
+  const status = byId('tool-catalog-schema-status');
+  status.textContent = message;
+  status.classList.toggle('error', error);
+}
+
+function updateSchemaCompare(message = '') {
+  const requestSequence = ++schemaCompareRequestSequence;
+  const leftServerId = byId('tool-catalog-schema-left').value;
+  const rightServerId = byId('tool-catalog-schema-right').value;
+  const toolName = byId('tool-catalog-schema-tool').value;
+  const result = byId('tool-catalog-schema-result');
+  result.replaceChildren();
+  if (message) {
+    setSchemaCompareStatus(message);
+    return;
+  }
+  if (!leftServerId || !rightServerId || !toolName) {
+    setSchemaCompareStatus('请选择两个服务器和一个工具以查看 Schema。');
+    return;
+  }
+  if (leftServerId === rightServerId) {
+    setSchemaCompareStatus('请选择两个不同的服务器。');
+    return;
+  }
+
+  setSchemaCompareStatus('正在读取两侧服务器的工具 Schema…');
+  const query = new URLSearchParams({ leftServerId, rightServerId, toolName });
+  catalogApi(`/api/tool-catalog/schema-compare?${query.toString()}`)
+    .then((payload) => {
+      if (!isCurrentSchemaCompare(requestSequence, leftServerId, rightServerId, toolName)) return;
+      renderSchemaCompareResult(payload);
+      setSchemaCompareStatus('工具 Schema 已更新。');
+    })
+    .catch((error) => {
+      if (!isCurrentSchemaCompare(requestSequence, leftServerId, rightServerId, toolName)) return;
+      setSchemaCompareStatus(`比较失败：${error instanceof Error ? error.message : '未知错误'}`, true);
+      const errorMessage = document.createElement('p');
+      errorMessage.className = 'tool-catalog-schema-error';
+      errorMessage.textContent = error instanceof Error ? error.message : '读取工具 Schema 失败。';
+      result.replaceChildren(errorMessage);
+    });
+}
+
+function isCurrentSchemaCompare(requestSequence, leftServerId, rightServerId, toolName) {
+  return requestSequence === schemaCompareRequestSequence
+    && byId('tool-catalog-schema-left').value === leftServerId
+    && byId('tool-catalog-schema-right').value === rightServerId
+    && byId('tool-catalog-schema-tool').value === toolName;
+}
+
+function schemaType(schema) {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return 'any';
+  if (Array.isArray(schema.type)) {
+    return [...new Set(schema.type.filter((type) => typeof type === 'string'))]
+      .sort().join(' | ') || 'any';
+  }
+  if (typeof schema.type === 'string') return schema.type;
+  if (Array.isArray(schema.enum)) return 'string';
+  if (schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)) return 'object';
+  if (schema.items && typeof schema.items === 'object') return 'array';
+  return 'any';
+}
+
+function renderSchemaParameterTable(tool) {
+  const table = document.createElement('table');
+  table.className = 'tool-catalog-schema-parameters';
+  const head = document.createElement('thead');
+  const headingRow = document.createElement('tr');
+  for (const label of ['参数', '类型', '必填', '说明']) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = label;
+    headingRow.append(cell);
+  }
+  head.append(headingRow);
+  const body = document.createElement('tbody');
+  const schema = tool?.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : {};
+  const properties = schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)
+    ? schema.properties : {};
+  const required = new Set(Array.isArray(schema.required)
+    ? schema.required.filter((name) => typeof name === 'string') : []);
+  const parameters = Object.entries(properties).sort(([left], [right]) => left.localeCompare(right));
+
+  if (!parameters.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 4;
+    cell.className = 'tool-catalog-schema-empty-cell';
+    cell.textContent = tool ? '此工具没有声明输入参数。' : '此服务器没有此工具。';
+    row.append(cell);
+    body.append(row);
+  } else {
+    for (const [name, value] of parameters) {
+      const parameter = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      const row = document.createElement('tr');
+      const nameCell = document.createElement('th');
+      nameCell.scope = 'row';
+      nameCell.textContent = name;
+      row.append(nameCell);
+      const typeCell = document.createElement('td');
+      typeCell.textContent = schemaType(parameter);
+      row.append(typeCell);
+      const requiredCell = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `tool-catalog-schema-required ${required.has(name) ? 'required' : 'optional'}`;
+      badge.textContent = required.has(name) ? '必填' : '选填';
+      requiredCell.append(badge);
+      row.append(requiredCell);
+      const descriptionCell = document.createElement('td');
+      descriptionCell.textContent = typeof parameter.description === 'string' && parameter.description
+        ? parameter.description : '—';
+      row.append(descriptionCell);
+      body.append(row);
+    }
+  }
+  table.append(head, body);
+  return table;
+}
+
+function renderSchemaSide(server, tool, fallbackServerId) {
+  const card = document.createElement('article');
+  card.className = 'tool-catalog-schema-side';
+  const header = document.createElement('header');
+  const serverName = document.createElement('strong');
+  serverName.textContent = server?.name || connectedSessionName(fallbackServerId);
+  const presence = document.createElement('span');
+  presence.className = `tool-catalog-schema-presence ${tool ? 'present' : 'missing'}`;
+  presence.textContent = tool ? '工具存在' : '未找到工具';
+  header.append(serverName, presence);
+  card.append(header);
+  if (tool) {
+    const description = document.createElement('p');
+    description.className = 'tool-catalog-schema-description';
+    description.textContent = tool.description || '此工具未提供说明。';
+    card.append(description);
+  }
+  card.append(renderSchemaParameterTable(tool));
+  return card;
+}
+
+function schemaDiffValue(value) {
+  if (!value) return '不存在';
+  const values = [value.type || 'any', value.required ? '必填' : '选填'];
+  if (typeof value.description === 'string' && value.description) values.push(value.description);
+  return values.join(' · ');
+}
+
+function renderSchemaChange(title, before, after, kind = 'changed') {
+  const item = document.createElement('article');
+  item.className = 'tool-catalog-schema-change';
+  const heading = document.createElement('strong');
+  heading.textContent = title;
+  const badge = document.createElement('span');
+  badge.className = `tool-catalog-diff-kind ${kind}`;
+  badge.textContent = kind === 'added' ? '新增' : kind === 'removed' ? '移除' : '已变更';
+  const values = document.createElement('div');
+  values.className = 'tool-catalog-schema-change-values';
+  for (const [label, value] of [['左侧', before], ['右侧', after]]) {
+    const entry = document.createElement('p');
+    const side = document.createElement('span');
+    side.textContent = label;
+    const details = document.createElement('code');
+    details.textContent = value;
+    entry.append(side, details);
+    values.append(entry);
+  }
+  item.append(heading, badge, values);
+  return item;
+}
+
+function renderSchemaCompareResult(payload) {
+  const result = byId('tool-catalog-schema-result');
+  const leftServerId = byId('tool-catalog-schema-left').value;
+  const rightServerId = byId('tool-catalog-schema-right').value;
+  const leftTool = payload.leftTool && typeof payload.leftTool === 'object' ? payload.leftTool : null;
+  const rightTool = payload.rightTool && typeof payload.rightTool === 'object' ? payload.rightTool : null;
+  const stateLabels = {
+    matched: '两侧均存在',
+    left_only: '仅左侧存在',
+    right_only: '仅右侧存在',
+    not_found: '两侧均未找到',
+  };
+  const state = document.createElement('p');
+  state.className = `tool-catalog-schema-result-state ${payload.status || ''}`;
+  state.textContent = stateLabels[payload.status] || '比较完成';
+  const sides = document.createElement('div');
+  sides.className = 'tool-catalog-schema-sides';
+  sides.append(
+    renderSchemaSide(payload.leftServer, leftTool, leftServerId),
+    renderSchemaSide(payload.rightServer, rightTool, rightServerId),
+  );
+
+  const comparison = document.createElement('section');
+  comparison.className = 'tool-catalog-schema-diff';
+  const heading = document.createElement('h4');
+  heading.textContent = '参数与工具说明差异';
+  comparison.append(heading);
+  const diff = payload.diff && typeof payload.diff === 'object' ? payload.diff : {};
+  const changes = [];
+  for (const change of Array.isArray(diff.parameterChanges) ? diff.parameterChanges : []) {
+    const kind = change.kind === 'added' ? 'added' : change.kind === 'removed' ? 'removed' : 'changed';
+    changes.push(renderSchemaChange(
+      `参数 ${change.name || ''}`,
+      schemaDiffValue(change.before),
+      schemaDiffValue(change.after),
+      kind,
+    ));
+  }
+  for (const change of Array.isArray(diff.toolDescriptionChanges) ? diff.toolDescriptionChanges : []) {
+    changes.push(renderSchemaChange(
+      '工具说明',
+      typeof change.before === 'string' && change.before ? change.before : '未提供说明',
+      typeof change.after === 'string' && change.after ? change.after : '未提供说明',
+    ));
+  }
+  if (!changes.length) {
+    const empty = document.createElement('p');
+    empty.className = 'tool-catalog-schema-no-diff';
+    empty.textContent = payload.status === 'matched'
+      ? '两个服务器的参数和工具说明一致。'
+      : payload.status === 'not_found' ? '两个服务器都没有提供此工具。' : '工具只存在于一侧，无法比较参数差异。';
+    comparison.append(empty);
+  } else {
+    const list = document.createElement('div');
+    list.className = 'tool-catalog-schema-changes';
+    list.append(...changes);
+    comparison.append(list);
+  }
+  result.replaceChildren(state, sides, comparison);
 }
 
 function tagsFor(tool) {
@@ -2543,6 +2844,7 @@ async function refreshCatalog() {
     renderProfiles();
     renderSnapshotActions();
     render();
+    renderSchemaCompareServers();
     await loadCatalogSnapshots(byId('tool-catalog-snapshot').value);
     if (!byId('tool-catalog-view').classList.contains('hidden')) await loadClientConfig();
     setNotice('');
@@ -2678,6 +2980,9 @@ byId('tool-catalog-client-config-copy').addEventListener('click', (event) => {
 });
 byId('tool-catalog-client-config-download').addEventListener('click', downloadClientConfig);
 byId('tool-catalog-snapshot').addEventListener('change', renderSnapshotActions);
+byId('tool-catalog-schema-left').addEventListener('change', renderSchemaCompareTools);
+byId('tool-catalog-schema-right').addEventListener('change', renderSchemaCompareTools);
+byId('tool-catalog-schema-tool').addEventListener('change', () => updateSchemaCompare());
 byId('tool-catalog-save-snapshot').addEventListener('click', saveCatalogSnapshot);
 byId('tool-catalog-compare-snapshot').addEventListener('click', compareCatalogSnapshot);
 byId('tool-catalog-search').addEventListener('input', renderList);

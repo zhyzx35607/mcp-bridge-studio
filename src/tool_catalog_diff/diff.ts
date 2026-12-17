@@ -7,6 +7,7 @@ export type ToolCatalogTool = {
 export type ToolCatalogParameterValue = {
   type: string;
   required: boolean;
+  description?: string;
 };
 
 export type ToolCatalogParameterChange = {
@@ -15,13 +16,20 @@ export type ToolCatalogParameterChange = {
   kind: "added" | "removed" | "changed";
   before?: ToolCatalogParameterValue;
   after?: ToolCatalogParameterValue;
-  changedFields?: Array<"required" | "type">;
+  changedFields?: Array<"required" | "type" | "description">;
+};
+
+export type ToolCatalogToolDescriptionChange = {
+  toolName: string;
+  before?: string;
+  after?: string;
 };
 
 export type ToolCatalogDiff = {
   addedTools: ToolCatalogTool[];
   removedTools: ToolCatalogTool[];
   parameterChanges: ToolCatalogParameterChange[];
+  toolDescriptionChanges: ToolCatalogToolDescriptionChange[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -46,7 +54,7 @@ function toolMap(tools: readonly unknown[]): Map<string, ToolCatalogTool> {
 
 function schemaType(schema: Record<string, unknown>): string {
   if (Array.isArray(schema.type)) {
-    return [...new Set(schema.type.filter((type): type is string => typeof type === "string" && type !== "null"))]
+    return [...new Set(schema.type.filter((type): type is string => typeof type === "string"))]
       .sort()
       .join(" | ") || "any";
   }
@@ -66,6 +74,9 @@ function parameterMap(tool: ToolCatalogTool): Map<string, ToolCatalogParameterVa
   return new Map(Object.entries(properties).map(([name, property]) => [name, {
     type: schemaType(isRecord(property) ? property : {}),
     required: required.has(name),
+    ...(isRecord(property) && typeof property.description === "string"
+      ? { description: property.description }
+      : {}),
   }]));
 }
 
@@ -85,10 +96,18 @@ export function compareToolCatalogs(
     .map(([, tool]) => tool)
     .sort((left, right) => left.name.localeCompare(right.name));
   const parameterChanges: ToolCatalogParameterChange[] = [];
+  const toolDescriptionChanges: ToolCatalogToolDescriptionChange[] = [];
 
   for (const [toolName, beforeTool] of beforeByName) {
     const afterTool = afterByName.get(toolName);
     if (!afterTool) continue;
+    if (beforeTool.description !== afterTool.description) {
+      toolDescriptionChanges.push({
+        toolName,
+        ...(typeof beforeTool.description === "string" ? { before: beforeTool.description } : {}),
+        ...(typeof afterTool.description === "string" ? { after: afterTool.description } : {}),
+      });
+    }
     const beforeParameters = parameterMap(beforeTool);
     const afterParameters = parameterMap(afterTool);
     const names = [...new Set([...beforeParameters.keys(), ...afterParameters.keys()])].sort();
@@ -101,9 +120,10 @@ export function compareToolCatalogs(
       } else if (before && !after) {
         parameterChanges.push({ toolName, name, kind: "removed", before });
       } else if (before && after) {
-        const changedFields: Array<"required" | "type"> = [];
+        const changedFields: Array<"required" | "type" | "description"> = [];
         if (before.required !== after.required) changedFields.push("required");
         if (before.type !== after.type) changedFields.push("type");
+        if (before.description !== after.description) changedFields.push("description");
         if (changedFields.length) {
           parameterChanges.push({ toolName, name, kind: "changed", before, after, changedFields });
         }
@@ -114,5 +134,6 @@ export function compareToolCatalogs(
   parameterChanges.sort((left, right) =>
     left.toolName.localeCompare(right.toolName) || left.name.localeCompare(right.name),
   );
-  return { addedTools, removedTools, parameterChanges };
+  toolDescriptionChanges.sort((left, right) => left.toolName.localeCompare(right.toolName));
+  return { addedTools, removedTools, parameterChanges, toolDescriptionChanges };
 }
