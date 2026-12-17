@@ -441,6 +441,27 @@ async function main(): Promise<void> {
     }
   });
 
+  app.post("/api/tool-catalog/:serverId/:name/snippets", (request, response) => {
+    const supplied = request.body?.arguments;
+    if (supplied !== undefined && !isRecord(supplied)) {
+      response.status(400).json({ error: "arguments must be a JSON object" });
+      return;
+    }
+
+    const { serverId, name } = request.params;
+    const session = playground.getConnectedClients().find(({ profile }) => profile.id === serverId);
+    const commandProfile = cliProfile();
+    const profile = session?.profile ?? (client && serverId === commandProfile?.id ? commandProfile : undefined);
+    if (!profile || (profile.transport !== "stdio" && profile.transport !== "http")) {
+      response.status(404).json({ error: "That tool server is no longer connected." });
+      return;
+    }
+
+    response.set("Cache-Control", "no-store").json({
+      snippets: generateToolSnippets(name, supplied ?? {}, profile),
+    });
+  });
+
   app.post("/api/tool-catalog/:serverId/:name/call", async (request, response) => {
     const supplied = request.body?.arguments;
     if (supplied !== undefined && !isRecord(supplied)) {

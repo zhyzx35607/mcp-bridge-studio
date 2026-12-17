@@ -947,6 +947,13 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-catalog-snippet-heading { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-bottom: 1px solid #29332b; }
 .tool-catalog-snippet-heading strong { color: #92a58c; font: 8px 'DM Mono', monospace; }
 .tool-catalog-snippet-card pre, .tool-catalog-generated-snippet-card pre { max-height: 160px; margin: 0; padding: 8px; overflow: auto; color: #bdceb8; font: 8px/1.55 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-catalog-sdk-preview { min-width: 0; margin-top: 15px; padding: 12px; border: 1px solid #2d382f; border-radius: 6px; background: #131914; }
+.tool-catalog-sdk-preview > .tool-catalog-subheading { margin-bottom: 7px; }
+.tool-catalog-sdk-connection { margin: 0 0 8px; }
+.tool-catalog-sdk-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; color: #8f9b90; font: 8px 'DM Mono', monospace; }
+.tool-catalog-sdk-controls select { width: auto; min-width: 125px; }
+.tool-catalog-sdk-code { max-height: 280px; min-height: 45px; margin: 0; padding: 10px; overflow: auto; color: #c8d8c3; border: 1px solid #2e3a30; border-radius: 5px; background: #101512; font: 8px/1.6 'DM Mono', monospace; white-space: pre; }
+.tool-catalog-sdk-status { min-height: 12px; margin: 7px 0 0; color: #879487; font: 8px/1.5 'DM Mono', monospace; }
 .tool-result-view-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .tool-result-view-button { min-height: 30px; padding: 6px 10px; color: #9da99e; border: 1px solid #344137; border-radius: 5px; background: #111713; font: 9px 'DM Mono', monospace; cursor: pointer; }
 .tool-result-view-button:hover, .tool-result-view-button.active { color: #d2e4ca; border-color: #718a68; background: #1b261d; }

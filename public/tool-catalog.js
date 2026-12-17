@@ -54,6 +54,7 @@ const globalHistoryServers = new Map();
 const globalHistoryTools = new Map();
 let queuedToolPresetId = '';
 const toolCallRuns = new WeakMap();
+const toolSdkSnippetUpdates = new WeakMap();
 
 function favoriteId(serverId, toolName) {
   return `${serverId}:${toolName}`;
@@ -1747,6 +1748,143 @@ function renderSnippets(tool, form) {
   const typescript = byId('tool-catalog-ts-snippet');
   if (json) json.textContent = buildSnippet(tool, args);
   if (typescript) typescript.textContent = buildSnippet(tool, args, true);
+  toolSdkSnippetUpdates.get(form)?.();
+}
+
+function sdkExampleValue(tool, name, schema, existingValue) {
+  const type = humanType(schema);
+  let value = existingValue;
+  if (value === undefined) value = exampleValue(tool, name, schema);
+  if (type !== 'object' || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+
+  const completed = { ...value };
+  const required = schemaRequired(schema);
+  for (const [childName, childSchema] of schemaProperties(schema)) {
+    if (Object.hasOwn(completed, childName)) {
+      completed[childName] = sdkExampleValue(tool, childName, childSchema || {}, completed[childName]);
+    } else if (required.has(childName) || childSchema?.default !== undefined) {
+      completed[childName] = sdkExampleValue(tool, childName, childSchema || {});
+    }
+  }
+  return completed;
+}
+
+function sdkExampleArguments(tool) {
+  const schema = tool.inputSchema || {};
+  const firstExample = Array.isArray(tool.examples) ? tool.examples[0]?.arguments : undefined;
+  const args = firstExample && typeof firstExample === 'object' && !Array.isArray(firstExample) ? { ...firstExample } : {};
+  const required = schemaRequired(schema);
+  for (const [name, propertySchema] of schemaProperties(schema)) {
+    if (Object.hasOwn(args, name)) {
+      args[name] = sdkExampleValue(tool, name, propertySchema || {}, args[name]);
+    } else if (required.has(name) || propertySchema?.default !== undefined) {
+      args[name] = sdkExampleValue(tool, name, propertySchema || {});
+    }
+  }
+  return args;
+}
+
+function renderSdkSnippetPreview(tool, form) {
+  const section = document.createElement('section');
+  section.className = 'tool-catalog-sdk-preview';
+  section.setAttribute('aria-label', 'Python 和 TypeScript SDK 调用示例');
+
+  const heading = document.createElement('div');
+  heading.className = 'tool-catalog-subheading';
+  const title = document.createElement('span');
+  title.className = 'section-kicker';
+  title.textContent = 'SDK 调用示例';
+  const description = document.createElement('span');
+  description.textContent = '可直接调用服务器工具；与下方 HTTP 请求预览不同';
+  heading.append(title, description);
+
+  const connection = document.createElement('p');
+  connection.className = 'tool-catalog-sdk-connection tool-snippet-connection';
+  connection.textContent = '正在生成连接说明…';
+
+  const controls = document.createElement('div');
+  controls.className = 'tool-catalog-sdk-controls';
+  const languageLabel = document.createElement('label');
+  languageLabel.textContent = '语言';
+  const language = document.createElement('select');
+  language.className = 'tool-catalog-control';
+  language.dataset.sdkSnippetLanguage = '';
+  language.setAttribute('aria-label', 'SDK 示例语言');
+  language.append(new Option('Python', 'python'), new Option('TypeScript', 'typescript'));
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'workflow-button secondary';
+  copy.textContent = '复制示例';
+  copy.disabled = true;
+  controls.append(languageLabel, language, copy);
+
+  const code = document.createElement('pre');
+  code.className = 'tool-catalog-sdk-code';
+  code.setAttribute('aria-live', 'polite');
+  const status = document.createElement('p');
+  status.className = 'tool-catalog-sdk-status';
+  status.setAttribute('aria-live', 'polite');
+  section.append(heading, connection, controls, code, status);
+
+  let requestSequence = 0;
+  let snippets = null;
+  let initialPreview = true;
+  const showSelectedSnippet = () => {
+    const snippet = snippets?.[language.value];
+    code.textContent = typeof snippet === 'string' ? snippet : '';
+    copy.disabled = typeof snippet !== 'string' || !snippet;
+  };
+  language.addEventListener('change', showSelectedSnippet);
+  copy.addEventListener('click', () => copyText(code.textContent, copy));
+
+  const update = async () => {
+    if (!form.isConnected || !section.isConnected) return;
+    const sequence = ++requestSequence;
+    let args;
+    let note = '';
+    if (initialPreview) {
+      args = sdkExampleArguments(tool);
+      note = '当前表单尚未开始编辑；使用工具示例和必填参数默认值生成此代码。';
+      initialPreview = false;
+    } else {
+      try {
+        if (!form.checkValidity()) throw new Error('请先填写所有必填参数并修正无效输入。');
+        args = readArguments(form, tool);
+      } catch (error) {
+        snippets = null;
+        code.textContent = '';
+        copy.disabled = true;
+        status.textContent = error instanceof Error ? error.message : '请先修正表单参数。';
+        connection.textContent = '填写有效参数后，将生成对应的服务器 SDK 调用示例。';
+        return;
+      }
+    }
+
+    snippets = null;
+    code.textContent = '';
+    copy.disabled = true;
+    status.textContent = note || '正在更新 SDK 示例…';
+    try {
+      const payload = await catalogApi(`/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/snippets`, {
+        method: 'POST',
+        body: JSON.stringify({ arguments: args }),
+      });
+      if (sequence !== requestSequence || !form.isConnected || !section.isConnected) return;
+      if (typeof payload.snippets?.python !== 'string' || typeof payload.snippets?.typescript !== 'string') {
+        throw new Error('服务器未返回 Python 和 TypeScript 示例。');
+      }
+      snippets = payload.snippets;
+      connection.textContent = typeof snippets.connection === 'string' ? snippets.connection : '';
+      showSelectedSnippet();
+      status.textContent = note || '已根据当前有效表单参数更新。';
+    } catch (error) {
+      if (sequence !== requestSequence || !form.isConnected || !section.isConnected) return;
+      status.textContent = `无法生成 SDK 示例：${error instanceof Error ? error.message : '请求失败。'}`;
+    }
+  };
+
+  toolSdkSnippetUpdates.set(form, update);
+  return section;
 }
 
 function renderExamples(tool, form) {
@@ -1980,7 +2118,9 @@ function renderDetail() {
       button.disabled = false;
     }
   });
-  detail.append(intro, renderExamples(tool, fields), fields, comparison, previews, history);
+  detail.append(intro, renderExamples(tool, fields), fields);
+  if (tool.serverId !== 'openapi') detail.append(renderSdkSnippetPreview(tool, fields));
+  detail.append(comparison, previews, history);
   renderToolBatch(detail, tool);
   renderSnippets(tool, fields);
 }
