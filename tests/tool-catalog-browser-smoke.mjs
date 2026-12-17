@@ -259,8 +259,14 @@ try {
   await page.locator("#tool-catalog-search").fill("greeting");
   const greetTool = page.locator(".tool-catalog-item").filter({ hasText: "Playground example" });
   await greetTool.locator(".tool-catalog-item-main").click();
+  await page.locator("#tool-catalog-detail h3").getByText("greet", { exact: true }).waitFor();
   assert.equal(await page.locator('#tool-catalog-detail [data-field="name"]').count(), 1, "the detail view shows the required name input");
   assert.equal(await page.locator("#tool-catalog-detail .optional").count(), 2, "the detail view explains optional inputs");
+  const sdkPreview = page.locator("#tool-catalog-detail .tool-catalog-sdk-preview");
+  await sdkPreview.waitFor({ state: "visible" });
+  assert.match(await sdkPreview.locator(".tool-catalog-sdk-connection").textContent(), /stdio/i);
+  await assertCatalogSdkSnippet(page, "python", /session\.call_tool\("greet", arguments=\{"name": "Ada", "tone": "friendly", "excited": False\}\)/, "the initial Python SDK example uses the schema example and defaults");
+  await assertCatalogSdkSnippet(page, "typescript", /client\.callTool\(\{ name: "greet", arguments: \{[\s\S]*"name": "Ada",[\s\S]*"tone": "friendly",[\s\S]*"excited": false[\s\S]*\} \}\);/, "the initial TypeScript SDK example uses the schema example and defaults");
   await page.locator(".tool-catalog-run-actions").getByRole("button", { name: "在工具浏览器中打开", exact: true }).click();
   await page.locator("#tool-view").waitFor({ state: "visible" });
   await page.locator("#selected-name").getByText("greet", { exact: true }).waitFor();
@@ -353,6 +359,26 @@ function parsePythonValue(value) {
     }));
   }
   return Number(value);
+}
+
+async function assertCatalogSdkSnippet(page, language, expectedPattern, message) {
+  const preview = page.locator("#tool-catalog-detail .tool-catalog-sdk-preview");
+  const languageControl = preview.locator("[data-sdk-snippet-language]");
+  const code = preview.locator(".tool-catalog-sdk-code");
+  await languageControl.selectOption(language);
+  await page.waitForFunction((selectedLanguage) => {
+    const selected = document.querySelector("#tool-catalog-detail [data-sdk-snippet-language]")?.value;
+    const snippet = document.querySelector("#tool-catalog-detail .tool-catalog-sdk-code")?.textContent ?? "";
+    return selected === selectedLanguage && (selectedLanguage === "python" ? snippet.includes("session.call_tool") : snippet.includes("client.callTool"));
+  }, language, { timeout: 15_000 });
+  const snippet = await code.textContent();
+  assert.match(snippet, expectedPattern, message);
+  const copyButton = preview.getByRole("button", { name: "复制示例", exact: true });
+  assert.equal(await copyButton.isDisabled(), false, `${language} SDK example is available to copy`);
+  const copied = preview.getByRole("button", { name: "已复制", exact: true }).waitFor();
+  await copyButton.click();
+  await copied;
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), snippet, `${language} SDK copy preserves the complete example`);
 }
 
 async function waitForApp() {
