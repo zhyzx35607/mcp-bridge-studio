@@ -63,7 +63,13 @@ export function validateRecipe(value: unknown): RecipeDefinition {
     if (input.required !== undefined && typeof input.required !== "boolean") {
       throw new RecipeValidationError(`输入“${input.name}”的必填设置无效。`);
     }
-    return input as RecipeInput;
+    return {
+      name: input.name,
+      ...(typeof input.label === "string" ? { label: input.label } : {}),
+      ...(input.type !== undefined ? { type: input.type as RecipeInput["type"] } : {}),
+      ...(typeof input.required === "boolean" ? { required: input.required } : {}),
+      ...(Object.hasOwn(input, "default") ? { default: input.default } : {}),
+    };
   });
 
   const stepIds = new Set<string>();
@@ -75,7 +81,7 @@ export function validateRecipe(value: unknown): RecipeDefinition {
       throw new RecipeValidationError(`步骤 ID“${step.id}”重复使用。`);
     }
     stepIds.add(step.id);
-    return step as RecipeStep;
+    return { id: step.id, tool: step.tool, arguments: step.arguments };
   });
 
   return {

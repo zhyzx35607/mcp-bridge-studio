@@ -70,6 +70,22 @@ export class RecipeDefinitionStore {
     });
   }
 
+  import(value: unknown): Promise<RecipeDefinition> {
+    return this.exclusive(async () => {
+      const candidate = isRecord(value) && value.id === undefined
+        ? { ...value, id: randomUUID() }
+        : value;
+      const imported = validateRunnableRecipe(candidate);
+      const recipes = await this.read();
+      if (recipes.some((recipe) => recipe.id === imported.id)) {
+        imported.id = randomUUID();
+      }
+      recipes.unshift(imported);
+      await this.write(recipes);
+      return cloneRecipe(imported);
+    });
+  }
+
   update(id: string, value: unknown): Promise<RecipeDefinition | undefined> {
     return this.exclusive(async () => {
       const recipes = await this.read();

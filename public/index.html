@@ -410,10 +410,13 @@
                 <button type="button" class="workflow-button secondary" id="new-recipe">新建</button>
                 <button type="button" class="workflow-button secondary" id="duplicate-recipe">复制</button>
                 <button type="button" class="workflow-button" id="save-recipe">保存配方</button>
+                <button type="button" class="workflow-button secondary" id="import-tool-recipe">导入 JSON</button>
+                <input type="file" id="tool-recipe-file" accept="application/json,.json" class="visually-hidden" />
                 <button type="button" class="workflow-button secondary" id="export-recipe">导出 JSON</button>
               </div>
             </header>
             <div class="workflow-notice hidden" id="tool-recipe-notice" role="status"></div>
+            <p class="workflow-help">配方文件只包含配方定义，不包含 MCP 连接凭据或调用结果。固定参数和默认输入值会随文件导出；请先将敏感值改为必填的运行时输入且不设默认值。</p>
             <div class="workflow-layout">
               <div class="workflow-builder">
                 <section class="workflow-panel">
