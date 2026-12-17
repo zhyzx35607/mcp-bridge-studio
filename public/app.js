@@ -1594,13 +1594,13 @@ async function loadRecipes() {
     const payload = await api('/api/recipes');
     recipes = Array.isArray(payload.recipes) ? payload.recipes : [];
     renderRecipes();
-    const connection = activeProfile?.name ? `Using selected connection · ${activeProfile.name}` : 'Connect to an MCP server in Explorer to replay a recipe.';
+    const connection = activeProfile?.name ? `当前连接：${activeProfile.name}` : '请先在“工具浏览”中连接 MCP 服务器，再重放配方。';
     byId('recipe-connection').textContent = connection;
     showRecipeNotice('');
   } catch (error) {
     recipes = [];
     renderRecipes();
-    showRecipeNotice(error instanceof Error ? error.message : 'Could not load recipes.', true);
+    showRecipeNotice(error instanceof Error ? error.message : '读取配方列表失败。', true);
   }
 }
 
@@ -1611,9 +1611,9 @@ function renderRecipes() {
     const empty = document.createElement('div');
     empty.className = 'recipe-empty';
     const title = document.createElement('h3');
-    title.textContent = 'No recipes saved yet';
+    title.textContent = '还没有保存的配方';
     const copy = document.createElement('p');
-    copy.textContent = 'Choose a tool in Explorer, enter example values, and save it as a recipe.';
+    copy.textContent = '请先在“工具浏览”中选择工具并填写参数，再点击“保存为配方”。';
     empty.append(title, copy);
     library.append(empty);
     return;
@@ -1622,6 +1622,7 @@ function renderRecipes() {
 }
 
 function makeRecipeCard(recipe) {
+  const lastRun = recipe.lastRun;
   const card = document.createElement('article');
   card.className = 'recipe-card';
   card.dataset.recipeId = recipe.id;
@@ -1637,7 +1638,7 @@ function makeRecipeCard(recipe) {
   const exportButton = document.createElement('button');
   exportButton.type = 'button';
   exportButton.className = 'workflow-button secondary recipe-export';
-  exportButton.textContent = 'Export JSON';
+  exportButton.textContent = '导出 JSON';
   exportButton.addEventListener('click', () => void exportRecipe(recipe));
   heading.append(titleGroup, exportButton);
 
@@ -1646,7 +1647,7 @@ function makeRecipeCard(recipe) {
   if (!recipe.variables?.length) {
     const note = document.createElement('p');
     note.className = 'recipe-no-inputs';
-    note.textContent = 'This tool has no editable inputs.';
+    note.textContent = '此工具没有可编辑的输入参数。';
     inputs.append(note);
   }
   for (const variable of recipe.variables ?? []) {
@@ -1658,7 +1659,10 @@ function makeRecipeCard(recipe) {
     value.dataset.recipeInput = variable.name;
     value.rows = Array.isArray(variable.exampleValue) || isPlainObject(variable.exampleValue) ? 3 : 1;
     value.spellcheck = false;
-    value.value = JSON.stringify(variable.exampleValue, null, 2);
+    const inputValue = lastRun?.inputs && Object.hasOwn(lastRun.inputs, variable.name)
+      ? lastRun.inputs[variable.name]
+      : variable.exampleValue;
+    value.value = JSON.stringify(inputValue, null, 2);
     field.append(label, value);
     inputs.append(field);
   }
@@ -1668,43 +1672,48 @@ function makeRecipeCard(recipe) {
   const run = document.createElement('button');
   run.type = 'button';
   run.className = 'workflow-button recipe-run';
-  run.textContent = 'Replay recipe';
+  run.textContent = '重放配方';
   run.addEventListener('click', () => void replayRecipe(recipe, card, run));
   actions.append(run);
 
-  const lastRun = recipe.lastRun;
   const resultSection = document.createElement('section');
   resultSection.className = 'recipe-last-run';
   const resultHeading = document.createElement('div');
   resultHeading.className = 'recipe-result-heading';
   const resultTitle = document.createElement('strong');
-  resultTitle.textContent = 'Last result';
+  resultTitle.textContent = '最近一次调用';
+  const status = document.createElement('span');
+  status.className = `recipe-run-status ${lastRun?.status === 'failed' ? 'failed' : lastRun?.status === 'success' ? 'success' : 'idle'}`;
+  status.textContent = lastRun?.status === 'failed' ? '调用失败' : lastRun?.status === 'success' ? '调用成功' : '尚未运行';
   const executed = document.createElement('time');
   executed.className = 'recipe-executed-at';
   if (lastRun?.executedAt) {
     executed.dateTime = lastRun.executedAt;
     executed.textContent = new Date(lastRun.executedAt).toLocaleString();
   } else {
-    executed.textContent = 'Not run yet';
+    executed.textContent = '尚未运行';
   }
-  resultHeading.append(resultTitle, executed);
+  resultHeading.append(resultTitle, status, executed);
   const result = document.createElement('pre');
   result.className = 'recipe-last-result';
-  result.textContent = lastRun ? JSON.stringify(lastRun.result, null, 2) : 'Replay this recipe to see its result.';
+  result.textContent = lastRun
+    ? (lastRun.result !== undefined ? JSON.stringify(lastRun.result, null, 2) : lastRun.error || '工具未返回结果。')
+    : '重放配方后，调用结果会显示在这里。';
+  if (lastRun?.status === 'failed') result.classList.add('error');
   resultSection.append(resultHeading, result);
   if (lastRun?.request) {
     const requestDetails = document.createElement('details');
     requestDetails.className = 'recipe-request-details';
     const summary = document.createElement('summary');
-    summary.textContent = 'JSON-RPC request';
+    summary.textContent = 'JSON-RPC 请求';
     const request = document.createElement('pre');
     request.className = 'recipe-request';
     request.textContent = JSON.stringify(lastRun.request, null, 2);
     const copyRequest = document.createElement('button');
     copyRequest.type = 'button';
     copyRequest.className = 'copy-button recipe-copy-request';
-    copyRequest.textContent = 'Copy request';
-    copyRequest.addEventListener('click', () => void copyText(request.textContent, copyRequest, 'Copy request'));
+    copyRequest.textContent = '复制请求';
+    copyRequest.addEventListener('click', () => void copyText(request.textContent, copyRequest, '复制请求'));
     requestDetails.append(summary, request, copyRequest);
     resultSection.append(requestDetails);
   }
@@ -1712,8 +1721,8 @@ function makeRecipeCard(recipe) {
     const copyResult = document.createElement('button');
     copyResult.type = 'button';
     copyResult.className = 'copy-button recipe-copy-result';
-    copyResult.textContent = 'Copy result';
-    copyResult.addEventListener('click', () => void copyText(result.textContent, copyResult, 'Copy result'));
+    copyResult.textContent = '复制结果';
+    copyResult.addEventListener('click', () => void copyText(result.textContent, copyResult, '复制结果'));
     resultSection.append(copyResult);
   }
   card.append(heading, inputs, actions, resultSection);
@@ -1729,7 +1738,7 @@ function readRecipeInputs(card, recipe) {
       inputs[variable.name] = JSON.parse(control.value);
     } catch {
       control.focus();
-      throw new Error(`Enter valid JSON for “${variable.name}”. Use double quotes around text values.`);
+      throw new Error(`“${variable.name}”不是有效的 JSON。文本值请使用双引号。`);
     }
   }
   return inputs;
@@ -1740,34 +1749,48 @@ async function replayRecipe(recipe, card, button) {
   try {
     inputs = readRecipeInputs(card, recipe);
   } catch (error) {
-    showRecipeNotice(error instanceof Error ? error.message : 'Check the recipe inputs.', true);
+    showRecipeNotice(error instanceof Error ? error.message : '请检查配方输入。', true);
     return;
   }
   button.disabled = true;
-  button.textContent = 'Replaying…';
+  button.textContent = '正在重放…';
   showRecipeNotice('');
   try {
-    const payload = await api(`/api/recipes/${encodeURIComponent(recipe.id)}/replay`, {
+    const response = await fetch(`/api/recipes/${encodeURIComponent(recipe.id)}/replay`, {
       method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ inputs }),
     });
+    const payload = await response.json().catch(() => ({}));
     const updated = payload.recipe ?? {
       ...recipe,
       lastRun: {
-        executedAt: payload.executedAt,
-        arguments: payload.arguments,
-        request: payload.request,
-        result: payload.result,
+        ...(payload.executedAt ? { executedAt: payload.executedAt } : {}),
+        arguments: payload.arguments ?? {},
+        request: payload.request ?? {},
+        ...(Object.hasOwn(payload, 'result') ? { result: payload.result } : {}),
+        status: payload.success === false || !response.ok ? 'failed' : 'success',
+        ...((payload.error || payload.message) ? { error: payload.error || payload.message } : {}),
       },
     };
     recipes = recipes.map((entry) => entry.id === recipe.id ? updated : entry);
     renderRecipes();
-    showRecipeNotice(`Replayed “${recipe.name}”.`);
+    const renderedCard = [...byId('recipe-library').querySelectorAll('.recipe-card')]
+      .find((entry) => entry.dataset.recipeId === recipe.id);
+    for (const variable of recipe.variables ?? []) {
+      const control = renderedCard?.querySelector(`[data-recipe-input="${CSS.escape(variable.name)}"]`);
+      if (control && Object.hasOwn(inputs, variable.name)) control.value = JSON.stringify(inputs[variable.name], null, 2);
+    }
+    if (!response.ok || payload.success === false) {
+      showRecipeNotice(payload.error || payload.message || `配方“${recipe.name}”运行失败。`, true);
+    } else {
+      showRecipeNotice(`配方“${recipe.name}”运行成功。`);
+    }
   } catch (error) {
-    showRecipeNotice(error instanceof Error ? error.message : 'Could not replay this recipe.', true);
+    showRecipeNotice(error instanceof Error ? `配方运行失败：${error.message}` : '配方运行失败。', true);
   } finally {
     button.disabled = false;
-    button.textContent = 'Replay recipe';
+    button.textContent = '重放配方';
   }
 }
 
@@ -1781,9 +1804,9 @@ async function exportRecipe(recipe) {
     link.download = `${recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'recipe'}.json`;
     link.click();
     URL.revokeObjectURL(url);
-    showRecipeNotice(`Exported “${recipe.name}”.`);
+    showRecipeNotice(`已导出配方“${recipe.name}”。`);
   } catch (error) {
-    showRecipeNotice(error instanceof Error ? error.message : 'Could not export this recipe.', true);
+    showRecipeNotice(error instanceof Error ? error.message : '导出配方失败。', true);
   }
 }
 
@@ -1795,7 +1818,7 @@ function openRecipeCreateDialog() {
   const container = byId('recipe-create-variables');
   container.replaceChildren();
   byId('recipe-create-error').textContent = '';
-  byId('recipe-create-name').value = `${selectedTool.name} recipe`;
+  byId('recipe-create-name').value = `${selectedTool.name} 配方`;
   for (const [argument, exampleValue] of Object.entries(args)) {
     const row = document.createElement('div');
     row.className = 'recipe-variable-row';
@@ -1805,7 +1828,7 @@ function openRecipeCreateDialog() {
     argumentLabel.textContent = argument;
     const variableName = document.createElement('label');
     variableName.className = 'workflow-field';
-    variableName.append(document.createTextNode('Variable name'));
+    variableName.append(document.createTextNode('变量名称'));
     const nameInput = document.createElement('input');
     nameInput.dataset.variableName = '';
     nameInput.value = argument;
@@ -1813,7 +1836,7 @@ function openRecipeCreateDialog() {
     variableName.append(nameInput);
     const example = document.createElement('label');
     example.className = 'workflow-field';
-    example.append(document.createTextNode('Example value · JSON'));
+    example.append(document.createTextNode('示例值 · JSON'));
     const exampleInput = document.createElement('textarea');
     exampleInput.dataset.exampleValue = '';
     exampleInput.rows = isPlainObject(exampleValue) || Array.isArray(exampleValue) ? 3 : 1;
@@ -1834,10 +1857,10 @@ async function saveRecipe(event) {
   const argumentTemplate = {};
   const names = new Set();
   try {
-    if (!name) throw new Error('Enter a name for this recipe.');
+    if (!name) throw new Error('请输入配方名称。');
     for (const row of rows) {
       const variableName = row.querySelector('[data-variable-name]').value.trim();
-      if (!variableName || names.has(variableName)) throw new Error('Variable names must be unique and non-empty.');
+      if (!variableName || names.has(variableName)) throw new Error('变量名称不能为空且不能重复。');
       names.add(variableName);
       const exampleValue = JSON.parse(row.querySelector('[data-example-value]').value);
       variables.push({ name: variableName, exampleValue });
@@ -1850,9 +1873,9 @@ async function saveRecipe(event) {
     byId('recipe-create-dialog').close();
     activateRecipeView(false);
     await loadRecipes();
-    showRecipeNotice(`Saved “${payload.recipe?.name ?? name}”.`);
+    showRecipeNotice(`已保存配方“${payload.recipe?.name ?? name}”。`);
   } catch (error) {
-    byId('recipe-create-error').textContent = error instanceof Error ? error.message : 'Could not save this recipe.';
+    byId('recipe-create-error').textContent = error instanceof Error ? error.message : '保存配方失败。';
   }
 }
 
@@ -1864,9 +1887,9 @@ async function importRecipe(file) {
       body: JSON.stringify({ recipe }),
     });
     await loadRecipes();
-    showRecipeNotice(`Imported “${payload.recipe?.name ?? recipe.name}”.`);
+    showRecipeNotice(`已导入配方“${payload.recipe?.name ?? recipe.name}”。`);
   } catch (error) {
-    showRecipeNotice(error instanceof Error ? `Could not import recipe: ${error.message}` : 'Could not import this recipe.', true);
+    showRecipeNotice(error instanceof Error ? `导入配方失败：${error.message}` : '导入配方失败。', true);
   } finally {
     byId('recipe-file').value = '';
   }

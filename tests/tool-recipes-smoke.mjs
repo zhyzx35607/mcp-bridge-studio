@@ -111,7 +111,7 @@ try {
   await card.locator("pre.recipe-last-result").getByText("Good day, Ada.").waitFor();
   assert.ok(await card.locator("time.recipe-executed-at").getAttribute("datetime"), "the card renders the execution timestamp");
   assert.ok((await card.locator("pre.recipe-request").textContent()).includes('"method": "tools/call"'), "the card shows copyable JSON-RPC output");
-  assert.ok(await card.getByRole("button", { name: /copy/i }).count(), "the request output has a copy control");
+  assert.ok(await card.locator(".recipe-copy-request").count(), "the request output has a copy control");
 
   const downloadPromise = page.waitForEvent("download");
   await card.locator(".recipe-export").click();

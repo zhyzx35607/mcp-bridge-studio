@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && npm run build && npm run test:workflow && npm run test:tool-recipes && node --import tsx tests/tool-recipes-store-smoke.mjs && npm run test:protocol && npm run test:playground && npm run test:mcp-client-config && npm run smoke:mcp-client-config && npm run smoke:connections && npm run smoke:connection-health && npm run test:server-import-parser && npm run smoke:server-import && node tests/openapi-import-smoke.mjs && npm run test:tool-catalog && npm run test:tool-catalog-diff && npm run test:tool-form-presets-store && npm run test:tool-call-presets-store && npm run test:tool-result-table-data && npm run test:artifact-gallery && npm run test:resource-packs-exports",
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
-    "test:tool-recipes": "node --import tsx tests/tool-recipes.test.mjs",
+    "test:tool-recipes": "node --import tsx tests/tool-recipes.test.mjs && node --import tsx tests/tool-recipes-api-smoke.mjs",
     "test:protocol": "node tests/protocol-smoke.mjs",
     "test:mcp-client-config": "node --import tsx tests/mcp-client-config.test.mjs",
     "smoke:connections": "node tests/connection-collection-smoke.mjs",
@@ -61,7 +61,8 @@
     "smoke:prompt-templates": "node scripts/smoke-prompt-templates.mjs",
     "smoke:prompt-resource-browser": "node --import tsx scripts/smoke_prompt_resource_browser.ts",
     "recipes": "node src/tool_recipes/cli.mjs",
-    "smoke:tool-recipes": "node scripts/smoke-tool-recipes.mjs"
+    "smoke:tool-recipes": "node scripts/smoke-tool-recipes.mjs",
+    "smoke:call-recipes": "node scripts/smoke_call_recipes.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

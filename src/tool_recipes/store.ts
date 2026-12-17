@@ -9,9 +9,12 @@ export type RecipeVariable = {
 
 export type ToolRecipeRun = {
   executedAt: string;
+  inputs?: Record<string, unknown>;
   arguments: Record<string, unknown>;
   request: unknown;
-  result: unknown;
+  result?: unknown;
+  status?: "success" | "failed";
+  error?: string;
 };
 
 export type ToolRecipe = {
@@ -45,13 +48,13 @@ function cloneJson<T>(value: T, label: string): T {
   try {
     return JSON.parse(JSON.stringify(value)) as T;
   } catch {
-    throw new Error(`${label} must contain only JSON values.`);
+    throw new Error(`${label} 只能包含 JSON 值。`);
   }
 }
 
 function validateName(value: unknown, label: string): string {
   if (typeof value !== "string" || value.trim() === "") {
-    throw new Error(`${label} must be a non-empty string.`);
+    throw new Error(`${label}不能为空。`);
   }
   return value.trim();
 }
@@ -76,66 +79,80 @@ function validateArguments(value: unknown, label: string): Record<string, unknow
 }
 
 export function validateToolRecipe(value: unknown): ToolRecipe {
-  if (!isRecord(value)) throw new Error("Recipe must be a JSON object.");
-  if (value.schemaVersion !== 1) throw new Error("Unsupported recipe schemaVersion.");
+  if (!isRecord(value)) throw new Error("工具配方必须是 JSON 对象。");
+  if (value.schemaVersion !== 1) throw new Error("不支持此工具配方版本。");
 
   const variablesValue = value.variables;
-  if (!Array.isArray(variablesValue)) throw new Error("Recipe variables must be an array.");
+  if (!Array.isArray(variablesValue)) throw new Error("工具配方变量必须是数组。");
   const variables = variablesValue.map((item) => {
     if (!isRecord(item) || !("exampleValue" in item)) {
-      throw new Error("Each recipe variable needs a name and exampleValue.");
+      throw new Error("每个配方变量都必须包含名称和示例值。");
     }
     return {
-      name: validateName(item.name, "Variable name"),
-      exampleValue: cloneJson(item.exampleValue, "Variable exampleValue"),
+      name: validateName(item.name, "变量名称"),
+      exampleValue: cloneJson(item.exampleValue, "变量示例值"),
     };
   });
   const variableNames = new Set<string>();
   for (const variable of variables) {
-    if (variableNames.has(variable.name)) throw new Error(`Duplicate recipe variable "${variable.name}".`);
+    if (variableNames.has(variable.name)) throw new Error(`配方变量“${variable.name}”重复。`);
     variableNames.add(variable.name);
   }
 
-  const argumentTemplate = validateArguments(value.argumentTemplate, "Recipe argumentTemplate");
+  const argumentTemplate = validateArguments(value.argumentTemplate, "配方参数模板");
   const references = new Set<string>();
   collectVariables(argumentTemplate, references);
   for (const reference of references) {
-    if (!variableNames.has(reference)) throw new Error(`Recipe references unknown variable "${reference}".`);
+    if (!variableNames.has(reference)) throw new Error(`配方引用了未声明的变量“${reference}”。`);
   }
   for (const variable of variableNames) {
-    if (!references.has(variable)) throw new Error(`Recipe variable "${variable}" is not used in argumentTemplate.`);
+    if (!references.has(variable)) throw new Error(`配方变量“${variable}”未在参数模板中使用。`);
   }
 
   let connection: ToolRecipe["connection"];
   if (value.connection !== undefined) {
-    if (!isRecord(value.connection)) throw new Error("Recipe connection must be a JSON object.");
+    if (!isRecord(value.connection)) throw new Error("配方连接信息必须是 JSON 对象。");
     connection = {};
-    if (value.connection.id !== undefined) connection.id = validateName(value.connection.id, "Connection id");
-    if (value.connection.name !== undefined) connection.name = validateName(value.connection.name, "Connection name");
+    if (value.connection.id !== undefined) connection.id = validateName(value.connection.id, "连接标识");
+    if (value.connection.name !== undefined) connection.name = validateName(value.connection.name, "连接名称");
   }
 
   let lastRun: ToolRecipeRun | undefined;
   if (value.lastRun !== undefined) {
     if (!isRecord(value.lastRun) || !isRecord(value.lastRun.arguments)) {
-      throw new Error("Recipe lastRun must include an arguments object.");
+      throw new Error("配方上次运行记录必须包含参数对象。");
+    }
+    if (value.lastRun.inputs !== undefined && !isRecord(value.lastRun.inputs)) {
+      throw new Error("上次运行输入必须是 JSON 对象。");
     }
     lastRun = {
-      executedAt: validateName(value.lastRun.executedAt, "Last run timestamp"),
-      arguments: cloneJson(value.lastRun.arguments, "Last run arguments"),
-      request: cloneJson(value.lastRun.request, "Last run request"),
-      result: cloneJson(value.lastRun.result, "Last run result"),
+      executedAt: validateName(value.lastRun.executedAt, "上次运行时间"),
+      ...(value.lastRun.inputs !== undefined
+        ? { inputs: cloneJson(value.lastRun.inputs, "上次运行输入") }
+        : {}),
+      arguments: cloneJson(value.lastRun.arguments, "上次运行参数"),
+      request: cloneJson(value.lastRun.request, "上次运行请求"),
+      ...(Object.hasOwn(value.lastRun, "result")
+        ? { result: cloneJson(value.lastRun.result, "上次运行结果") }
+        : {}),
+      ...(value.lastRun.status === "success" || value.lastRun.status === "failed"
+        ? { status: value.lastRun.status }
+        : {}),
+      ...(typeof value.lastRun.error === "string" && value.lastRun.error.trim()
+        ? { error: value.lastRun.error }
+        : {}),
     };
   }
 
   const recipe: ToolRecipe = {
     schemaVersion: 1,
-    id: validateName(value.id, "Recipe id"),
-    name: validateName(value.name, "Recipe name"),
-    tool: validateName(value.tool, "Tool name"),
+    id: validateName(value.id, "配方标识"),
+    name: validateName(value.name, "配方名称"),
+    tool: validateName(value.tool, "工具名称"),
     argumentTemplate,
     variables,
-    createdAt: validateName(value.createdAt, "Recipe createdAt"),
-    updatedAt: validateName(value.updatedAt, "Recipe updatedAt"),
+    createdAt: validateName(value.createdAt, "配方创建时间"),
+    updatedAt: validateName(value.updatedAt, "配方更新时间"),
     ...(connection ? { connection } : {}),
     ...(lastRun ? { lastRun } : {}),
   };
@@ -167,20 +184,34 @@ export function resolveRecipeArguments(
   suppliedInputs: unknown = {},
 ): Record<string, unknown> {
   const recipe = validateToolRecipe(recipeValue);
-  if (!isRecord(suppliedInputs)) throw new Error("Recipe inputs must be a JSON object.");
+  const values = resolveRecipeInputValues(recipe, suppliedInputs);
+  return substitute(recipe.argumentTemplate, values) as Record<string, unknown>;
+}
+
+export function resolveRecipeInputs(
+  recipeValue: ToolRecipe | unknown,
+  suppliedInputs: unknown = {},
+): Record<string, unknown> {
+  return resolveRecipeInputValues(validateToolRecipe(recipeValue), suppliedInputs);
+}
+
+function resolveRecipeInputValues(
+  recipe: ToolRecipe,
+  suppliedInputs: unknown,
+): Record<string, unknown> {
+  if (!isRecord(suppliedInputs)) throw new Error("配方输入必须是 JSON 对象。");
 
   const declared = new Set(recipe.variables.map((variable) => variable.name));
   for (const name of Object.keys(suppliedInputs)) {
-    if (!declared.has(name)) throw new Error(`Unknown recipe input "${name}".`);
+    if (!declared.has(name)) throw new Error(`未知的配方输入“${name}”。 (Unknown recipe input)`);
   }
 
-  const values = Object.fromEntries(recipe.variables.map((variable) => [
+  return Object.fromEntries(recipe.variables.map((variable) => [
     variable.name,
     Object.prototype.hasOwnProperty.call(suppliedInputs, variable.name)
-      ? cloneJson(suppliedInputs[variable.name], `Recipe input "${variable.name}"`)
+      ? cloneJson(suppliedInputs[variable.name], `配方输入“${variable.name}”`)
       : variable.exampleValue,
   ]));
-  return substitute(recipe.argumentTemplate, values) as Record<string, unknown>;
 }
 
 export class RecipeStore {
@@ -200,7 +231,7 @@ export class RecipeStore {
   private async read(): Promise<ToolRecipe[]> {
     try {
       const parsed = JSON.parse(await readFile(this.file, "utf8")) as unknown;
-      if (!Array.isArray(parsed)) throw new Error("Stored recipes must be an array.");
+      if (!Array.isArray(parsed)) throw new Error("已保存的工具配方数据必须是数组。");
       return parsed.map(validateToolRecipe);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
