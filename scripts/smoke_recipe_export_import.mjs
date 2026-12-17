@@ -51,7 +51,7 @@ try {
   await sourcePage.locator("#save-as-recipe").waitFor({ state: "visible" });
   await sourcePage.locator("#save-as-recipe").click();
   await sourcePage.locator("#recipe-create-dialog").waitFor({ state: "visible" });
-  await sourcePage.locator("#recipe-create-name").fill("Fixture greeting");
+  await sourcePage.locator("#recipe-create-name").fill("问候配方");
   await sourcePage.locator('#recipe-create-variables .recipe-variable-row[data-argument="name"] [data-variable-name]').fill("recipient");
   await sourcePage.locator('#recipe-create-variables .recipe-variable-row[data-argument="style"] [data-variable-name]').fill("greetingStyle");
   const saveResponsePromise = sourcePage.waitForResponse((response) =>
@@ -60,7 +60,7 @@ try {
   const saveResponse = await saveResponsePromise;
   assert.equal(saveResponse.status(), 201, `recipe save returned HTTP ${saveResponse.status()}`);
   const recipe = (await saveResponse.json()).recipe;
-  assert.equal(recipe.name, "Fixture greeting");
+  assert.equal(recipe.name, "问候配方");
   assert.equal(recipe.tool, "compose_greeting");
 
   await sourcePage.locator("#recipes-tab").click();
@@ -75,11 +75,12 @@ try {
   const exportResponse = await exportResponsePromise;
   assert.ok(exportResponse.ok(), `recipe export returned HTTP ${exportResponse.status()}`);
   const apiExport = await exportResponse.json();
+  assert.equal(download.suggestedFilename(), "recipe.json", "a non-ASCII recipe name falls back to a valid filename");
   const exportPath = join(temporaryRoot, download.suggestedFilename());
   await download.saveAs(exportPath);
   const exported = JSON.parse(await readFile(exportPath, "utf8"));
   assert.deepEqual(exported, apiExport, "the downloaded file matches the real export API response");
-  assert.equal(exported.name, "Fixture greeting");
+  assert.equal(exported.name, "问候配方");
   assert.equal(exported.tool, "compose_greeting");
   assert.deepEqual(exported.argumentTemplate, {
     name: { $variable: "recipient" },

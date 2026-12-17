@@ -1801,7 +1801,8 @@ async function exportRecipe(recipe) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'recipe'}.json`;
+    const filename = recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recipe';
+    link.download = `${filename}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showRecipeNotice(`已导出配方“${recipe.name}”。`);
