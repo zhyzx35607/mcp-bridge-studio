@@ -42,6 +42,7 @@
     "smoke:tool-catalog-diff": "node tests/tool-catalog-diff-smoke.mjs",
     "smoke:tool-favorites": "node tests/tool-favorites-browser-smoke.mjs",
     "smoke:tool-call-history": "node --import tsx tests/tool-call-history-smoke.mjs",
+    "smoke:saved-tool-inputs": "node scripts/smoke_saved_tool_inputs.mjs",
     "smoke:tool-chains": "node scripts/smoke-tool-chains.mjs",
     "smoke:tool-workflows": "node tests/tool-workflows-e2e-smoke.mjs",
     "smoke:tool-batch": "node tests/tool-batch-browser-smoke.mjs",

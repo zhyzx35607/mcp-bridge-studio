@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const scratchRoot = resolve(projectRoot, ".tmp");
+const scratchRoot = resolve(process.env.TMPDIR || tmpdir());
 await mkdir(scratchRoot, { recursive: true });
 const appDirectory = await mkdtemp(resolve(scratchRoot, "tool-form-presets-e2e-"));
 const serverId = "tool-form-presets-e2e";
@@ -64,6 +65,13 @@ try {
 
   const form = page.locator(".tool-catalog-input-form");
   await form.waitFor({ state: "visible" });
+  const presetStorageHint = form.locator(".tool-form-presets .tool-form-preset-status").first();
+  await presetStorageHint.waitFor({ state: "visible" });
+  assert.equal(
+    (await presetStorageHint.textContent())?.trim(),
+    "预设文件位于应用启动时的工作目录下：.tmp/tool-form-presets.json。",
+    "工具详情说明命名参数预设保存在应用启动工作目录下的本地文件",
+  );
   const field = (path) => form.locator(`[data-field="${path}"]`);
   await field("text").fill("参数预设回归");
   await field("count").fill("12");
