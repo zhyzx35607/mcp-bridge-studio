@@ -339,6 +339,10 @@ select.field-control { padding-right: 28px; color: #dce3dc; }
 .tool-snippets { padding: 12px 14px 14px; border-top: 1px solid #29312b; background: #171d19; }
 .tool-snippets-heading { margin-bottom: 9px; }
 .tool-snippets-heading p { margin: 4px 0 0; color: #89968b; font: 9px/1.5 'DM Mono', monospace; }
+.tool-call-markdown-preview { padding: 10px 14px 12px; border-top: 1px solid #29312b; background: #171d19; }
+.tool-call-markdown-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.tool-call-markdown-heading h4 { margin: 3px 0 0; color: #c9d6c7; font: 500 10px 'DM Mono', monospace; }
+.tool-call-markdown-content { max-height: 180px; margin: 0; padding: 8px 9px; overflow: auto; color: #b9c9b5; border: 1px solid #2e3a30; border-radius: 5px; background: #101512; font: 8px/1.55 'DM Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 #curl-export-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tool-snippet-tabs { display: flex; align-items: center; gap: 5px; margin-bottom: 7px; }
 .tool-snippet-tab { padding: 5px 9px; color: #89968b; border: 1px solid transparent; border-radius: 4px; background: transparent; font: 9px 'DM Mono', monospace; cursor: pointer; }

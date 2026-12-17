@@ -1,5 +1,6 @@
 import { createPromptTemplatesUI } from '/prompt-templates-ui/index.js';
 import { createToolResultTable } from '/tool-result-table/ui.js';
+import { buildToolCallMarkdown } from '/tool-call-markdown.js';
 
 const byId = (id) => document.getElementById(id);
 const list = byId('tool-list');
@@ -31,6 +32,7 @@ let selectedResource = null;
 let lastOutput = '';
 let lastRequest = '';
 let lastToolCall = null;
+let currentToolCallMarkdown = '';
 let rawResult = '';
 let currentToolSnippets = null;
 let currentCurlExport = null;
@@ -2112,6 +2114,7 @@ function setResultState(state, label) {
 }
 
 function resetResult() {
+  lastToolCall = null;
   setResultState('', '等待中');
   byId('result-kind').textContent = '暂无结果';
   byId('record-tool-step').disabled = true;
@@ -2123,6 +2126,7 @@ function resetResult() {
   byId('curl-command-code').textContent = '';
   byId('curl-export-description').textContent = '';
   currentCurlExport = null;
+  showToolCallMarkdown(null);
   byId('request-details').classList.add('hidden');
   byId('result-duration').textContent = '';
   lastOutput = '';
@@ -2134,6 +2138,36 @@ function resetResult() {
   showToolSnippets(null);
   byId('result-content').innerHTML = '<div class="result-placeholder"><div class="terminal-mark">&gt;_</div><p>运行工具后将在这里显示结果。</p><span>支持文本、图片和音频</span></div>';
 }
+
+function showToolCallMarkdown(call) {
+  const section = byId('tool-call-markdown-preview');
+  const content = byId('tool-call-markdown-content');
+  if (!call) {
+    currentToolCallMarkdown = '';
+    content.textContent = '';
+    section.classList.add('hidden');
+    return;
+  }
+  currentToolCallMarkdown = buildToolCallMarkdown(call);
+  content.textContent = currentToolCallMarkdown;
+  section.classList.remove('hidden');
+}
+
+byId('download-tool-call-markdown').addEventListener('click', () => {
+  if (!currentToolCallMarkdown) return;
+  const slug = (value) => String(value || 'mcp-call')
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'mcp-call';
+  const filename = `mcp-${slug(lastToolCall?.serviceName)}-${slug(lastToolCall?.toolName)}.md`;
+  const url = URL.createObjectURL(new Blob([currentToolCallMarkdown], { type: 'text/markdown;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 function updateSnippetLanguageButtons() {
   document.querySelectorAll('#tool-snippet-export [data-snippet-language]').forEach((tab) => {
@@ -2444,6 +2478,7 @@ async function runTool(event) {
       renderGallery();
       const result = payload.result ?? payload;
       lastToolCall = {
+        serviceName: activeProfile?.name || 'MCP 服务',
         toolName,
         arguments: structuredClone(parsed.arguments),
         result,
@@ -2451,6 +2486,12 @@ async function runTool(event) {
         durationMs: payload.durationMs ?? 0,
         isError: result?.isError === true,
       };
+      showToolCallMarkdown({
+        serviceName: lastToolCall.serviceName,
+        toolName,
+        input: lastToolCall.arguments,
+        result,
+      });
       renderResult(result, payload.request, payload.durationMs ?? 0, callArtifacts, callMedia, payload.snippets, payload.curlExport);
       byId('record-tool-step').disabled = false;
       addRecentCall({ name: toolName, durationMs: payload.durationMs ?? 0 });
@@ -2468,9 +2509,22 @@ async function runTool(event) {
     const pre = document.createElement('pre');
     pre.className = 'output-text output-error';
     const detail = error instanceof Error ? error.message : '';
-    pre.textContent = detail ? `工具调用失败：${detail}` : '工具调用失败，请检查参数和服务器状态后重试。';
+    const errorMessage = detail ? `工具调用失败：${detail}` : '工具调用失败，请检查参数和服务器状态后重试。';
+    pre.textContent = errorMessage;
     block.append(label, pre);
     content.append(block);
+    lastToolCall = {
+      serviceName: activeProfile?.name || 'MCP 服务',
+      toolName,
+      arguments: structuredClone(parsed.arguments),
+      error: errorMessage,
+    };
+    showToolCallMarkdown({
+      serviceName: lastToolCall.serviceName,
+      toolName,
+      input: lastToolCall.arguments,
+      error: errorMessage,
+    });
     byId('result-kind').textContent = '工具调用失败';
     lastOutput = pre.textContent;
     byId('result-duration').textContent = '';
