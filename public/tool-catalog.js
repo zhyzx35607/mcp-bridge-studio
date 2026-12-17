@@ -754,6 +754,30 @@ function exampleValue(tool, name, schema) {
   return '示例';
 }
 
+function jsonTemplateValue(schema = {}, fallbackValue) {
+  let value = fallbackValue;
+  if (Object.hasOwn(schema, 'default')) value = schema.default;
+  else if (Object.hasOwn(schema, 'example')) value = schema.example;
+  else if (Array.isArray(schema.examples) && schema.examples.length) value = schema.examples[0];
+  else if (Array.isArray(schema.enum) && schema.enum.length) value = schema.enum[0];
+  const type = humanType(schema);
+  if (type === 'object') {
+    const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    return Object.fromEntries(schemaProperties(schema).map(([name, propertySchema]) => [name, jsonTemplateValue(propertySchema, source[name])]));
+  }
+  if (value !== undefined) return value;
+  if (type === 'string' || type === 'choice') return '示例';
+  if (type === 'number' || type === 'integer') return 1;
+  if (type === 'boolean') return true;
+  if (type === 'null') return null;
+  if (type === 'array') return [];
+  return {};
+}
+
+function jsonInputTemplate(schema = {}) {
+  return jsonTemplateValue(schema, {});
+}
+
 function createInput(tool, name, schema, required, initialValue, path = [name], includeDefaults = true) {
   const heading = document.createElement('span');
   heading.className = 'tool-catalog-field-heading';
@@ -1509,7 +1533,13 @@ function renderDetail() {
   label.textContent = '输入结构';
   const summary = document.createElement('span');
   summary.textContent = properties.length ? `${properties.length} 个输入` : '无需输入';
-  argsHeader.append(label, summary);
+  const copyTemplate = document.createElement('button');
+  copyTemplate.type = 'button';
+  copyTemplate.className = 'text-button';
+  copyTemplate.dataset.copyJsonTemplate = '';
+  copyTemplate.textContent = '复制 JSON 模板';
+  copyTemplate.addEventListener('click', () => copyText(JSON.stringify(jsonInputTemplate(schema), null, 2), copyTemplate));
+  argsHeader.append(label, summary, copyTemplate);
   fields.append(argsHeader);
   if (!properties.length) {
     const note = document.createElement('p');

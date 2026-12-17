@@ -35,6 +35,7 @@
     "test:playground": "node tests/connection-playground-smoke.mjs",
     "test:tool-catalog": "node --import tsx tests/tool-catalog.test.mjs",
     "smoke:tool-catalog": "node tests/tool-catalog-browser-smoke.mjs",
+    "smoke:tool-catalog-search": "node scripts/smoke_mcp_tool_catalog_search.mjs",
     "test:tool-catalog-diff": "node --import tsx tests/tool-catalog-diff.test.mjs",
     "smoke:tool-catalog-diff": "node tests/tool-catalog-diff-smoke.mjs",
     "smoke:tool-favorites": "node tests/tool-favorites-browser-smoke.mjs",
