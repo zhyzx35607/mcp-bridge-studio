@@ -15,6 +15,17 @@ jobs:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -63,6 +74,7 @@ jobs:
       - run: npm run test:playground
       - run: npm run smoke:live-tool-runner
       - run: npm run smoke:tool-playground
+      - run: node scripts/smoke_current_head_ci_recovery.mjs
       - run: node scripts/smoke_mcp_tool_playground.mjs
       - run: npm run smoke:connections
       - run: npm run smoke:connection-health

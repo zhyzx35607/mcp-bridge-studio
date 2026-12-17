@@ -419,6 +419,7 @@ node scripts/smoke_call_recipes.mjs
 | 浏览器连接 Streamable HTTP 并调用本地 MCP 工具 | `npm run smoke:live-tool-runner` |
 | 网页工具工作台真实调用、结果展示与示例复制 | `npm run smoke:tool-playground` |
 | 工具输入保留、重复调用与 MCP 工具错误后的恢复 | `npm run smoke:tool-playground-recovery` |
+| 当前提交的真实 MCP 工具目录错误结果展示与恢复 | `node scripts/smoke_current_head_ci_recovery.mjs` |
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 工具详情中的 Python、TypeScript MCP SDK 调用示例与复制 | `npm run smoke:mcp-tool-call-example` |
@@ -468,6 +469,8 @@ PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts"
 npm run smoke:prompt-resource-browser
 ```
 
-### 工具目录 CI 故障记录
+### 当前提交 CI 故障与恢复验证
 
-官方运行 `50070029116` 的公开信息显示失败步骤为 `npm run smoke:tool-catalog`，但当前环境无法读取该运行的详细日志，因此不能确认失败断言及官方根因。检查代码时发现，示例复制按钮的“已复制”状态仅持续 900 毫秒，原测试在点击返回后才开始等待该短暂状态；现改为点击前注册等待，避免慢速调度时漏掉提示，剪贴板内容断言保持不变。已在本地通过该真实浏览器冒烟；最终提交的官方检查状态仍需在推送后核对。
+官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
+
+运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。
