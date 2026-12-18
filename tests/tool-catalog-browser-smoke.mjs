@@ -77,7 +77,11 @@ try {
   await page.locator("#profile-command").fill(process.execPath);
   await page.locator("#profile-args").fill(secondServer);
   await page.locator("#profile-cwd").fill(projectRoot);
+  const saveProfileResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/connections") && response.request().method() === "POST");
   await page.locator("#save-profile").click();
+  const saveProfileResponse = await saveProfileResponsePromise;
+  assert.ok(saveProfileResponse.ok(), `saving the second example profile returned HTTP ${saveProfileResponse.status()}`);
 
   const profilesResponse = await fetch(`${baseUrl}/api/playground/profiles`);
   const profilesPayload = await profilesResponse.json();
