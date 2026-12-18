@@ -509,7 +509,9 @@ npm run smoke:prompt-resource-browser
 
 ### 当前提交 CI 故障与恢复验证
 
-GitHub Actions 运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`，首个失败步骤是 `npm run smoke:tool-catalog`。该步骤的具体失败断言仍待日志核实。[查看运行记录](https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50143282982)
+GitHub Actions 运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`，最终状态为 `completed`、结论为 `failure`，失败步骤为 `npm run smoke:tool-catalog`。[查看运行记录](https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50143282982) 该运行的匿名页面没有提供测试日志，因此无法确认当时具体失败的是哪条断言。检查源码后可确认浏览器测试有两处异步就绪竞态：点击保存连接后，前端还要完成 POST 和配置刷新才显示成功提示；若在该流程结束前查询配置 API，测试可能读到保存前的列表。工具详情 SDK 预览也会先显示占位容器，再异步生成连接说明；只等待容器可见时，`stdio` 尚未出现，立即断言会受时序影响。
+
+测试现在分别等待保存成功提示，以及 SDK 连接说明包含 `stdio`。这两个条件对应前端异步操作真正完成的可观察信号；原有后续 API、连接类型和 SDK 示例断言均保留，CI 工作流也未修改。
 
 安装 npm 依赖并准备 Chromium 后，从仓库根目录运行本地恢复检查。[依赖安装](#安装) · [浏览器冒烟检查](#浏览器冒烟检查)
 
@@ -525,14 +527,10 @@ node scripts/smoke_current_head_ci_recovery.mjs
 
 CI 在推送到 `main` 或拉取请求以 `main` 为目标分支时运行。拉取请求使用 `github.event.pull_request.head.sha`，推送使用 `github.sha`。工作流的 `Verify exact event head SHA` 步骤会核对检出的提交与事件指定的 SHA。[CI 工作流](.github/workflows/ci.yml)
 
-推送后，在待核对的提交上运行以下命令。需要登录 GitHub CLI。
+推送后，在待核对的提交上用恢复脚本查询指定 Actions 运行。需要先通过 `gh auth login` 登录；运行 ID 缺失、API 请求失败、提交 SHA 不完全一致、运行未完成或结论非 `success` 时，脚本均以非零状态退出。
 
 ```sh
-recovery_sha="$(git rev-parse HEAD)"
-gh api --method GET \
-  repos/zhyzx35607/mcp-bridge-studio/actions/workflows/ci.yml/runs \
-  -f "head_sha=$recovery_sha" \
-  --jq '.workflow_runs[] | {head_sha, event, head_branch, created_at, status, conclusion, html_url}'
+node scripts/smoke_current_head_ci_recovery.mjs --verify-actions-run <运行 ID>
 ```
 
-在输出中找到对应推送或拉取请求的最新运行，确认 `head_sha` 与目标 SHA 完全一致，再打开 `html_url` 核对各项必需检查。只有该次运行的 `status` 为 `completed`、`conclusion` 为 `success`，且所有必需检查均成功，才能确认官方 CI 已恢复。运行或必需检查缺失、仍在排队或执行中，或结论为其他状态时，恢复状态仍待确认。
+脚本输出 JSON 记录，其中 `head_sha` 是 Actions 运行的完整提交 SHA，`current_head_sha` 是执行时本地 `git rev-parse HEAD` 的完整结果；两者必须逐字节相同。记录同时包含 `status`、`conclusion` 和 `html_url`。只有该次运行的 `status` 为 `completed`、`conclusion` 为 `success`，且工作流必需检查均成功，才能确认官方 CI 已恢复。运行缺失、仍在排队或执行中，或结论为其他状态时，恢复状态仍待确认。
