@@ -2176,10 +2176,29 @@ function updateSnippetLanguageButtons() {
     tab.setAttribute('aria-selected', String(active));
   });
   const code = byId('tool-snippet-code');
-  code.textContent = currentToolSnippets?.[currentSnippetLanguage] || '';
-  code.setAttribute('aria-labelledby', currentSnippetLanguage === 'typescript'
-    ? 'snippet-language-typescript'
-    : 'snippet-language-python');
+  const snippet = currentToolSnippets?.[currentSnippetLanguage];
+  const nodejsUnsupportedReason = currentSnippetLanguage === 'nodejs'
+    ? currentToolSnippets?.nodejsUnsupportedReason
+    : '';
+  const nodejsUnavailable = currentSnippetLanguage === 'nodejs' && typeof snippet !== 'string';
+  code.textContent = typeof snippet === 'string' ? snippet : '';
+  code.classList.toggle('hidden', nodejsUnavailable);
+  byId('snippet-nodejs-unsupported').textContent = nodejsUnavailable
+    ? (typeof nodejsUnsupportedReason === 'string' && nodejsUnsupportedReason.trim()
+      ? nodejsUnsupportedReason
+      : '当前连接配置无法生成 Node.js 示例。请根据连接配置调整客户端代码后再试。')
+    : '';
+  byId('snippet-nodejs-unsupported').classList.toggle('hidden', !nodejsUnavailable);
+  const languageLabel = currentSnippetLanguage === 'typescript'
+    ? 'typescript'
+    : currentSnippetLanguage === 'nodejs' ? 'nodejs' : 'python';
+  code.setAttribute('aria-labelledby', `snippet-language-${languageLabel}`);
+  byId('copy-tool-snippet').classList.toggle('hidden', nodejsUnavailable);
+  byId('copy-tool-snippet').firstChild.textContent = snippetCopyLabel();
+}
+
+function snippetCopyLabel() {
+  return currentSnippetLanguage === 'nodejs' ? '复制 Node.js 示例 ' : '复制示例 ';
 }
 
 function showToolSnippets(snippets) {
@@ -3090,7 +3109,7 @@ document.querySelectorAll('#tool-snippet-export [data-snippet-language]').forEac
   });
 });
 byId('copy-tool-snippet').addEventListener('click', (event) => {
-  copyText(byId('tool-snippet-code').textContent, event.currentTarget, '复制示例 ', ['已复制 ', '复制失败 ']);
+  copyText(byId('tool-snippet-code').textContent, event.currentTarget, snippetCopyLabel(), ['已复制 ', '复制失败 ']);
 });
 byId('generate-curl-export').addEventListener('click', (event) => {
   const section = byId('curl-command-export');

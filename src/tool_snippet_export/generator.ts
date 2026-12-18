@@ -10,6 +10,8 @@ export type ToolSnippets = {
   python: string;
   typescript: string;
   connectionDescription: string;
+  nodejs?: string;
+  nodejsUnsupportedReason?: string;
 };
 
 const secretNames = new Set([
@@ -104,6 +106,10 @@ function pythonString(value: string): string {
   return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
 
+function javascriptString(value: string): string {
+  return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
 function pythonValue(value: unknown): string {
   if (value === null) return "None";
   if (value === true) return "True";
@@ -115,6 +121,107 @@ function pythonValue(value: unknown): string {
     return `{${Object.entries(value as Record<string, unknown>).map(([key, item]) => `${pythonString(key)}: ${pythonValue(item)}`).join(", ")}}`;
   }
   return "None";
+}
+
+function environmentSuffix(value: string): string {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toUpperCase() || "VALUE";
+}
+
+function uniqueEnvironmentName(prefix: string, value: string, used: Set<string>): string {
+  const base = `${prefix}_${environmentSuffix(value)}`;
+  let name = base;
+  let suffix = 2;
+  while (used.has(name)) name = `${base}_${suffix++}`;
+  used.add(name);
+  return name;
+}
+
+function nodejsSnippet(input: ToolSnippetInput, safeArgs: Record<string, unknown>): Pick<ToolSnippets, "nodejs" | "nodejsUnsupportedReason"> {
+  if (input.profile.transport !== "http") {
+    return {
+      nodejsUnsupportedReason: "Node.js 示例目前仅支持 Streamable HTTP；当前连接为 stdio，无法由该示例复现启动命令和环境配置。",
+    };
+  }
+
+  const endpoint = safeHttpEndpoint(input.profile.url);
+  const sourceUrl = new URL(input.profile.url);
+  const baseUrl = new URL(endpoint.url);
+  baseUrl.search = "";
+  baseUrl.hash = "";
+
+  const headers = Object.entries(input.profile.headers ?? {});
+  const seenHeaders = new Set<string>();
+  for (const [name, value] of headers) {
+    const normalizedName = name.toLowerCase();
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(value) || seenHeaders.has(normalizedName)) {
+      return {
+        nodejsUnsupportedReason: "Node.js 示例无法复现当前 HTTP 配置：请求头名称或值格式无效。",
+      };
+    }
+    seenHeaders.add(normalizedName);
+  }
+  if (endpoint.basicAuth && seenHeaders.has("authorization")) {
+    return {
+      nodejsUnsupportedReason: "Node.js 示例无法复现当前 HTTP 配置：URL Basic Auth 与 Authorization 请求头同时存在。",
+    };
+  }
+
+  const usedQueryEnvironmentNames = new Set<string>();
+  const queryParameters = [...sourceUrl.searchParams.keys()].map((name) => ({
+    name,
+    environmentName: uniqueEnvironmentName("MCP_QUERY", name, usedQueryEnvironmentNames),
+  }));
+  const headerEnvironmentNames = new Set<string>();
+  const headerAssignments = headers.map(([name]) => ({
+    name,
+    environmentName: uniqueEnvironmentName("MCP_HEADER", name, headerEnvironmentNames),
+  }));
+  const queryCode = queryParameters.length
+    ? `const queryParameters = ${JSON.stringify(queryParameters.map(({ name, environmentName }) => [name, environmentName]), null, 2)};\nfor (const [name, environmentName] of queryParameters) {\n  url.searchParams.append(name, requiredEnv(environmentName));\n}`
+    : "";
+  const authCode = endpoint.basicAuth
+    ? `const authUsername = requiredEnv("MCP_AUTH_USERNAME");\nconst authPassword = requiredEnv("MCP_AUTH_PASSWORD");\nheaders.set("Authorization", "Basic " + Buffer.from(authUsername + ":" + authPassword).toString("base64"));\n`
+    : "";
+  const headerCode = headerAssignments.map(({ name, environmentName }) =>
+    `headers.set(${javascriptString(name)}, requiredEnv(${javascriptString(environmentName)}));`).join("\n");
+  const requestOptions = endpoint.basicAuth || headerAssignments.length
+    ? ", { requestInit: { headers } }"
+    : "";
+  const safeToolName = javascriptString(input.toolName);
+  const nodeArguments = JSON.stringify(safeArgs, null, 2);
+
+  return {
+    nodejs: `// Install dependency: npm install @modelcontextprotocol/sdk
+// Required environment variables are read before connecting; set each named below.
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+function requiredEnv(name) {
+  const value = process.env[name];
+  if (value === undefined || value.length === 0) {
+    throw new Error("Missing required environment variable: " + name);
+  }
+  return value;
+}
+
+const url = new URL(${javascriptString(baseUrl.toString())});
+${queryCode ? `${queryCode}\n` : ""}const headers = new Headers();
+${authCode}${headerCode ? `${headerCode}\n` : ""}
+const client = new Client({ name: "mcp-client", version: "1.0.0" });
+const transport = new StreamableHTTPClientTransport(url${requestOptions});
+
+try {
+  await client.connect(transport);
+  const result = await client.callTool({ name: ${safeToolName}, arguments: ${nodeArguments} });
+  console.log(JSON.stringify(result, null, 2));
+} finally {
+  await client.close();
+}`,
+  };
 }
 
 function connectionConfig(profile: ConnectionProfile): { python: string; typescript: string; description: string } {
@@ -204,6 +311,7 @@ export function generateToolSnippets(input: ToolSnippetInput): ToolSnippets {
   const name = pythonString(input.toolName);
   const args = safeToolArguments(input.arguments) as Record<string, unknown>;
   const connection = connectionConfig(input.profile);
+  const nodejs = nodejsSnippet(input, args);
   const pythonArgs = pythonValue(args);
   const tsArgs = JSON.stringify(args, null, 2);
 
@@ -224,6 +332,7 @@ from mcp import ClientSession${connection.python.includes("MCP_AUTH_USERNAME") ?
 
   return {
     connectionDescription: connection.description,
+    ...nodejs,
     python: `# 安装依赖：pip install "mcp[cli]"
 import asyncio
 ${pythonConnectionImports}
