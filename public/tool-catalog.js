@@ -1627,7 +1627,10 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
   status.className = 'tool-form-preset-status';
   status.dataset.toolPresetStatus = '';
   status.setAttribute('role', 'status');
-  section.append(heading, controls, status);
+  const storageHint = document.createElement('span');
+  storageHint.className = 'tool-form-preset-status';
+  storageHint.textContent = '预设文件位于应用启动时的工作目录下：.tmp/tool-form-presets.json。';
+  section.append(heading, controls, storageHint, status);
 
   let presets = [];
   const selectedPreset = () => presets.find((preset) => preset.id === select.value);

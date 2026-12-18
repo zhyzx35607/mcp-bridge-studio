@@ -29,6 +29,15 @@ npm ci
 
 安装依赖后，选择所需入口。
 
+第一次使用可以直接复制下面两条命令启动工作台。
+
+```sh
+npm ci
+npm run playground:demo
+```
+
+然后打开 <http://127.0.0.1:3000>，在连接面板中添加并连接 MCP 服务器。
+
 | 用途 | 命令 | 浏览器地址 |
 | --- | --- | --- |
 | 启动工具工作台，在页面中连接 MCP 服务器 | `npm run playground:demo` | <http://127.0.0.1:3000> |
@@ -101,6 +110,19 @@ npm run smoke:live-tool-runner
 ```
 
 该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现 `echo` 与 `intentional_error`，调用工具并检查页面错误和 HTTP 5xx。运行前需安装 Playwright Chromium。
+
+## 保存和复用工具参数预设
+
+参数预设可以保存工具表单中的一组参数，之后再次载入并运行。预设按服务器和工具分别保存，同一工具下不能使用重复名称。
+
+1. 在“工具目录”连接 MCP 服务器，选择工具并填写参数。
+2. 在工具详情的“常用参数预设”区域点击“保存当前参数”，输入预设名称并保存。
+3. 选择预设后点击“填入参数”，可以修改载入的参数，再点击“运行工具”发起调用。
+4. 使用“重命名”或“删除”维护当前工具的预设。
+
+工作区顶部的“参数预设”标签页会列出所有服务器和工具的预设。可以搜索预设、查看保存的 JSON 参数，并点击“载入工具表单”打开对应工具。如果服务器尚未连接，工作台会先尝试使用保存的连接重新连接。
+
+预设保存在应用启动时工作目录下的 `.tmp/tool-form-presets.json`，格式为本地 JSON，应用重启后仍可使用。从其他工作目录启动应用时，会改用该目录下的预设文件。
 
 ## 连接状态、失败原因与重新连接
 
@@ -255,7 +277,7 @@ curl http://127.0.0.1:3000/api/tool-catalog/snapshots/SNAPSHOT_ID/diff
 
 比较会真实执行两次工具调用；若工具会写入数据或产生其他副作用，请确认重复执行安全后再比较。
 
-- 在工具表单中保存命名参数预设，之后从“参数预设”载入并调整。也可以从调用历史保存参数。
+- 在“工具目录”打开工具详情，填写表单后点击“保存当前参数”并输入预设名称。选择“常用参数预设”中的条目并点击“填入参数”即可载入；也可重命名或删除所选预设。预设按服务器和工具分别保存，也可以从调用历史另存参数。
 - 在“调用模板”中保存连接、工具和参数，使用 `{{变量名}}` 标记每次运行需要填写的值，填写变量后执行。
 - 在工具浏览中选择工具并填写参数，点击“保存为配方”可保存单个工具调用。为配方命名后，可为各项工具参数设置变量名和 JSON 示例值。
 - 打开工作区的“配方”页运行单工具配方。初次使用时，空列表会提示先在工具浏览中选择工具、填写示例值并保存；已有配方会显示对应的工具与连接。
@@ -267,6 +289,8 @@ curl http://127.0.0.1:3000/api/tool-catalog/snapshots/SNAPSHOT_ID/diff
 - 在结果详情中查看文字、图片、音频和原始响应。对象数组支持表格视图，可筛选、排序、选择列并下载 CSV。
 - 在结果详情复制 Python、TypeScript 或 curl 调用示例。根据代码中的占位符填写连接凭据后即可继续使用。
 - 升级 MCP 服务前保存工具清单快照，重新连接后对照工具增删、参数类型和必填项变化。
+
+工具参数预设保存在应用启动时工作目录下的 `.tmp/tool-form-presets.json`，应用重启后仍可载入；若从其他工作目录启动应用，则会使用该目录下的预设文件。
 
 ## 多步骤工具流程、配方与批量调用
 
@@ -411,6 +435,14 @@ node scripts/smoke_call_recipes.mjs
 
 该检查启动隔离的工作台和问候语 MCP 示例服务，通过浏览器验证配方空列表、保存并重新载入配方、修改输入后重放真实 MCP 调用，以及页面和服务端保存的结果与运行时间。运行前需安装 Playwright Chromium。
 
+### 工具参数预设真实端到端冒烟检查
+
+```sh
+node scripts/smoke_saved_tool_inputs.mjs
+```
+
+该检查通过浏览器验证工具参数预设的命名保存、载入、重命名和删除，并向本地 MCP 示例服务发起真实工具调用。运行前需安装 Playwright Chromium。
+
 ### 按功能运行检查
 
 | 检查范围 | 命令 |
@@ -425,6 +457,7 @@ node scripts/smoke_call_recipes.mjs
 | 工具详情中的 Python、TypeScript MCP SDK 调用示例与复制 | `npm run smoke:mcp-tool-call-example` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |
 | 单工具配方浏览器流程 | `node scripts/smoke_call_recipes.mjs`（需安装 Playwright Chromium） |
+| 工具参数预设命名保存、载入、重命名、删除与真实调用 | `node scripts/smoke_saved_tool_inputs.mjs`（需安装 Playwright Chromium） |
 | 单工具配方导入导出与跨连接重放 | `node scripts/smoke_recipe_export.mjs` 或 `npm run smoke:recipe-sharing`（需安装 Playwright Chromium） |
 | 多步骤工具流程与配方 | `npm run smoke:tool-workflows`、`npm run smoke:tool-chains`、`npm run smoke:tool-recipes` |
 | 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates`、`npm run smoke:prompt-resource-browser` |

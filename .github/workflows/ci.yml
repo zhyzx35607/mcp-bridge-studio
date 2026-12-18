@@ -48,6 +48,7 @@ jobs:
       - run: npm run smoke:tool-favorites
       - run: npm run smoke:tool-forms
       - run: npm run smoke:tool-form-presets
+      - run: npm run smoke:saved-tool-inputs
       - run: npm run test:tool-form-presets-store
       - run: npm run smoke:tool-call-presets
       - run: npm run test:tool-call-presets-store
