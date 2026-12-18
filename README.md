@@ -530,6 +530,17 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npm run smoke:local-tool
 
 后续浏览器检查沿用相同的 `PLAYWRIGHT_BROWSERS_PATH`。所有脚本入口可在 [package.json](package.json) 中查看。
 
+### 调用历史参数恢复端到端冒烟
+
+从仓库根目录安装依赖；首次运行时，按上面的命令安装 Chromium 及 Linux 系统依赖，然后执行：
+
+```sh
+npm ci
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" node scripts/smoke_reuse_call_arguments.mjs
+```
+
+脚本会自行启动隔离的本地工作台和 stdio MCP 示例服务，并通过 Chromium 在界面中完成真实调用、读取历史记录、恢复完整参数、修改字段和再次调用。它会核对 MCP 服务收到的完整参数与表单一致、结果显示正确，且再次调用新增记录而不覆盖原记录；浏览器页面错误或 HTTP 5xx 也会导致检查失败。
+
 ### 资源与提示词浏览检查
 
 安装上述 Chromium 后，运行 `npm run smoke:prompt-resource-browser`。该检查使用真实本地 MCP 服务验证连接保存、服务卡片跳转、资源预览、空结果与读取失败提示，以及提示词生成。
