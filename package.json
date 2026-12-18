@@ -25,6 +25,7 @@
     "smoke:connection-health": "node scripts/smoke-connection-health.mjs",
     "smoke:mcp-client-config": "node scripts/smoke_mcp_client_config.js",
     "smoke:mcp-tool-call-example": "node scripts/smoke_mcp_tool_call_example.mjs",
+    "smoke:copy-node-tool-call": "node scripts/smoke_copy_node_tool_call.mjs",
     "smoke:mcp-tool-playground": "node scripts/smoke_mcp_tool_playground.mjs",
     "smoke:live-tool-runner": "node scripts/smoke_live_tool_runner.js",
     "smoke:tool-playground": "node scripts/smoke_tool_playground.mjs",

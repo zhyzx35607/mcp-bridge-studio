@@ -18,7 +18,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolve(projectRoot, ".tmp/playwright")
 const { chromium } = await import("playwright");
 
 const redactionProbe = generateToolSnippets("probe", {
-  query: "kept", apiKey: "tool-key-secret", nested: { password: "tool-password-secret" },
+  query: "kept", apiKey: "tool-key-secret", nested: { password: "tool-password-secret", label: "雪だるま 🌍" },
 }, {
     id: "probe", name: "probe", transport: "stdio", command: "node", args: [
       "--accessToken", "camel-token-secret", "--clientSecret=client-secret-value",
@@ -39,24 +39,36 @@ for (const snippet of [redactionProbe.python, redactionProbe.typescript]) {
 }
 assert.match(redactionProbe.python, /call_tool\("probe"/);
 assert.match(redactionProbe.typescript, /name: "probe"/);
-const httpProbe = generateToolSnippets("probe", {}, {
+assert.notEqual(typeof redactionProbe.nodejs, "string", "stdio profiles do not receive a Node.js snippet");
+assert.match(redactionProbe.nodejsUnsupportedReason, /stdio/i, "stdio profiles explain why a Node.js snippet is unavailable");
+const httpProbe = generateToolSnippets("probe", { nested: { label: "雪だるま 🌍" }, rows: [null, { count: 2 }] }, {
   id: "http", name: "http", transport: "http", url: "https://private-host.example/mcp/path-secret?region=west&access_token=http-secret#fragment-secret",
 });
-for (const snippet of [httpProbe.python, httpProbe.typescript]) {
+for (const snippet of [httpProbe.python, httpProbe.typescript, httpProbe.nodejs]) {
   for (const secret of ["http-secret", "fragment-secret"]) {
     assert.doesNotMatch(snippet, new RegExp(secret), `HTTP connection secret ${secret} is omitted`);
   }
   assert.match(snippet, /private-host\.example\/mcp\/path-secret/, "the current HTTP server address and path are reused");
+}
+for (const snippet of [httpProbe.python, httpProbe.typescript]) {
   assert.match(snippet, /region=west/, "non-credential HTTP query parameters are reused");
   assert.match(snippet, /access_token=<填写连接凭据>/, "credential query parameters have a visible fill-in placeholder");
 }
 assert.match(httpProbe.connection, /Streamable HTTP/);
 assert.match(httpProbe.connection, /access_token.*填写占位符/);
 assert.match(httpProbe.python, /from mcp\.client\.streamable_http import streamablehttp_client/);
+assert.match(httpProbe.nodejs, /StreamableHTTPClientTransport/);
+assert.doesNotMatch(httpProbe.nodejs, /region=west|http-secret|fragment-secret/);
+assert.match(httpProbe.nodejs, /MCP_QUERY_REGION/);
+assert.match(httpProbe.nodejs, /MCP_QUERY_ACCESS_TOKEN/);
+assert.match(httpProbe.nodejs, /requiredEnv\(environmentName\)/);
+assert.match(httpProbe.nodejs, /"nested": \{/);
+assert.match(httpProbe.nodejs, /"label": "雪だるま 🌍"/);
+assert.match(httpProbe.nodejs, /"rows": \[\s+null,\s+\{\s+"count": 2\s+\}\s+\]/);
 const basicAuthProbe = generateToolSnippets("probe", {}, {
   id: "basic", name: "basic", transport: "http", url: "https://alice:top-secret@example.test/mcp",
 });
-for (const snippet of [basicAuthProbe.python, basicAuthProbe.typescript]) {
+for (const snippet of [basicAuthProbe.python, basicAuthProbe.typescript, basicAuthProbe.nodejs]) {
   assert.doesNotMatch(snippet, /alice|top-secret/, "HTTP URL userinfo is omitted");
   assert.match(snippet, /MCP_AUTH_USERNAME/);
   assert.match(snippet, /MCP_AUTH_PASSWORD/);
@@ -66,6 +78,22 @@ assert.doesNotMatch(basicAuthProbe.python, /\bhttpx2\b|\bhttp_client\b/);
 assert.match(basicAuthProbe.python, /import base64/);
 assert.match(basicAuthProbe.python, /streamablehttp_client\(url, headers=headers\)/);
 assert.match(basicAuthProbe.connection, /Basic Auth.*MCP_AUTH_USERNAME.*MCP_AUTH_PASSWORD/);
+assert.match(basicAuthProbe.nodejs, /headers\.set\("Authorization", "Basic " \+ Buffer\.from/);
+assert.match(basicAuthProbe.nodejs, /requestInit: \{ headers \}/);
+const headersProbe = generateToolSnippets("probe", {}, {
+  id: "headers", name: "headers", transport: "http", url: "https://example.test/mcp",
+  headers: { "X-Api-Key": "header-secret", Accept: "application/json" },
+});
+assert.doesNotMatch(headersProbe.nodejs, /header-secret|application\/json/);
+assert.match(headersProbe.nodejs, /MCP_HEADER_X_API_KEY/);
+assert.match(headersProbe.nodejs, /MCP_HEADER_ACCEPT/);
+assert.match(headersProbe.nodejs, /requestInit: \{ headers \}/);
+const conflictingAuthProbe = generateToolSnippets("probe", {}, {
+  id: "conflicting-auth", name: "conflicting-auth", transport: "http", url: "https://alice:top-secret@example.test/mcp",
+  headers: { Authorization: "Bearer another-secret" },
+});
+assert.notEqual(typeof conflictingAuthProbe.nodejs, "string");
+assert.match(conflictingAuthProbe.nodejsUnsupportedReason, /Basic Auth.*Authorization/);
 
 const app = spawn(process.execPath, ["--import", "tsx", resolve(projectRoot, "src/server.ts")], {
   cwd: workDirectory,
@@ -131,8 +159,11 @@ try {
 
   const python = payload.snippets?.python;
   const typescript = payload.snippets?.typescript;
+  const nodejsUnsupportedReason = payload.snippets?.nodejsUnsupportedReason;
   assert.equal(typeof python, "string", "the successful call response includes a Python snippet");
   assert.equal(typeof typescript, "string", "the successful call response includes a TypeScript snippet");
+  assert.notEqual(typeof payload.snippets?.nodejs, "string", "stdio calls do not return a Node.js snippet");
+  assert.match(nodejsUnsupportedReason, /stdio/i, "stdio calls explain why the Node.js snippet is unavailable");
   for (const [language, snippet] of [["Python", python], ["TypeScript", typescript]]) {
     assert.match(snippet, /compose_greeting/, `${language} snippet names the called tool`);
     assert.match(snippet, /"name": "Mira"/, `${language} snippet preserves the exact name argument`);
@@ -157,9 +188,17 @@ try {
   assert.equal(await page.locator("#tool-snippet-code").textContent(), typescript, "the result page displays the generated TypeScript snippet");
   await page.locator("#copy-tool-snippet").click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), typescript, "the TypeScript copy control copies the generated example");
+  await page.locator("#snippet-language-nodejs").click();
+  assert.equal(await page.locator("#snippet-language-nodejs").getAttribute("aria-selected"), "true", "the Node.js tab becomes selected");
+  assert.equal(await page.locator("#tool-snippet-code").textContent(), "", "unsupported Node.js output does not leave stale code visible");
+  assert.equal(await page.locator("#tool-snippet-code").isVisible(), false, "the code panel is hidden when no Node.js example is available");
+  assert.equal(await page.locator("#copy-tool-snippet").isVisible(), false, "the copy control is hidden when no Node.js example is available");
+  const nodejsUnsupported = page.locator("#snippet-nodejs-unsupported");
+  assert.equal(await nodejsUnsupported.isVisible(), true, "the unsupported Node.js explanation is shown");
+  assert.equal(await nodejsUnsupported.textContent(), nodejsUnsupportedReason, "the UI displays the server-provided Node.js explanation");
 
   await browser.close();
-  console.log("工具示例导出浏览器冒烟通过：连接真实本地 stdio MCP 服务器，调用 compose_greeting，并验证 Python/TypeScript 参数、连接说明与脱敏。");
+  console.log("工具示例导出浏览器冒烟通过：验证 Python/TypeScript 与 HTTP Node.js 示例，并检查 stdio Node.js 不支持状态和脱敏。");
 } finally {
   await browser?.close().catch(() => {});
   if (app.exitCode === null) {
