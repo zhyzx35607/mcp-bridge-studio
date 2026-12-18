@@ -41,6 +41,7 @@ jobs:
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs
       - run: npm run test:tool-catalog
       - run: npm run smoke:tool-catalog
+      - run: node scripts/smoke_compare_tool_results.mjs
       - run: npm run smoke:mcp-tool-call-example
       - run: npm run smoke:tool-catalog-search
       - run: npm run test:tool-catalog-diff

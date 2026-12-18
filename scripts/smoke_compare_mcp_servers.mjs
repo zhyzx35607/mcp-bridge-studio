@@ -86,8 +86,9 @@ async function runSmoke() {
 
     const compareButton = compareSection.getByRole("button", { name: "对比运行" });
     const firstCompareResponsePromise = page.waitForResponse((response) =>
-      response.url().includes("/api/playground/tools/compare_probe/compare") && response.request().method() === "POST");
-    await compareButton.click();
+      response.url().includes("/api/playground/tools/compare_probe/compare") && response.request().method() === "POST", { timeout: 10_000 });
+    await compareButton.focus();
+    await compareButton.press("Enter");
     const firstCompareResponse = await firstCompareResponsePromise;
     assert.ok(firstCompareResponse.ok(), `the first comparison returned HTTP ${firstCompareResponse.status()}`);
     const firstComparison = await firstCompareResponse.json();
@@ -110,24 +111,37 @@ async function runSmoke() {
     await resultCards.nth(1).locator(".result-state").getByText("完成").waitFor();
     assert.match(await resultCards.nth(0).innerText(), /left/);
     assert.match(await resultCards.nth(1).innerText(), /right/);
+    await page.waitForFunction(() => document.querySelector(".tool-catalog-compare-status")?.textContent === "对比执行完成：检测到两侧返回结果差异。");
+
+    const rerunQuery = "modified rerun argument";
+    await page.locator('#tool-catalog-detail [data-field="query"]').fill(rerunQuery);
 
     const failResponse = await fetch(`${rightServer.controlUrl}/__smoke/fail-next`, { method: "POST" });
     assert.ok(failResponse.ok, "the right example server accepts the one-shot failure switch");
     const secondCompareResponsePromise = page.waitForResponse((response) =>
-      response.url().includes("/api/playground/tools/compare_probe/compare") && response.request().method() === "POST");
-    await compareButton.click();
+      response.url().includes("/api/playground/tools/compare_probe/compare") && response.request().method() === "POST", { timeout: 10_000 });
+    await compareButton.focus();
+    await compareButton.press("Enter");
     const secondCompareResponse = await secondCompareResponsePromise;
     assert.ok(secondCompareResponse.ok(), `the second comparison returned HTTP ${secondCompareResponse.status()}`);
     const secondComparison = await secondCompareResponse.json();
     assert.equal(secondComparison.left.ok, true, "the left side still succeeds after the right-side failure");
     assert.equal(secondComparison.right.ok, false, "the right-side tool error is reported as a failure");
     assert.match(secondComparison.right.error, /intentional right-side failure/);
+    assert.deepEqual(secondComparison.left.result.structuredContent, { server: "left", query: rerunQuery }, "the rerun uses the modified arguments");
+
+    const secondStates = await Promise.all([getFixtureState(leftServer), getFixtureState(rightServer)]);
+    assert.equal(secondStates[0].calls.length, 2, "the rerun adds exactly one call to the left server");
+    assert.equal(secondStates[1].calls.length, 2, "the rerun adds exactly one call to the right server");
+    assert.deepEqual(secondStates[0].calls[1].arguments, { query: rerunQuery });
+    assert.deepEqual(secondStates[1].calls[1].arguments, { query: rerunQuery });
 
     await resultCards.nth(0).locator(".result-state").getByText("完成").waitFor();
     await resultCards.nth(1).locator(".result-state").getByText("失败").waitFor();
-    assert.match(await resultCards.nth(0).innerText(), /parallel smoke argument/);
+    assert.match(await resultCards.nth(0).innerText(), /modified rerun argument/);
     assert.doesNotMatch(await resultCards.nth(0).innerText(), /intentional right-side failure/);
     assert.match(await resultCards.nth(1).locator(".compare-error").textContent(), /intentional right-side failure/);
+    await page.waitForFunction(() => document.querySelector(".tool-catalog-compare-status")?.textContent === "对比执行完成：一侧调用失败，另一侧已返回结果。");
 
     const leftCopy = resultCards.nth(0).locator(".compare-copy");
     const expectedCopiedResult = JSON.parse(await leftCopy.getAttribute("data-copy-value"));
@@ -135,11 +149,11 @@ async function runSmoke() {
     await page.getByRole("button", { name: "已复制" }).waitFor();
     const copiedText = await page.evaluate(() => navigator.clipboard.readText());
     assert.deepEqual(JSON.parse(copiedText), expectedCopiedResult, "copy exports the selected successful side only");
-    assert.deepEqual(expectedCopiedResult.structuredContent, { server: "left", query });
+    assert.deepEqual(expectedCopiedResult.structuredContent, { server: "left", query: rerunQuery });
     assert.doesNotMatch(copiedText, /intentional right-side failure|"server": "right"/);
     assert.deepEqual(browserIssues, [], `the browser reported issues: ${browserIssues.join(" | ")}`);
 
-    console.log("MCP server comparison smoke passed: two isolated Streamable HTTP sessions, parallel same-argument execution, one-sided error rendering, and single-side result copying.");
+    console.log("MCP server comparison smoke passed: distinct-result status, parallel same-argument execution, changed-argument rerun, one-sided error rendering, and single-side result copying.");
   } finally {
     await context?.close().catch(() => {});
     await browser?.close().catch(() => {});

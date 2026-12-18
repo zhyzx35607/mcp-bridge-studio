@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const exampleServer = resolve(projectRoot, "examples/connection-playground-server.mjs");
+const comparisonFailureServer = resolve(projectRoot, "tests/fixtures/comparison-failure-server.mjs");
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 await mkdir(resolve(projectRoot, ".tmp"), { recursive: true });
@@ -119,6 +120,55 @@ try {
     priorResults: {},
   });
   assert.ok(JSON.stringify(workflowRun.result).includes("Hello, Ada."), "the workflow composer can run a tool from the active playground connection");
+
+  const comparisonFailureProfile = {
+    id: "connection-playground-compare-failure",
+    name: "Comparison failure fixture",
+    transport: "stdio",
+    command: process.execPath,
+    args: [comparisonFailureServer],
+    cwd: projectRoot,
+  };
+  const existingHistory = await request("/api/tool-call-history");
+  const existingHistoryIds = new Set(existingHistory.calls.map((entry) => entry.id));
+  const addedComparisonSession = await request("/api/playground/connect/add", { profile: comparisonFailureProfile });
+  assert.equal(addedComparisonSession.state?.connected, true, "a second stdio fixture connects without replacing the first session");
+
+  const comparisonArguments = { name: "Compare Ada", tone: "professional", excited: true };
+  const comparisonResponse = await request("/api/playground/tools/greet/compare", {
+    leftSessionId: profile.id,
+    rightSessionId: comparisonFailureProfile.id,
+    arguments: comparisonArguments,
+  });
+  assert.equal(comparisonResponse.left.ok, true, "the successful side remains available when the other side fails");
+  assert.equal(comparisonResponse.left.profileName, profile.name);
+  assert.ok(JSON.stringify(comparisonResponse.left.result).includes("Good day, Compare Ada!"));
+  assert.equal(comparisonResponse.right.ok, false, "the failed side is represented independently");
+  assert.equal(comparisonResponse.right.profileName, comparisonFailureProfile.name);
+  assert.match(comparisonResponse.right.error, /comparison fixture rejected this call/i);
+  assert.deepEqual(comparisonResponse.left.result && comparisonResponse.left.result.structuredContent, {
+    greeting: "Good day, Compare Ada!",
+    recipient: "Compare Ada",
+    tone: "professional",
+  });
+
+  const historyAfterComparison = await request("/api/tool-call-history");
+  const historyAfterIds = new Set(historyAfterComparison.calls.map((entry) => entry.id));
+  for (const id of existingHistoryIds) {
+    assert.ok(historyAfterIds.has(id), "comparison preserves existing tool-call history entries");
+  }
+  const comparisonHistory = historyAfterComparison.calls.filter((entry) =>
+    entry.toolName === "greet" && JSON.stringify(entry.arguments) === JSON.stringify(comparisonArguments));
+  assert.equal(comparisonHistory.length, 2, "comparison saves one call record for each session");
+  const successfulHistoryEntry = comparisonHistory.find((entry) => entry.serverId === profile.id);
+  const failedHistoryEntry = comparisonHistory.find((entry) => entry.serverId === comparisonFailureProfile.id);
+  assert.ok(successfulHistoryEntry);
+  assert.equal(successfulHistoryEntry.status, "success");
+  assert.deepEqual(successfulHistoryEntry.result, comparisonResponse.left.result);
+  assert.ok(failedHistoryEntry);
+  assert.equal(failedHistoryEntry.status, "failed");
+  assert.match(failedHistoryEntry.error, /comparison fixture rejected this call/i);
+  assert.equal(Object.hasOwn(failedHistoryEntry, "result"), false, "a thrown MCP call is recorded without inventing a tool result");
 
   const bridgePort = await availablePort();
   const bridgeUrl = `http://127.0.0.1:${bridgePort}`;
