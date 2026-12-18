@@ -13,19 +13,18 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { setTimeout as delay } from "node:timers/promises";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const artifactRoot = resolve(projectRoot, ".tmp", "smoke-copy-node-tool-call");
-await mkdir(artifactRoot, { recursive: true });
-const runId = `${new Date().toISOString().replaceAll(":", "-")}-${randomUUID().slice(0, 8)}`;
-const artifactDirectory = resolve(artifactRoot, runId);
+const scratchRoot = resolve(projectRoot, ".tmp");
+await mkdir(scratchRoot, { recursive: true });
+const artifactDirectory = resolve(projectRoot, "tests", "artifacts", "node-tool-call-copy");
+await rm(artifactDirectory, { recursive: true, force: true });
 await mkdir(artifactDirectory, { recursive: true });
 const workDirectory = await mkdtemp(resolve(projectRoot, ".tmp", "copy-node-tool-call-work-"));
 const appPort = await availablePort();
 const fixturePort = await availablePort();
 const baseUrl = `http://127.0.0.1:${appPort}`;
-const fixtureUrl = `http://127.0.0.1:${fixturePort}/mcp`;
-const authEnvironmentVariable = "MCP_HEADER_AUTHORIZATION";
+const authEnvironmentVariable = "MCP_QUERY_API_KEY";
 const temporaryToken = `smoke-${randomUUID()}`;
-const authorizationHeader = `Bearer ${temporaryToken}`;
+const fixtureUrl = `http://127.0.0.1:${fixturePort}/mcp?api_key=${encodeURIComponent(temporaryToken)}`;
 const nestedArguments = {
   request: {
     user: { displayName: "林雪 🌨️", locale: "zh-CN" },
@@ -50,12 +49,13 @@ const fixtureApp = express();
 fixtureApp.use(express.json());
 fixtureApp.all("/mcp", async (request, response, next) => {
   const method = request.body?.method;
-  if (request.get("authorization") !== `Bearer ${temporaryToken}`) {
+  const authenticated = request.query.api_key === temporaryToken;
+  if (!authenticated) {
     safeLog(`Fixture rejected an unauthenticated ${String(method)} request.`);
     response.status(401).json({ error: "Unauthorized" });
     return;
   }
-  fixtureRequests.push(method);
+  fixtureRequests.push({ method, authenticated });
 
   const sessionId = request.get("mcp-session-id");
   let session = sessionId ? sessions.get(sessionId) : undefined;
@@ -74,11 +74,12 @@ fixtureApp.all("/mcp", async (request, response, next) => {
     }));
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const args = structuredClone(params.arguments ?? {});
-      toolCalls.push(args);
-      return {
+      const result = {
         content: [{ type: "text", text: "嵌套请求已收到。" }],
         structuredContent: { accepted: true, request: args.request },
       };
+      toolCalls.push({ arguments: args, result: structuredClone(result) });
+      return result;
     });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => `smoke-${randomUUID()}`,
@@ -129,13 +130,10 @@ try {
   const context = await browser.newContext();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
   page = await context.newPage();
+  const browserRequests = [];
+  page.on("request", (request) => browserRequests.push({ method: request.method(), url: request.url() }));
   await page.goto(baseUrl);
 
-  await page.route(`${baseUrl}/api/playground/connect`, async (route) => {
-    const payload = route.request().postDataJSON();
-    payload.profile.headers = { ...(payload.profile.headers ?? {}), Authorization: authorizationHeader };
-    await route.continue({ postData: JSON.stringify(payload) });
-  });
   await page.locator("#profile-name").fill("Node.js 工具调用复制烟测");
   await page.locator("#profile-transport").selectOption("http");
   await page.locator("#profile-url").fill(fixtureUrl);
@@ -157,14 +155,19 @@ try {
   const callPayload = await callResponse.json();
   assert.ok(callResponse.ok(), `MCP tool call returned HTTP ${callResponse.status()}: ${callPayload.error || "no server error detail"}`);
   assert.deepEqual(callPayload.request?.params?.arguments, nestedArguments, "the browser call sends the complete nested Chinese arguments");
-  assert.deepEqual(toolCalls.at(-1), nestedArguments, "the local MCP server receives the exact browser arguments");
+  const browserToolCall = toolCalls.at(-1);
+  assert.deepEqual(browserToolCall?.arguments, nestedArguments, "the local MCP server receives the exact browser arguments");
+  assert.deepEqual(callPayload.result, browserToolCall?.result, "the browser receives the result recorded by the local MCP server");
+  assert.match(await page.locator("#result-content").innerText(), /嵌套请求已收到。/, "the page displays the real MCP tool result");
+  assert.ok(browserRequests.some(({ url, method }) => url === `${baseUrl}/api/playground/tools/inspect_nested_request/call` && method === "POST"), "the browser sends the tool call to the real application endpoint");
 
   await page.locator("#tool-snippet-export").waitFor({ state: "visible" });
   await page.locator("#snippet-language-nodejs").click();
   const nodeExample = await page.locator("#tool-snippet-code").textContent();
   assert.equal(typeof nodeExample, "string");
   assert.match(nodeExample, /StreamableHTTPClientTransport/);
-  assert.match(nodeExample, /MCP_HEADER_AUTHORIZATION/);
+  assert.match(nodeExample, /MCP_QUERY_API_KEY/);
+  assert.doesNotMatch(nodeExample, /Authorization|Bearer/);
   assert.match(nodeExample, /"displayName": "林雪 🌨️"/);
   assert.match(nodeExample, /"id": "工单-42"/);
   assert.doesNotMatch(nodeExample, new RegExp(escapeRegExp(temporaryToken)), "the copied source does not contain the temporary Bearer token");
@@ -173,7 +176,11 @@ try {
   assert.equal(copiedExample, nodeExample, "the copy button copies the exact visible Node.js example");
   assert.doesNotMatch(copiedExample, new RegExp(escapeRegExp(temporaryToken)));
   await writeFile(examplePath, copiedExample, { encoding: "utf8", mode: 0o600 });
-  await page.locator("#tool-snippet-export").screenshot({ path: screenshotPath });
+  const screenshotText = await page.locator("#tool-view").innerText();
+  assert.doesNotMatch(screenshotText, new RegExp(escapeRegExp(temporaryToken)), "the browser screenshot content does not expose the temporary credential");
+  assert.match(screenshotText, /嵌套请求已收到。/, "the screenshot includes the successful page-call result");
+  assert.match(screenshotText, /MCP_QUERY_API_KEY/, "the screenshot includes the reusable Node.js authentication setup");
+  await page.locator("#tool-view").screenshot({ path: screenshotPath });
 
   const requestsBeforeMissingEnv = fixtureRequests.length;
   const callsBeforeMissingEnv = toolCalls.length;
@@ -187,22 +194,35 @@ try {
 
   const callsBeforeValidEnv = toolCalls.length;
   const requestsBeforeValidEnv = fixtureRequests.length;
-  const validEnvResult = await runNodeExample(authorizationHeader);
+  const validEnvResult = await runNodeExample(temporaryToken);
   assert.equal(validEnvResult.status, 0, `copied Node.js example succeeds with ${authEnvironmentVariable}: ${validEnvResult.stderr}`);
   assert.equal(toolCalls.length, callsBeforeValidEnv + 1, "the copied example makes exactly one real MCP tool call");
-  assert.deepEqual(toolCalls.at(-1), nestedArguments, "the copied example transmits the original nested tool arguments");
+  const nodeToolCall = toolCalls.at(-1);
+  assert.deepEqual(nodeToolCall?.arguments, nestedArguments, "the copied example transmits the original nested tool arguments");
   assert.ok(fixtureRequests.length > requestsBeforeValidEnv, "the copied example performs MCP HTTP requests");
-  assert.match(validEnvResult.stdout, /林雪 🌨️/);
-  assert.match(validEnvResult.stdout, /工单-42/);
-  safeLog(`Authenticated copied example exited ${validEnvResult.status} and called inspect_nested_request once.`);
-  safeLog(`Authenticated example stdout: ${validEnvResult.stdout.trim()}`);
-  safeLog(`Fixture observed methods: ${fixtureRequests.map(String).join(", ")}`);
+  const nodeResult = JSON.parse(validEnvResult.stdout.trim());
+  assert.deepEqual(nodeResult, nodeToolCall?.result, "the independent Node.js process prints the result recorded by the real MCP server");
+  assert.deepEqual(nodeResult, browserToolCall?.result, "the browser and copied Node.js example return the same server result");
+  assert.ok(fixtureRequests.slice(requestsBeforeValidEnv).every(({ authenticated }) => authenticated), "the copied example authenticates using the query credential");
+  assert.ok(browserRequests.every(({ url }) => !url.includes(temporaryToken)), "browser-to-app requests contain no fixture credential");
+  safeLog("Playwright route interception: none; the page uses the real application and MCP transport.");
+  safeLog(`Browser application requests observed: ${browserRequests.map(({ method, url }) => `${method} ${url.replace(baseUrl, "<app>")}`).join("; ")}`);
+  safeLog(`Fixture authenticated MCP methods: ${fixtureRequests.map(({ method }) => String(method)).join(", ")}`);
+  safeLog(`Browser call arguments recorded by MCP server: ${JSON.stringify(browserToolCall.arguments)}`);
+  safeLog(`Browser result recorded by MCP server: ${JSON.stringify(browserToolCall.result)}`);
+  safeLog(`Independent Node.js child process exit status: ${validEnvResult.status}`);
+  safeLog(`Node.js call arguments recorded by MCP server: ${JSON.stringify(nodeToolCall.arguments)}`);
+  safeLog(`Node.js stdout result: ${JSON.stringify(nodeResult)}`);
+  safeLog("Parity verified: page response, Node.js stdout, and MCP server call record match.");
+  safeLog(`Copied source: ${examplePath.replace(projectRoot + "/", "")}`);
+  safeLog(`Browser screenshot: ${screenshotPath.replace(projectRoot + "/", "")}`);
   safeLog(`Application output: ${appOutput.trim() || "(empty)"}`);
 
+  safeLog(`PASS: Node.js tool-call copy smoke completed. Artifacts: ${artifactDirectory}`);
   const artifactLogs = logs.join("\n") + "\n";
   assert.doesNotMatch(artifactLogs, new RegExp(escapeRegExp(temporaryToken)), "persisted logs do not contain the temporary auth token");
+  assert.doesNotMatch(artifactLogs, /api_key=[^&\s"'`]+/i, "persisted logs do not contain query credential values");
   await writeFile(logPath, artifactLogs, { encoding: "utf8", mode: 0o600 });
-  safeLog(`PASS: Node.js tool-call copy smoke completed. Artifacts: ${artifactDirectory}`);
   console.log(`Node.js tool-call copy smoke passed. Artifacts: ${artifactDirectory}`);
 } catch (error) {
   failed = true;
@@ -287,6 +307,7 @@ function signalProcessTree(child, signal) {
 function sanitize(value) {
   return String(value)
     .replaceAll(temporaryToken, "<redacted-token>")
+    .replace(/([?&]api_key=)[^&\s"'`]+/gi, "$1<redacted>")
     .replace(/Bearer\s+[^\s"'`,;]+/gi, "Bearer <redacted>");
 }
 

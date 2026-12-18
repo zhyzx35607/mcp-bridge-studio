@@ -1,0 +1,27 @@
+Missing-environment check exited 1; no MCP request or tool call occurred.
+Missing-environment stderr: file:///data/factory-workspaces/auto-20261218-mcp-copy-node-call-example/tests/artifacts/node-tool-call-copy/copied-node-example.mjs:9
+    throw new Error("Missing required environment variable: " + name);
+          ^
+
+Error: Missing required environment variable: MCP_QUERY_API_KEY
+    at requiredEnv (file:///data/factory-workspaces/auto-20261218-mcp-copy-node-call-example/tests/artifacts/node-tool-call-copy/copied-node-example.mjs:9:11)
+    at file:///data/factory-workspaces/auto-20261218-mcp-copy-node-call-example/tests/artifacts/node-tool-call-copy/copied-node-example.mjs:22:33
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.1
+Playwright route interception: none; the page uses the real application and MCP transport.
+Browser application requests observed: GET <app>/; GET <app>/styles.css; GET <app>/tool-batch.css; GET <app>/tool-parameter-presets.css; GET <app>/tool-call-presets.css; GET <app>/app.js; GET <app>/workflow-composer.js; GET <app>/tool-recipes.js; GET <app>/tool-catalog.js; GET <app>/tool-chains.js; GET <app>/tool-parameter-presets.js; GET <app>/tool-call-presets.js; GET <app>/prompt-templates-ui/index.js; GET <app>/tool-result-table/ui.js; GET <app>/tool-call-markdown.js; GET <app>/tool-batch.js; GET <app>/tool-result-table/result_data.js; GET <app>/api/artifacts; GET <app>/api/connections; GET <app>/api/tool-recipes; GET <app>/api/playground/sessions; GET <app>/api/tool-catalog; GET <app>/api/tool-workflows; GET <app>/api/playground/state; GET <app>/api/tool-favorites; POST <app>/api/playground/connect; GET <app>/api/connections; GET <app>/api/playground/state; GET <app>/api/tool-favorites; GET <app>/api/playground/profiles; GET <app>/api/playground/sessions; GET <app>/api/tool-catalog; GET <app>/api/tool-favorites; GET <app>/api/tool-form-presets?serverId=1fe0c837-4f9b-465c-9bc4-f7a9f546beb7&toolName=inspect_nested_request; GET <app>/api/tool-call-history?serverId=1fe0c837-4f9b-465c-9bc4-f7a9f546beb7&toolName=inspect_nested_request; POST <app>/api/tool-catalog/1fe0c837-4f9b-465c-9bc4-f7a9f546beb7/inspect_nested_request/snippets; GET <app>/api/tool-catalog/snapshots?serverId=1fe0c837-4f9b-465c-9bc4-f7a9f546beb7; POST <app>/api/playground/tools/inspect_nested_request/call; GET <app>/api/artifacts
+Fixture authenticated MCP methods: initialize, notifications/initialized, undefined, tools/list, resources/list, resources/templates/list, prompts/list, tools/list, resources/list, resources/templates/list, prompts/list, tools/list, resources/list, resources/templates/list, prompts/list, tools/list, tools/list, tools/call, initialize, notifications/initialized, undefined, tools/call
+Browser call arguments recorded by MCP server: {"request":{"user":{"displayName":"林雪 🌨️","locale":"zh-CN"},"tasks":[{"id":"工单-42","labels":["待处理","🧪"],"metadata":{"source":"浏览器","priority":2}},{"id":"工单-43","labels":["完成"],"metadata":{"source":"手动","priority":1}}],"note":"请检查嵌套参数是否完整传递。"}}
+Browser result recorded by MCP server: {"content":[{"type":"text","text":"嵌套请求已收到。"}],"structuredContent":{"accepted":true,"request":{"user":{"displayName":"林雪 🌨️","locale":"zh-CN"},"tasks":[{"id":"工单-42","labels":["待处理","🧪"],"metadata":{"source":"浏览器","priority":2}},{"id":"工单-43","labels":["完成"],"metadata":{"source":"手动","priority":1}}],"note":"请检查嵌套参数是否完整传递。"}}}
+Independent Node.js child process exit status: 0
+Node.js call arguments recorded by MCP server: {"request":{"user":{"displayName":"林雪 🌨️","locale":"zh-CN"},"tasks":[{"id":"工单-42","labels":["待处理","🧪"],"metadata":{"source":"浏览器","priority":2}},{"id":"工单-43","labels":["完成"],"metadata":{"source":"手动","priority":1}}],"note":"请检查嵌套参数是否完整传递。"}}
+Node.js stdout result: {"content":[{"type":"text","text":"嵌套请求已收到。"}],"structuredContent":{"accepted":true,"request":{"user":{"displayName":"林雪 🌨️","locale":"zh-CN"},"tasks":[{"id":"工单-42","labels":["待处理","🧪"],"metadata":{"source":"浏览器","priority":2}},{"id":"工单-43","labels":["完成"],"metadata":{"source":"手动","priority":1}}],"note":"请检查嵌套参数是否完整传递。"}}}
+Parity verified: page response, Node.js stdout, and MCP server call record match.
+Copied source: tests/artifacts/node-tool-call-copy/copied-node-example.mjs
+Browser screenshot: tests/artifacts/node-tool-call-copy/tool-call-example.png
+Application output: MCP Connection Playground: http://127.0.0.1:44767
+Streamable HTTP MCP endpoint: http://127.0.0.1:44767/mcp
+PASS: Node.js tool-call copy smoke completed. Artifacts: /data/factory-workspaces/auto-20261218-mcp-copy-node-call-example/tests/artifacts/node-tool-call-copy
