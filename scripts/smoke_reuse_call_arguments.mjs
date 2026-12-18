@@ -160,6 +160,7 @@ try {
   assert.deepEqual(serverErrors, [], "浏览器没有收到 HTTP 5xx");
 
   await page.evaluate(() => window.scrollTo(0, 0));
+  await delay(200);
   await page.screenshot({ path: screenshotPath, fullPage: true });
   const sanitizedLog = [
     "脱敏验证结果：通过",
