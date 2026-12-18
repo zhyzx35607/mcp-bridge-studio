@@ -2169,6 +2169,25 @@ byId('download-tool-call-markdown').addEventListener('click', () => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+const copyFeedbackStates = new WeakMap();
+
+function copyFeedbackState(button) {
+  let state = copyFeedbackStates.get(button);
+  if (!state) {
+    state = { generation: 0, timer: null };
+    copyFeedbackStates.set(button, state);
+  }
+  return state;
+}
+
+function resetCopyFeedback(button, label) {
+  const state = copyFeedbackState(button);
+  state.generation += 1;
+  if (state.timer !== null) window.clearTimeout(state.timer);
+  state.timer = null;
+  button.firstChild.textContent = label;
+}
+
 function updateSnippetLanguageButtons() {
   document.querySelectorAll('#tool-snippet-export [data-snippet-language]').forEach((tab) => {
     const active = tab.dataset.snippetLanguage === currentSnippetLanguage;
@@ -2193,8 +2212,9 @@ function updateSnippetLanguageButtons() {
     ? 'typescript'
     : currentSnippetLanguage === 'nodejs' ? 'nodejs' : 'python';
   code.setAttribute('aria-labelledby', `snippet-language-${languageLabel}`);
-  byId('copy-tool-snippet').classList.toggle('hidden', nodejsUnavailable);
-  byId('copy-tool-snippet').firstChild.textContent = snippetCopyLabel();
+  const copyButton = byId('copy-tool-snippet');
+  copyButton.classList.toggle('hidden', nodejsUnavailable);
+  resetCopyFeedback(copyButton, snippetCopyLabel());
 }
 
 function snippetCopyLabel() {
@@ -3128,11 +3148,21 @@ byId('copy-result').addEventListener('click', async () => {
 
 async function copyText(text, button, label, feedback = ['Copied ', 'Copy unavailable ']) {
   if (!text) return;
+  const state = copyFeedbackState(button);
+  const generation = ++state.generation;
+  if (state.timer !== null) window.clearTimeout(state.timer);
+  state.timer = null;
   try {
     await navigator.clipboard.writeText(text);
+    if (state.generation !== generation) return;
     button.firstChild.textContent = feedback[0];
-    setTimeout(() => { button.firstChild.textContent = label; }, 1100);
+    state.timer = window.setTimeout(() => {
+      if (state.generation !== generation) return;
+      state.timer = null;
+      button.firstChild.textContent = label;
+    }, 1100);
   } catch {
+    if (state.generation !== generation) return;
     button.firstChild.textContent = feedback[1];
   }
 }
