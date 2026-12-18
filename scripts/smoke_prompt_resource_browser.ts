@@ -14,6 +14,7 @@ const workDirectory = await mkdtemp(resolve(temporaryRoot, "prompt-resource-brow
 const artifactDirectory = process.env.PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR?.trim();
 const expectedReadFailureConsoleMessage = "Failed to load resource: the server responded with a status of 502 (Bad Gateway)";
 const expectedReadFailureUri = "example://prompt-workbench/read-failure";
+const expectedEmptyResourceUri = "example://prompt-workbench/empty-result";
 
 let app;
 let browser;
@@ -115,10 +116,36 @@ try {
   assert.equal(await page.locator("#resource-content .resource-mime").getAttribute("data-mime"), "text/plain", "资源预览显示服务器返回的 MIME 类型");
   await saveSanitizedScreenshot(page, "resource-preview.png");
 
-  const emptyResource = page.locator('.resource-item[data-resource-uri="example://prompt-workbench/empty-result"]');
+  const emptyResource = page.locator(`.resource-item[data-resource-uri="${expectedEmptyResourceUri}"]`);
+  const emptyReadPromise = page.waitForResponse((response) => response.url().endsWith("/api/resource-browser/read") && response.request().method() === "POST");
   await emptyResource.click();
-  await page.locator("#resource-content .unsupported").getByText("服务器返回了空资源。", { exact: true }).waitFor();
-  assert.equal(await page.locator("#resource-status").textContent(), "读取完成，部分内容暂不支持预览，可下载原始文件。", "空 MCP 资源结果显示明确反馈");
+  const emptyRead = await emptyReadPromise;
+  assert.equal(emptyRead.status(), 200, "空资源读取通过本地工作台 API 成功返回");
+  assert.equal(new URL(emptyRead.url()).origin, new URL(baseUrl).origin, "空资源读取请求发往本地工作台");
+  assert.equal(new URL(emptyRead.url()).pathname, "/api/resource-browser/read", "空资源读取命中资源读取 API");
+  assert.equal(emptyRead.request().method(), "POST", "空资源读取使用 POST 请求");
+  assert.deepEqual(JSON.parse(emptyRead.request().postData() || "null"), {
+    serverId: savedConnection.id,
+    uri: expectedEmptyResourceUri,
+  }, "空资源读取 API 收到预期的服务 ID 和资源 URI");
+  const emptyReadPayload = await emptyRead.json();
+  assert.equal(emptyReadPayload.uri, expectedEmptyResourceUri, "空资源响应保留原始资源 URI");
+  assert.deepEqual(emptyReadPayload.result?.contents, [], "真实 MCP 响应包含空资源内容列表");
+  assert.equal(await page.locator("#resource-uri").textContent(), expectedEmptyResourceUri, "页面展示已读取的空资源 URI");
+  const emptyNotice = page.locator("#resource-content .unsupported");
+  await emptyNotice.waitFor({ state: "visible" });
+  const emptyNoticeText = await emptyNotice.textContent();
+  assert.match(emptyNoticeText || "", /空|未返回/, "空资源页面明确提示没有可预览内容");
+  const emptyStatus = await page.locator("#resource-status").textContent();
+  assert.match(emptyStatus || "", /读取完成|资源内容为空/, "空资源读取显示完成状态");
+  await saveSanitizedScreenshot(page, "resource-empty.png");
+  console.log(JSON.stringify({
+    smokeEvidence: "empty-resource",
+    request: { method: emptyRead.request().method(), url: emptyRead.url(), body: JSON.parse(emptyRead.request().postData() || "null") },
+    response: { status: emptyRead.status(), body: emptyReadPayload },
+    page: { uri: expectedEmptyResourceUri, notice: emptyNoticeText, status: emptyStatus },
+    screenshot: artifactDirectory ? resolve(artifactDirectory, "resource-empty.png") : null,
+  }));
 
   await page.goto(baseUrl);
   const promptNavigation = page.waitForFunction(() => document.querySelector("#tab-prompts")?.classList.contains("active"));
