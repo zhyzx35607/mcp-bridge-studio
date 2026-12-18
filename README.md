@@ -384,12 +384,18 @@ node scripts/smoke_compare_tool_results.mjs
 
 ### 浏览资源
 
-运行 `npm run resource-browser:demo` 后打开资源浏览页，即可搜索、读取文本或 JSON、填写模板参数，以及复制或下载资源内容。示例包含以下地址。
+有两种方式启动资源浏览器：
+
+- **自动演示：**在仓库根目录运行 `npm run resource-browser:demo`，脚本会启动工作台并自动连接本地资源示例；打开 <http://127.0.0.1:3000/resource-browser/> 即可开始浏览。
+- **手动连接：**先运行 `npm run playground:demo` 并打开 <http://127.0.0.1:3000>。在连接面板点击“填入资源示例”，然后点击“保存连接”，再在服务卡片上点击“连接服务器”。也可自行填写 stdio 配置：命令为 `node`，参数为 `examples/resource-browser/server.mjs`，工作目录为仓库根目录。连接成功后，在服务卡片上点击“浏览资源”。
+
+资源浏览器会列出服务器提供的静态资源和资源模板。点击静态资源即可自动执行实际读取，并显示内容；例如：
 
 - `docs://resource-browser/guide`
 - `docs://resource-browser/status`
-- `docs://resource-browser/people/{name}`
 - `docs://resource-browser/archive.bin`
+
+要读取 `docs://resource-browser/people/{name}` 模板，请选择“人物档案”，填写 `name` 参数，再点击“打开资源”。例如填写 `Ada` 后，页面会读取对应人物档案。`docs://resource-browser/guide` 的内容来自 `examples/resource-browser/docs/入门指南.md`；修改该文件后重新选择资源，或点击“重新读取”，即可查看更新。读取后的内容可复制或下载。
 
 连接其他服务器后，也可在工作台的“资源”页浏览其资源与模板。“阅读包”支持选取文本资源、预览整理结果并导出。更多资源示例见 [资源浏览器说明](examples/resource-browser/README.md) 和 [资源阅读器说明](examples/resource-reader/README.md)。
 

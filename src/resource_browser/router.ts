@@ -12,8 +12,15 @@ export function createResourceBrowser(getConnectedClients: () => ConnectedServer
 
   router.get("/catalog", async (_request, response) => {
     const servers = await Promise.all(getConnectedClients().map(async ({ profile, client }) => {
-      if (!client.getServerCapabilities()?.resources) {
-        return { id: profile.id, name: profile.name, resources: [], resourceTemplates: [] };
+      const supportsResources = Boolean(client.getServerCapabilities()?.resources);
+      if (!supportsResources) {
+        return {
+          id: profile.id,
+          name: profile.name,
+          resources: [],
+          resourceTemplates: [],
+          error: "服务器未声明资源能力，无法列出或读取资源。",
+        };
       }
       const [resources, templates] = await Promise.allSettled([
         listResources(client),
@@ -43,6 +50,10 @@ export function createResourceBrowser(getConnectedClients: () => ConnectedServer
     const server = getConnectedClients().find(({ profile }) => profile.id === serverId);
     if (!server) {
       response.status(409).json({ error: "该服务器尚未连接，请重新连接后再打开资源。" });
+      return;
+    }
+    if (!server.client.getServerCapabilities()?.resources) {
+      response.status(409).json({ error: "该服务器未声明资源能力，无法读取资源。" });
       return;
     }
 

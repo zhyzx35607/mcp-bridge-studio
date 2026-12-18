@@ -47,6 +47,7 @@ input::placeholder { color: #7e8c81; }
 .resource-name { display: block; font-size: 13px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
 .resource-description { display: block; margin-top: 5px; color: #98a597; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .resource-address { display: block; margin-top: 8px; color: #90a58a; font: 10px/1.6 ui-monospace, "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; }
+.resource-mime-label { display: block; margin-top: 7px; color: #829184; font: 10px/1.6 ui-monospace, "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; }
 .template-label { display: inline-block; margin-top: 8px; color: #c3cfb9; font-size: 10px; }
 .resource-reader { min-width: 0; padding: 36px 44px; background: radial-gradient(ellipse at 80% 20%, #19231a, transparent 65%); }
 .empty-state { max-width: 480px; margin: 18vh auto 0; padding: 30px 15px; text-align: center; }
@@ -57,6 +58,7 @@ input::placeholder { color: #7e8c81; }
 #resource-title { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .description { margin: 12px 0; color: #a6b0a4; font-size: 13px; line-height: 1.8; }
 .resource-uri { display: block; margin-top: 10px; color: #8c9b8b; font: 11px/1.7 ui-monospace, "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; }
+.resource-mime-type { margin: 9px 0 0; color: #8c9b8b; font: 11px/1.7 ui-monospace, "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; }
 .template-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px; padding: 22px 0; border-bottom: 1px solid var(--line); }
 .parameter-fields { display: flex; flex: 1; flex-wrap: wrap; gap: 14px; }
 .parameter-field { flex: 1 1 180px; }

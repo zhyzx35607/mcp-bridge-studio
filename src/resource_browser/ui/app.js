@@ -35,6 +35,10 @@ function resourceAddress(item) {
   return text(item.uri || item.uriTemplate || "");
 }
 
+function resourceMimeType(item) {
+  return text(item.mimeType || "服务器未提供 MIME 类型");
+}
+
 function resourceDescription(item) {
   return text(item.description || item.title || "服务器未提供说明");
 }
@@ -65,7 +69,14 @@ async function loadCatalog() {
     state.catalogServers = Array.isArray(payload.servers) ? payload.servers : [];
     renderCatalog();
     const count = state.catalogServers.reduce((total, server) => total + (server.resources?.length || 0) + (server.resourceTemplates?.length || 0), 0);
-    setStatus("catalog-status", state.catalogServers.length ? `已发现 ${count} 项资源` : "暂未连接 MCP 服务器");
+    const hasErrors = state.catalogServers.some((server) => server.error);
+    setStatus("catalog-status", !state.catalogServers.length
+      ? "暂未连接 MCP 服务器。"
+      : count
+        ? `已发现 ${count} 项资源。${hasErrors ? "部分资源列表暂不可用。" : ""}`
+        : hasErrors
+          ? "资源列表暂不可用，请检查服务器连接后刷新。"
+          : "已连接服务器暂未提供可浏览的资源。");
     openRequestedResource();
   } catch (error) {
     state.catalogServers = [];
@@ -136,7 +147,7 @@ function renderCatalog() {
     if (!entries.length) {
       const empty = document.createElement("p");
       empty.className = "server-empty";
-      empty.textContent = "没有匹配的资源。";
+      empty.textContent = server.error ? "该服务器的资源列表暂不可用。" : "服务器暂未提供可浏览的资源。";
       group.append(empty);
     } else {
       for (const entry of entries) group.append(createResourceItem(server, entry.item, entry.template));
@@ -146,7 +157,7 @@ function renderCatalog() {
   if (!listElement.children.length) {
     const empty = document.createElement("p");
     empty.className = "server-empty";
-    empty.textContent = "没有匹配的资源。";
+    empty.textContent = query ? "没有匹配的资源。" : "服务器暂未提供可浏览的资源。";
     listElement.append(empty);
   }
 }
@@ -170,7 +181,10 @@ function createResourceItem(server, item, template) {
   const address = document.createElement("code");
   address.className = "resource-address";
   address.textContent = resourceAddress(item);
-  button.append(name, description, address);
+  const mime = document.createElement("span");
+  mime.className = "resource-mime-label";
+  mime.textContent = `MIME 类型：${resourceMimeType(item)}`;
+  button.append(name, description, address, mime);
   if (template) {
     const label = document.createElement("span");
     label.className = "template-label";
@@ -194,6 +208,7 @@ function selectResource(server, item, template) {
   byId("resource-title").textContent = resourceLabel(item);
   byId("resource-description").textContent = resourceDescription(item);
   byId("resource-uri").textContent = resourceAddress(item);
+  byId("resource-mime-type").textContent = `MIME 类型：${resourceMimeType(item)}`;
   byId("resource-content").replaceChildren();
   byId("resource-status").textContent = "";
   state.lastRead = null;
@@ -253,12 +268,17 @@ async function readResource() {
     const payload = await api("/api/resource-browser/read", { method: "POST", body: JSON.stringify(body) });
     state.lastRead = { uri: payload.uri || body.uri || body.uriTemplate, contents: payload.result?.contents || [], text: "" };
     byId("resource-uri").textContent = text(state.lastRead.uri);
-    const hasUnsupported = renderContents(state.lastRead.contents);
-    setStatus("resource-status", hasUnsupported ? "读取完成，部分内容暂不支持预览，可下载原始文件。" : "读取完成");
+    const rendered = renderContents(state.lastRead.contents);
+    setStatus("resource-status", rendered.empty
+      ? "资源内容为空：服务器未返回内容。"
+      : rendered.unsupported
+        ? "资源已读取，但包含暂不支持预览的二进制内容；可下载原始文件。"
+        : "资源读取完成。");
   } catch (error) {
     state.lastRead = null;
     byId("resource-content").replaceChildren();
-    setStatus("resource-status", error instanceof Error ? error.message : "资源读取失败。", true);
+    const message = error instanceof Error ? error.message : "服务器暂不可用，请检查连接后重试。";
+    setStatus("resource-status", message.includes("资源读取失败") ? message : `资源读取失败：${message}`, true);
   } finally {
     readButton.disabled = false;
     reloadButton.disabled = false;
@@ -275,11 +295,13 @@ function renderContents(contents) {
   if (!Array.isArray(contents) || !contents.length) {
     const empty = document.createElement("p");
     empty.className = "unsupported";
-    empty.textContent = "服务器返回了空资源。";
+    empty.textContent = "服务器未返回资源内容。";
     container.append(empty);
     state.lastRead.text = "";
-    return true;
+    return { empty: true, unsupported: false };
   }
+  const mimeTypes = [...new Set(contents.map((content) => text(content.mimeType)).filter(Boolean))];
+  byId("resource-mime-type").textContent = `MIME 类型：${mimeTypes.length ? mimeTypes.join("、") : resourceMimeType(state.selectedResource?.item || {})}`;
   contents.forEach((content, index) => {
     const block = document.createElement("article");
     block.className = "resource-block";
@@ -312,29 +334,23 @@ function renderContents(contents) {
       block.append(documentElement);
       textParts.push(rendered);
     } else if (content.type === "blob" || typeof content.blob === "string") {
-      if (content.mimeType?.startsWith("image/")) {
-        const image = document.createElement("img");
-        image.src = download.url;
-        image.alt = "资源图片预览";
-        image.style.maxWidth = "100%";
-        image.style.display = "block";
-        block.append(image);
-      } else {
-        const unsupported = document.createElement("p");
-        unsupported.className = "unsupported";
-        unsupported.textContent = "暂不支持预览此内容，可下载原始文件。";
-        block.append(unsupported);
-      }
+      const unsupported = document.createElement("p");
+      unsupported.className = "unsupported";
+      unsupported.textContent = "此内容为二进制数据，暂不支持在线预览；可下载原始文件。";
+      block.append(unsupported);
     } else {
       const unsupported = document.createElement("p");
       unsupported.className = "unsupported";
-      unsupported.textContent = "暂不支持预览此内容，可下载原始文件。";
+      unsupported.textContent = "此内容格式暂不支持在线预览；可下载原始文件。";
       block.append(unsupported);
     }
     container.append(block);
   });
   state.lastRead.text = textParts.join("\n\n");
-  return contents.some((content) => content.type === "blob" || typeof content.blob === "string" || (content.type !== "text" && typeof content.text !== "string"));
+  return {
+    empty: false,
+    unsupported: contents.some((content) => content.type === "blob" || typeof content.blob === "string" || (content.type !== "text" && typeof content.text !== "string")),
+  };
 }
 
 function formatTextContent(value, mimeType = "") {

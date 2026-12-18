@@ -62,7 +62,7 @@
     "test:artifact-gallery": "node --import tsx tests/artifact-gallery-smoke.mjs",
     "smoke:artifact-gallery": "node tests/artifact-gallery-browser-smoke.mjs",
     "smoke:resource-reader": "node scripts/smoke-resource-reader.mjs",
-    "smoke:resource-browser": "node tests/resource-browser-smoke.mjs",
+    "smoke:resource-browser": "node tests/resource-browser-smoke.mjs && node scripts/smoke_resource_browser.mjs",
     "test:resource-packs-exports": "node --import tsx tests/resource-packs-exports-smoke.mjs",
     "smoke:resource-packs": "node tests/resource-packs-smoke.mjs",
     "smoke:prompt-templates": "node scripts/smoke-prompt-templates.mjs",
