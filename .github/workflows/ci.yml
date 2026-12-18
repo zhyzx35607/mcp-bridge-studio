@@ -55,6 +55,7 @@ jobs:
       - run: npm run test:tool-call-markdown
       - run: npm run smoke:mcp-call-markdown-export
       - run: npm run smoke:tool-call-history
+      - run: node scripts/smoke_reuse_call_arguments.mjs
       - run: npm run smoke:tool-chains
       - run: npm run smoke:tool-workflows
       - run: npm run smoke:tool-batch

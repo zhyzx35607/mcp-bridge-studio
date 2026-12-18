@@ -2537,7 +2537,7 @@ function loadHistoryArguments(call, tool, form) {
   form.querySelector('[data-field]')?.focus({ preventScroll: true });
   form.scrollIntoView({ behavior: 'smooth', block: 'center' });
   form.querySelector('[data-field]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  setNotice(`已载入 ${call.toolName} 的历史参数，可编辑后重新运行。`);
+  setNotice(`参数来源：调用记录。${call.toolName} 的原参数已载入调试表单，尚未执行；可编辑后手动运行。`);
 }
 
 async function loadLastToolArguments(tool, form) {
@@ -2593,7 +2593,7 @@ async function openHistoryCall(call, shouldRun, status) {
     form.requestSubmit();
     await toolCallRuns.get(form);
   } else {
-    status.textContent = '已打开工具并载入原参数。';
+    status.textContent = '历史参数已载入调试表单，尚未执行。';
   }
 }
 
@@ -2657,26 +2657,22 @@ function renderHistoryEntry(call) {
     }
   });
   actions.append(savePreset);
-  const openTool = tools.find((entry) => entry.serverId === call.serverId && entry.name === call.toolName);
-  const savedProfile = profiles.find((entry) => entry.id === call.serverId);
-  if (openTool || savedProfile) {
-    const load = document.createElement('button');
-    load.type = 'button';
-    load.className = 'workflow-button secondary';
-    load.dataset.loadHistoryArguments = '';
-    load.textContent = '带入参数再次执行';
-    load.addEventListener('click', async () => {
-      load.disabled = true;
-      try {
-        await openHistoryCall(call, false, status);
-      } catch (error) {
-        status.textContent = error instanceof Error ? `载入失败：${error.message}` : '无法载入历史参数。';
-      } finally {
-        load.disabled = false;
-      }
-    });
-    actions.append(load);
-  }
+  const load = document.createElement('button');
+  load.type = 'button';
+  load.className = 'workflow-button secondary';
+  load.dataset.loadHistoryArguments = '';
+  load.textContent = '载入参数到调试表单';
+  load.addEventListener('click', async () => {
+    load.disabled = true;
+    try {
+      await openHistoryCall(call, false, status);
+    } catch (error) {
+      status.textContent = error instanceof Error ? `载入失败：${error.message}` : '无法载入历史参数。';
+    } finally {
+      load.disabled = false;
+    }
+  });
+  actions.append(load);
   card.append(actions, status);
   return card;
 }

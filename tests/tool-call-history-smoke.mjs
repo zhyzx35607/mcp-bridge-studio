@@ -174,11 +174,13 @@ try {
     if (request.url().includes(replayUrl) && request.method() === "POST") replayRequests.push(request);
   };
   page.on("request", trackReplayRequest);
-  await historyCard.getByRole("button", { name: "带入参数再次执行" }).click();
+  await historyCard.getByRole("button", { name: "载入参数到调试表单" }).click();
   await page.waitForFunction((expectedCaption) =>
     document.querySelector('#tool-catalog-detail [data-field="caption"]')?.value === expectedCaption, caption);
   assert.equal(await page.locator('#tool-catalog-detail [data-field="caption"]').inputValue(), caption,
     "打开历史记录会将原参数填回工具表单");
+  assert.ok((await page.locator("#tool-catalog-notice").innerText()).includes("参数来源：调用记录"),
+    "工具表单明确展示历史参数来源");
   await page.waitForTimeout(250);
   assert.equal(replayRequests.length, 0, "带入历史参数只填充表单，不会自动发起真实调用");
   const historyBeforeConfirmedReplay = await request(`/api/tool-call-history?serverId=${serverId}&toolName=show_media_gallery`);
