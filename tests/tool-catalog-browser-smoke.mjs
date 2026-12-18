@@ -78,6 +78,9 @@ try {
   await page.locator("#profile-args").fill(secondServer);
   await page.locator("#profile-cwd").fill(projectRoot);
   await page.locator("#save-profile").click();
+  await page.locator("#connection-hint")
+    .filter({ hasText: /^已将「Tool recipes example」保存在本地。$/ })
+    .waitFor();
 
   const profilesResponse = await fetch(`${baseUrl}/api/playground/profiles`);
   const profilesPayload = await profilesResponse.json();
@@ -264,6 +267,9 @@ try {
   assert.equal(await page.locator("#tool-catalog-detail .optional").count(), 2, "the detail view explains optional inputs");
   const sdkPreview = page.locator("#tool-catalog-detail .tool-catalog-sdk-preview");
   await sdkPreview.waitFor({ state: "visible" });
+  await sdkPreview.locator(".tool-catalog-sdk-connection")
+    .filter({ hasText: /stdio/i })
+    .waitFor();
   assert.match(await sdkPreview.locator(".tool-catalog-sdk-connection").textContent(), /stdio/i);
   await assertCatalogSdkSnippet(page, "python", /session\.call_tool\("greet", arguments=\{"name": "Ada", "tone": "friendly", "excited": False\}\)/, "the initial Python SDK example uses the schema example and defaults");
   await assertCatalogSdkSnippet(page, "typescript", /client\.callTool\(\{ name: "greet", arguments: \{[\s\S]*"name": "Ada",[\s\S]*"tone": "friendly",[\s\S]*"excited": false[\s\S]*\} \}\);/, "the initial TypeScript SDK example uses the schema example and defaults");

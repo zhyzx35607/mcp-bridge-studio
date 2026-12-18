@@ -109,7 +109,7 @@ node examples/live-tool-runner-server.mjs
 npm run smoke:live-tool-runner
 ```
 
-该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现 `echo` 与 `intentional_error`，调用工具并检查页面错误和 HTTP 5xx。运行前需安装 Playwright Chromium。
+该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现并调用 `echo` 与 `intentional_error`，同时检查页面错误和 HTTP 5xx 响应。运行前请安装 Playwright Chromium，步骤见[浏览器冒烟检查](#浏览器冒烟检查)。
 
 ## 保存和复用工具参数预设
 
@@ -395,7 +395,7 @@ MCP 客户端可连接 <http://127.0.0.1:7331/mcp>。
 
 ## 开发检查
 
-安装依赖后运行核心检查。
+安装依赖后，在仓库根目录运行核心检查。
 
 ```sh
 npm test
@@ -419,10 +419,23 @@ npm run smoke:connection-health
 
 `npm test` 和 `smoke:connection-health` 均可在安装 npm 依赖后直接运行，无需安装 Chromium。
 
+### 浏览器冒烟检查
+
+如果 `PLAYWRIGHT_BROWSERS_PATH` 已指向与当前 Playwright 版本匹配的 Chromium 安装目录，可直接运行浏览器冒烟命令。
+
+在 Linux 上首次准备 Chromium 时，安装 npm 依赖后，从仓库根目录运行以下命令。默认使用 CI 的浏览器安装路径，也可沿用已设置的 `PLAYWRIGHT_BROWSERS_PATH`。
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$PWD/.tmp/playwright}"
+npx playwright install --with-deps chromium
+```
+
+后续浏览器检查请在同一终端运行，或在新终端设置相同的 `PLAYWRIGHT_BROWSERS_PATH`。
+
 ### 工具工作台端到端冒烟检查
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playground
+npm run smoke:tool-playground
 ```
 
 该检查启动本地 Streamable HTTP 示例服务和网页工作台，用浏览器连接并跨分页发现工具，实际调用 `echo` 与 `intentional_error`，检查页面中的成功和错误结果，以及 Python、TypeScript 示例的复制内容。运行前需安装 Playwright Chromium。
@@ -445,13 +458,15 @@ node scripts/smoke_saved_tool_inputs.mjs
 
 ### 按功能运行检查
 
+所有 npm 脚本入口见 [package.json](package.json)。
+
 | 检查范围 | 命令 |
 | --- | --- |
 | TypeScript 类型与构建 | `npm run typecheck`、`npm run build` |
 | 浏览器连接 Streamable HTTP 并调用本地 MCP 工具 | `npm run smoke:live-tool-runner` |
 | 网页工具工作台真实调用、结果展示与示例复制 | `npm run smoke:tool-playground` |
 | 工具输入保留、重复调用与 MCP 工具错误后的恢复 | `npm run smoke:tool-playground-recovery` |
-| 当前提交的真实 MCP 工具目录错误结果展示与恢复 | `node scripts/smoke_current_head_ci_recovery.mjs` |
+| 当前提交的工具目录回归与 MCP 工具错误恢复 | `node scripts/smoke_current_head_ci_recovery.mjs` |
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 工具详情中的 Python、TypeScript MCP SDK 调用示例与复制 | `npm run smoke:mcp-tool-call-example` |
@@ -465,45 +480,59 @@ node scripts/smoke_saved_tool_inputs.mjs
 
 ### 工具目录运行与验证
 
-运行 `npm run playground:demo` 并打开 `http://127.0.0.1:3000`，在工作台中选择“工具目录”。连接 MCP 服务后即可搜索工具、查看参数定义、运行真实调用并查看结果；工具目录也可导出 Markdown 清单。端到端冒烟会自行启动隔离的工作台和两个本地 MCP 示例服务，无需手动启动示例服务：
+运行 `npm run playground:demo`，打开 <http://127.0.0.1:3000> 并选择“工具目录”。连接 MCP 服务后，可以搜索工具、查看参数定义、调用工具、查看结果和导出 Markdown 清单。
+
+安装 Chromium 后，运行以下命令检查工具目录。冒烟脚本会自行启动隔离的工作台和本地 MCP 示例服务。
 
 ```sh
 npm run smoke:tool-catalog
 ```
 
-此命令验证真实目录展示、工具调用、Python 与 TypeScript 示例复制及 Schema 对照；数据层回归检查可单独运行 `npm run test:tool-catalog`。浏览器冒烟需先安装 Playwright Chromium，安装方式见下方“浏览器冒烟检查”。
+此命令验证工具目录展示、真实工具调用、Python 与 TypeScript 示例复制及 Schema 对照。可单独运行 `npm run test:tool-catalog` 检查数据层。
 
-单独验证工具详情中的 Python、TypeScript MCP SDK 调用示例及复制功能，可运行：
+运行以下命令可单独验证工具详情中的 Python、TypeScript MCP SDK 调用示例及复制功能。
 
 ```sh
 npm run smoke:mcp-tool-call-example
 ```
 
-### 浏览器冒烟检查
-
-浏览器检查使用 Playwright 配套的 Chromium。Linux 环境可安装浏览器及其系统依赖，再运行对应命令。
-
-```sh
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npx playwright install --with-deps chromium
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npm run smoke:local-tool
-```
-
-后续浏览器检查沿用相同的 `PLAYWRIGHT_BROWSERS_PATH`。所有脚本入口可在 [package.json](package.json) 中查看。
-
 ### 资源与提示词浏览检查
 
 安装上述 Chromium 后，运行 `npm run smoke:prompt-resource-browser`。该检查使用真实本地 MCP 服务验证连接保存、服务卡片跳转、资源预览、空结果与读取失败提示，以及提示词生成。
 
-可选设置 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR`，将检查截图保留到指定目录；不设置时无需保留截图。
+可以通过 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR` 指定截图保存目录。
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" \
-PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts" \
+PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="${TMPDIR:-/tmp}/prompt-resource-browser-artifacts" \
 npm run smoke:prompt-resource-browser
 ```
 
 ### 当前提交 CI 故障与恢复验证
 
-官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
+GitHub Actions 运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`，首个失败步骤是 `npm run smoke:tool-catalog`。该步骤的具体失败断言仍待日志核实。[查看运行记录](https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50143282982)
 
-运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。
+安装 npm 依赖并准备 Chromium 后，从仓库根目录运行本地恢复检查。[依赖安装](#安装) · [浏览器冒烟检查](#浏览器冒烟检查)
+
+```sh
+node scripts/smoke_current_head_ci_recovery.mjs
+```
+
+脚本输出当前 `HEAD` 的完整 SHA，依次运行 `npm run smoke:tool-catalog` 和 `npm run smoke:tool-playground-recovery`。恢复检查在隔离的工作台和本地 MCP 示例服务上验证工具发现、必填项校验、输入保留及重复调用，并在工作台和工具目录中验证 `intentional_error` 的错误展示和随后成功调用 `echo`。浏览器错误、HTTP 5xx 或断言失败都会使检查失败。每步结束后，脚本会重新核对 `HEAD`。任一步失败或 SHA 变化时，脚本会立即停止并以非零状态码退出。
+
+脚本会打印 `results.jsonl` 的绝对路径。该文件位于 `$TMPDIR` 下的 `current-head-ci-recovery-*` 目录中，未设置 `TMPDIR` 时使用系统临时目录。每条记录包含命令、起始和结束时的提交 SHA、步骤前后的 Git 工作区状态、开始和结束时间及退出状态。同目录下的 `*.stdout.log` 和 `*.stderr.log` 分别保存每步的标准输出和标准错误。
+
+### 核对 GitHub Actions 运行
+
+CI 在推送到 `main` 或拉取请求以 `main` 为目标分支时运行。拉取请求使用 `github.event.pull_request.head.sha`，推送使用 `github.sha`。工作流的 `Verify exact event head SHA` 步骤会核对检出的提交与事件指定的 SHA。[CI 工作流](.github/workflows/ci.yml)
+
+推送后，在待核对的提交上运行以下命令。需要登录 GitHub CLI。
+
+```sh
+recovery_sha="$(git rev-parse HEAD)"
+gh api --method GET \
+  repos/zhyzx35607/mcp-bridge-studio/actions/workflows/ci.yml/runs \
+  -f "head_sha=$recovery_sha" \
+  --jq '.workflow_runs[] | {head_sha, event, head_branch, created_at, status, conclusion, html_url}'
+```
+
+在输出中找到对应推送或拉取请求的最新运行，确认 `head_sha` 与目标 SHA 完全一致，再打开 `html_url` 核对各项必需检查。只有该次运行的 `status` 为 `completed`、`conclusion` 为 `success`，且所有必需检查均成功，才能确认官方 CI 已恢复。运行或必需检查缺失、仍在排队或执行中，或结论为其他状态时，恢复状态仍待确认。
