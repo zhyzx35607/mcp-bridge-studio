@@ -220,10 +220,11 @@ export function createConnectionPlayground(storageDirectory = path.resolve(proce
   }
 
   async function discover(client: Client): Promise<Catalog> {
+    const supportsResources = Boolean(client.getServerCapabilities()?.resources);
     const [tools, resources, resourceTemplates, prompts] = await Promise.all([
       listTools(client).catch(() => []),
-      listResources(client),
-      listResourceTemplates(client),
+      supportsResources ? listResources(client) : Promise.resolve([]),
+      supportsResources ? listResourceTemplates(client) : Promise.resolve([]),
       client.listPrompts().catch(() => ({ prompts: [] })),
     ]);
     return { tools, resources, resourceTemplates, prompts: prompts.prompts };

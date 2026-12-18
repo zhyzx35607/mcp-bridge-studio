@@ -130,7 +130,7 @@ function renderCatalog() {
     const templates = Array.isArray(server.resourceTemplates) ? server.resourceTemplates : [];
     const entries = [...resources.map((item) => ({ item, template: false })), ...templates.map((item) => ({ item, template: true }))]
       .filter(({ item }) => matchesSearch(item, server, query));
-    if (!entries.length && !server.error) continue;
+    if (!entries.length && !server.error && query) continue;
 
     const group = document.createElement("section");
     group.className = "server-group";

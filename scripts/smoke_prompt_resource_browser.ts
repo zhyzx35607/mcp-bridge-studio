@@ -117,8 +117,8 @@ try {
 
   const emptyResource = page.locator('.resource-item[data-resource-uri="example://prompt-workbench/empty-result"]');
   await emptyResource.click();
-  await page.locator("#resource-content .unsupported").getByText("服务器返回了空资源。", { exact: true }).waitFor();
-  assert.equal(await page.locator("#resource-status").textContent(), "读取完成，部分内容暂不支持预览，可下载原始文件。", "空 MCP 资源结果显示明确反馈");
+  await page.locator("#resource-content .unsupported").getByText("服务器未返回资源内容。", { exact: true }).waitFor();
+  assert.equal(await page.locator("#resource-status").textContent(), "资源内容为空：服务器未返回内容。", "空 MCP 资源结果显示明确反馈");
 
   await page.goto(baseUrl);
   const promptNavigation = page.waitForFunction(() => document.querySelector("#tab-prompts")?.classList.contains("active"));
