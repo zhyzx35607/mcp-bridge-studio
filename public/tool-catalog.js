@@ -1382,6 +1382,19 @@ function renderToolCompareOutcome(card, outcome, fallbackName) {
   card.copy.disabled = false;
 }
 
+function normalizeToolCompareValue(value) {
+  if (Array.isArray(value)) return value.map(normalizeToolCompareValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, normalizeToolCompareValue(value[key])]));
+  }
+  return value;
+}
+
+function toolCompareResultsMatch(left, right) {
+  if (left?.ok !== true || right?.ok !== true) return false;
+  return JSON.stringify(normalizeToolCompareValue(left.result)) === JSON.stringify(normalizeToolCompareValue(right.result));
+}
+
 async function runToolComparison(tool, form, leftSelect, rightSelect, button, status, results, leftCard, rightCard) {
   if (!form.reportValidity()) return;
   const leftSessionId = leftSelect.value;
@@ -1420,7 +1433,15 @@ async function runToolComparison(tool, form, leftSelect, rightSelect, button, st
     });
     renderToolCompareOutcome(leftCard, payload.left, sessionName(leftSessionId));
     renderToolCompareOutcome(rightCard, payload.right, sessionName(rightSessionId));
-    status.textContent = '对比执行完成。';
+    if (payload.left?.ok && payload.right?.ok) {
+      status.textContent = toolCompareResultsMatch(payload.left, payload.right)
+        ? '对比执行完成：两侧返回结果一致。'
+        : '对比执行完成：检测到两侧返回结果差异。';
+    } else if (payload.left?.ok || payload.right?.ok) {
+      status.textContent = '对比执行完成：一侧调用失败，另一侧已返回结果。';
+    } else {
+      status.textContent = '对比执行完成：两侧调用均失败。';
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : '工具对比失败。';
     const failedOutcome = (profileName) => ({ ok: false, profileName, error: `对比请求失败：${message}` });
