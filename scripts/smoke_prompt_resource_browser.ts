@@ -169,11 +169,20 @@ try {
   await page.getByRole("button", { name: "生成对话" }).click();
   const promptResponse = await promptResponsePromise;
   assert.equal(promptResponse.status(), 200, "带参数的 prompts/get 调用成功");
-  const result = (await promptResponse.json()).result;
+  const promptResponsePayload = await promptResponse.json();
+  const promptRequestBody = promptResponse.request().postDataJSON();
+  const result = promptResponsePayload.result;
   assert.ok(result.messages[0].content.text.includes("虚构收件人-验收样例") && result.messages[0].content.text.includes("虚构验收事项：仅用于 CI 工作台截图"), "真实 MCP 响应包含提交的虚构验收参数");
   await page.locator(".prompt-message").nth(1).waitFor({ state: "visible" });
   assert.equal(await page.locator(".prompt-message").count(), 2, "工作台展示服务器返回的两条提示词消息");
   await saveSanitizedScreenshot(page, "prompt-success.png");
+  console.log(JSON.stringify({
+    smokeEvidence: "prompt",
+    request: { method: promptResponse.request().method(), url: promptResponse.url(), body: promptRequestBody },
+    response: { status: promptResponse.status(), body: promptResponsePayload },
+    page: { prompt: "meeting_follow_up", messages: await page.locator(".prompt-message").allTextContents() },
+    screenshot: artifactDirectory ? resolve(artifactDirectory, "prompt-success.png") : null,
+  }));
 
   await successContext.close();
   assertNoBrowserErrors(successDiagnostics, "成功流程：");
