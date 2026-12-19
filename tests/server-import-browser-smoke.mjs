@@ -14,6 +14,8 @@ const recipesServer = resolve(projectRoot, "examples/tool-recipes/server.mjs");
 const temporaryDirectory = await mkdtemp(join(tmpdir(), "server-import-browser-smoke-"));
 const configPath = join(temporaryDirectory, "mcp-config.json");
 const serverName = "网页导入的本地示例";
+const greetInput = "Ada";
+const expectedGreeting = `Hello, ${greetInput}.`;
 const port = await availablePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 const config = {
@@ -94,19 +96,19 @@ try {
   await page.locator("#tool-catalog-search").fill("greet");
   const greetTool = page.locator(".tool-catalog-item").filter({ hasText: serverName });
   await greetTool.locator(".tool-catalog-item-main").click();
-  await page.locator('#tool-catalog-detail [data-field="name"]').fill("Ada");
+  await page.locator('#tool-catalog-detail [data-field="name"]').fill(greetInput);
   const callResponsePromise = page.waitForResponse((response) =>
     response.url().includes("/api/tool-catalog/") && response.url().endsWith("/greet/call"));
   await page.locator(".tool-catalog-run-actions button[type=submit]").click();
   const callResponse = await callResponsePromise;
   assert.ok(callResponse.ok(), `the imported tool call returned HTTP ${callResponse.status()}`);
   const call = await callResponse.json();
-  assert.equal(call.result.structuredContent.greeting, "Hello, Ada.", "the UI executes the discovered tool on the imported local MCP server");
-  await page.locator(".tool-catalog-run-result").getByText("Hello, Ada.", { exact: true }).waitFor();
+  assert.equal(call.result.structuredContent.greeting, expectedGreeting, "the UI executes the discovered tool on the imported local MCP server");
+  await page.locator(".tool-catalog-run-result").getByText(expectedGreeting, { exact: true }).waitFor();
 
   assert.deepEqual(browserErrors, [], "the import and call flow has no browser console or page errors");
   assert.deepEqual(failedResponses, [], "the import and call flow has no HTTP 5xx responses");
-  console.log("Server import browser E2E smoke passed: pasted and previewed two local servers, imported both, searched discovered tools, and called greet through the UI with zero browser errors or HTTP 5xx responses.");
+  console.log(`Server import browser E2E smoke passed: pasted and previewed two local servers, imported both, searched discovered tools, and called greet(${JSON.stringify(greetInput)}) through the UI -> ${JSON.stringify(expectedGreeting)} with zero browser errors or HTTP 5xx responses.`);
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) {
