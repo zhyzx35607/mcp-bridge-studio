@@ -140,7 +140,7 @@ node .\call-tool.mjs
 npm run smoke:live-tool-runner
 ```
 
-该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现 `echo` 与 `intentional_error`，调用工具并检查页面错误和 HTTP 5xx。运行前需安装 Playwright Chromium。
+该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现 `echo` 与 `intentional_error`，调用工具并检查页面错误和 HTTP 5xx。浏览器检查复用已配置的 Chromium，不需要在冒烟前重复下载。
 
 ## 保存和复用工具参数预设
 
@@ -475,7 +475,25 @@ npm run smoke:connection-health
 PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playground
 ```
 
-该检查启动本地 Streamable HTTP 示例服务和网页工作台，用浏览器连接并跨分页发现工具，实际调用 `echo` 与 `intentional_error`，检查页面中的成功和错误结果，以及 Python、TypeScript 示例的复制内容。运行前需安装 Playwright Chromium。
+该检查启动本地 Streamable HTTP 示例服务和网页工作台，用浏览器连接并跨分页发现工具，实际调用 `echo` 与 `intentional_error`，检查页面中的成功和错误结果，以及 Python、TypeScript 示例的复制内容。浏览器检查复用已配置的 Chromium，不需要重复下载。
+
+### 在正式工作台中试跑 MCP 工具
+
+启动正式工作台后，打开 `http://127.0.0.1:3000`，进入“工具目录”，在“连接 MCP 服务”中填写命令、参数和工作目录并点击“连接”。连接成功后，工具目录会列出服务端发现的工具；选择工具即可按 `inputSchema` 填写参数，点击“运行工具”发起真实调用。结果区域会展示结构化输出、文本输出或 MCP 服务返回的错误，便于直接判断参数是否正确。
+
+```sh
+npm run playground:demo
+```
+
+也可以用正式工作台入口运行一次完整的本地试跑冒烟检查：
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright node scripts/smoke_tool_tryout.mjs
+# 等价入口
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-tryout
+```
+
+该检查会真实启动工作台和本地 stdio MCP 服务，验证工具发现、空白 `name` 参数导致的服务端错误、修正为 `Ada` 后的成功调用及结果展示，并确认没有浏览器 `console.error`、`pageerror` 或 HTTP 5xx。它不会使用模拟工具调用。
 
 ### 单工具配方浏览器冒烟检查
 
@@ -483,7 +501,7 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playgroun
 node scripts/smoke_call_recipes.mjs
 ```
 
-该检查启动隔离的工作台和问候语 MCP 示例服务，通过浏览器验证配方空列表、保存并重新载入配方、修改输入后重放真实 MCP 调用，以及页面和服务端保存的结果与运行时间。运行前需安装 Playwright Chromium。
+该检查启动隔离的工作台和问候语 MCP 示例服务，通过浏览器验证配方空列表、保存并重新载入配方、修改输入后重放真实 MCP 调用，以及页面和服务端保存的结果与运行时间。浏览器检查复用已配置的 Chromium，不需要重复下载。
 
 ### 工具参数预设真实端到端冒烟检查
 
@@ -491,7 +509,7 @@ node scripts/smoke_call_recipes.mjs
 node scripts/smoke_saved_tool_inputs.mjs
 ```
 
-该检查通过浏览器验证工具参数预设的命名保存、载入、重命名和删除，并向本地 MCP 示例服务发起真实工具调用。运行前需安装 Playwright Chromium。
+该检查通过浏览器验证工具参数预设的命名保存、载入、重命名和删除，并向本地 MCP 示例服务发起真实工具调用。浏览器检查复用已配置的 Chromium，不需要重复下载。
 
 ### 按功能运行检查
 
@@ -507,9 +525,9 @@ node scripts/smoke_saved_tool_inputs.mjs
 | 工具详情中的 Python、TypeScript MCP SDK 调用示例与复制 | `npm run smoke:mcp-tool-call-example` |
 | 参数表单与调用历史 | `npm run smoke:tool-forms`、`npm run smoke:tool-call-history` |
 | 从指定调用历史恢复完整工具参数、查看参数来源、编辑并重新运行 | `node scripts/smoke_reuse_call_arguments.mjs` |
-| 单工具配方浏览器流程 | `node scripts/smoke_call_recipes.mjs`（需安装 Playwright Chromium） |
-| 工具参数预设命名保存、载入、重命名、删除与真实调用 | `node scripts/smoke_saved_tool_inputs.mjs`（需安装 Playwright Chromium） |
-| 单工具配方导入导出与跨连接重放 | `node scripts/smoke_recipe_export.mjs` 或 `npm run smoke:recipe-sharing`（需安装 Playwright Chromium） |
+| 单工具配方浏览器流程 | `node scripts/smoke_call_recipes.mjs`（使用已配置的 Chromium） |
+| 工具参数预设命名保存、载入、重命名、删除与真实调用 | `node scripts/smoke_saved_tool_inputs.mjs`（使用已配置的 Chromium） |
+| 单工具配方导入导出与跨连接重放 | `node scripts/smoke_recipe_export.mjs` 或 `npm run smoke:recipe-sharing`（使用已配置的 Chromium） |
 | 多步骤工具流程与配方 | `npm run smoke:tool-workflows`、`npm run smoke:tool-chains`、`npm run smoke:tool-recipes` |
 | 资源与提示词 | `npm run smoke:resource-browser`、`npm run smoke:resource-reader`、`npm run smoke:prompt-templates`、`npm run smoke:prompt-resource-browser` |
 | 客户端配置导入与真实调用 | `npm run smoke:local-tool` |
@@ -522,7 +540,7 @@ node scripts/smoke_saved_tool_inputs.mjs
 npm run smoke:tool-catalog
 ```
 
-此命令验证真实目录展示、工具调用、Python 与 TypeScript 示例复制及 Schema 对照；数据层回归检查可单独运行 `npm run test:tool-catalog`。浏览器冒烟需先安装 Playwright Chromium，安装方式见下方“浏览器冒烟检查”。
+此命令验证真实目录展示、工具调用、Python 与 TypeScript 示例复制及 Schema 对照；数据层回归检查可单独运行 `npm run test:tool-catalog`。浏览器冒烟使用下方“浏览器冒烟检查”中配置的 Chromium 路径。
 
 单独验证工具详情中的 Python、TypeScript MCP SDK 调用示例及复制功能，可运行：
 
@@ -532,34 +550,33 @@ npm run smoke:mcp-tool-call-example
 
 ### 浏览器冒烟检查
 
-浏览器检查使用 Playwright 配套的 Chromium。Linux 环境可安装浏览器及其系统依赖，再运行对应命令。
+浏览器检查使用 Playwright 配套的 Chromium。当前工作区已预装 Chromium，复用 `/root/.cache/ms-playwright`，不需要重复下载浏览器。其他环境请将 `PLAYWRIGHT_BROWSERS_PATH` 指向该环境已有的 Playwright 浏览器缓存。
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npx playwright install --with-deps chromium
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" npm run smoke:local-tool
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:local-tool
 ```
 
 后续浏览器检查沿用相同的 `PLAYWRIGHT_BROWSERS_PATH`。所有脚本入口可在 [package.json](package.json) 中查看。
 
 ### 调用历史参数恢复端到端冒烟
 
-从仓库根目录安装依赖；首次运行时，按上面的命令安装 Chromium 及 Linux 系统依赖，然后执行：
+从仓库根目录安装依赖，并按上面的说明设置 Chromium 路径，然后执行：
 
 ```sh
 npm ci
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tmp/playwright" node scripts/smoke_reuse_call_arguments.mjs
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright node scripts/smoke_reuse_call_arguments.mjs
 ```
 
 脚本会自行启动隔离的本地工作台和 stdio MCP 示例服务，并通过 Chromium 在界面中完成真实调用、读取历史记录、恢复完整参数、修改字段和再次调用。它会核对 MCP 服务收到的完整参数与表单一致、结果显示正确，且再次调用新增记录而不覆盖原记录；浏览器页面错误或 HTTP 5xx 也会导致检查失败。
 
 ### 资源与提示词浏览检查
 
-安装上述 Chromium 后，运行 `npm run smoke:prompt-resource-browser`。该检查使用真实本地 MCP 服务验证连接保存、服务卡片跳转、资源预览、空结果与读取失败提示，以及提示词生成。
+设置上述 Chromium 路径后，运行 `npm run smoke:prompt-resource-browser`。该检查使用真实本地 MCP 服务验证连接保存、服务卡片跳转、资源预览、空结果与读取失败提示，以及提示词生成。
 
 可选设置 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR`，将检查截图保留到指定目录；不设置时无需保留截图。
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" \
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright \
 PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts" \
 npm run smoke:prompt-resource-browser
 ```
