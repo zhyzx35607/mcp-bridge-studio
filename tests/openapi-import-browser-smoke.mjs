@@ -102,7 +102,11 @@ try {
   assert.ok(outputText.includes('GET') && outputText.includes('/pets/1'), 'the panel shows the generated HTTP request');
   assert.ok(outputText.includes('HTTP 200') && outputText.includes('Mochi'), 'the panel shows the fixture response');
   assert.equal((await fetch(`${baseUrl}/api/tools`)).status, 503, 'generated tools are not exposed before launch');
+  const launchResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith('/api/openapi/launch') && response.request().method() === 'POST');
   await page.locator('#openapi-launch').click();
+  const launchResponse = await launchResponsePromise;
+  assert.equal(launchResponse.status(), 200, 'the UI successfully enables the local bridge');
   const toolsResponse = await fetch(`${baseUrl}/api/tools`);
   assert.equal(toolsResponse.status, 200, 'the UI enables the local bridge after a successful try');
   const { tools } = await toolsResponse.json();
