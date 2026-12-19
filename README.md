@@ -566,7 +566,7 @@ npm run smoke:prompt-resource-browser
 
 #### 空资源浏览红灯复现与恢复验证
 
-GitHub Actions 运行 #213（运行 ID `50362629461`，`head_sha` 为 `a8cab1c1d7b8cc6b3014bc34d0ad394419ff95ab`）的首个失败步骤是 `npm run smoke:prompt-resource-browser`。公开运行信息未包含步骤日志，日志 API 返回 HTTP 403；因此以下首个异常来自该 SHA 的本地复现，而非官方原始日志：等待 `.unsupported` 中精确文案“服务器返回了空资源。”超时 30 秒，进程退出码为 1。复现完整输出保存在 `$TMPDIR/official-a8-smoke.log`，对应复现工作树的 `HEAD` 与官方 `head_sha` 一致。
+GitHub Actions 运行 #213（运行 ID `50362629461`，`head_sha` 为 `a8cab1c1d7b8cc6b3014bc34d0ad394419ff95ab`）的首个失败步骤是 `npm run smoke:prompt-resource-browser`。公开运行信息未包含步骤日志，日志 API 返回 HTTP 403；因此以下首个异常来自该 SHA 的本地复现，而非官方原始日志：等待 `.unsupported` 中精确文案“服务器返回了空资源。”超时 30 秒，进程退出码为 1。完整复现输出保存在 `$TMPDIR/auto-20261219-mcp-prompt-resource-smoke-root-recovery/baseline-a8-smoke.log`，对应复现工作树的 `HEAD` 与官方 `head_sha` 一致。
 
 根因是浏览器冒烟把空资源行为绑定到一个易变的完整 UI 文案。失败提交的页面已将提示改为“服务器未返回资源内容。”，但服务仍返回成功的空 `contents`，页面也正常展示空结果。冒烟现改为断言真实 `POST /api/resource-browser/read` 的服务 ID、资源 URI、HTTP 200 和空内容列表，并核对页面展示的 URI、空内容提示及完成状态；提示文案可以调整，但真实协议行为和用户可见结果仍受检查。截图 `resource-empty.png` 与提示词、资源预览和失败读取截图一同写入 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR`。
 
@@ -580,7 +580,7 @@ npm run smoke:prompt-resource-browser
 npm run smoke:resource-browser
 ```
 
-成功的提示词/资源冒烟会输出空资源读取与提示词调用的请求、真实 MCP 响应、页面结果及截图路径；截图保存在 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR` 指定的目录中。退出码为 0 表示流程断言、浏览器诊断和服务进程清理均通过。完整必需检查仍以 `.github/workflows/ci.yml` 的全部步骤为准。
+成功的提示词/资源冒烟会输出空资源读取与提示词调用的请求、真实 MCP 响应、页面结果及截图路径；截图保存在 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR` 指定的目录中。本轮 Node.js 22 下 `npm ci && npm run smoke:prompt-resource-browser` 的完整输出和退出码保存在 `$TMPDIR/auto-20261219-mcp-prompt-resource-smoke-root-recovery/npm-ci-and-prompt-resource-smoke.log`；资源浏览回归输出保存在同目录的 `resource-browser-regression.log`，截图保存在 `artifacts/`。退出码为 0 表示流程断言、浏览器诊断和服务进程清理均通过。完整必需检查仍以 `.github/workflows/ci.yml` 的全部步骤为准。
 
 ### 当前提交 CI 故障与恢复验证
 
