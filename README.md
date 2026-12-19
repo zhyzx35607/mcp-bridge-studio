@@ -566,6 +566,8 @@ npm run smoke:prompt-resource-browser
 
 ### 当前提交 CI 故障与恢复验证
 
-官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
+官方失败运行 `50143282982`（run 192，`push`，2026-12-17 19:52:40 UTC）对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`，失败 job 为 `154621054779`。GitHub 返回的完整可见 job 元数据表明，首个失败步骤是第 13 步 `Run npm run smoke:tool-catalog`；该步骤包含 `tests/tool-catalog-browser-smoke.mjs` 和 `scripts/smoke_mcp_tool_schema_compare.mjs`。目前可获取的 annotations 只有通用的 `Process completed with exit code 1.`，不含断言内容；匿名 Actions 日志下载请求返回 HTTP 403，且本环境没有 GitHub CLI 登录态，因此无法提供或核实官方原始完整日志、首个失败断言文本。不能把本地推断冒充官方日志。
 
-运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。
+最有证据支持的根因判断是工具目录浏览器冒烟中的复制反馈竞态，而非工具发现/调用逻辑：该失败步骤同时运行复制回归；后续提交 `6a612af10936cf50c5253d212983dd3307fc2256` 的实际修复在连续复制 Python/TypeScript 示例时先等待“复制示例”提示复位，再等待本次明确的成功/失败反馈，并核对剪贴板全文。它是基于后续根因修复和测试流程的判断，不是从缺失的官方断言日志确认。失败提交上的本地复跑通过，故此历史失败也未能在本地复现。
+
+正式入口 `npm run smoke:local-tool` 会通过浏览器导入并连接两个本地 stdio MCP 服务，输出本次实际发现的工具清单、调用参数、HTTP 状态码和完整结构化结果；当前确定调用是 `greet({"name":"Ada"})`，期望结果为 `{"greeting":"Hello, Ada.","recipient":"Ada","tone":"friendly"}`。脚本不输出导入配置或环境变量，并断言两个服务的发现清单、调用结果、零浏览器错误和零 HTTP 5xx。运行 `node scripts/smoke_current_head_ci_recovery.mjs` 另可查看当前本地 `HEAD`，验证工具目录列出工具、调用 `intentional_error` 后展示错误结果，随后 `echo` 成功且结果区恢复。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。

@@ -90,25 +90,59 @@ try {
   assert.equal(await results.count(), 2, "both imported servers appear in the results");
   assert.match(await results.filter({ hasText: serverName }).textContent(), /greet/);
   assert.match(await results.filter({ hasText: "网页导入的配方示例" }).textContent(), /read_notes_directory/);
+  const discoveredServers = await results.evaluateAll((cards) => cards.map((card) => {
+    const server = card.querySelector(".server-import-result-details strong")?.textContent?.trim() ?? "";
+    const toolText = card.querySelector(".server-import-result-tools")?.textContent?.trim() ?? "";
+    const tools = toolText.startsWith("工具：") ? toolText.slice("工具：".length).split("、").filter(Boolean) : [];
+    return { server, tools };
+  }));
+  assert.deepEqual(
+    discoveredServers.find((item) => item.server === serverName)?.tools,
+    ["greet"],
+    "the real local MCP server discovery lists greet",
+  );
+  assert.deepEqual(
+    discoveredServers.find((item) => item.server === "网页导入的配方示例")?.tools,
+    ["read_notes_directory", "write_markdown_index"],
+    "the second real local MCP server discovery lists its available tools",
+  );
 
   await page.locator("#server-import-catalog").click();
   await page.locator("#tool-catalog-view").waitFor({ state: "visible" });
   await page.locator("#tool-catalog-search").fill("greet");
   const greetTool = page.locator(".tool-catalog-item").filter({ hasText: serverName });
+  const discoveredToolName = (await greetTool.locator(".tool-catalog-item-main > strong").textContent())?.trim();
+  assert.equal(discoveredToolName, "greet", "the discovered tool appears in the catalog");
   await greetTool.locator(".tool-catalog-item-main").click();
-  await page.locator('#tool-catalog-detail [data-field="name"]').fill(greetInput);
+  const greetArguments = { name: greetInput };
+  await page.locator('#tool-catalog-detail [data-field="name"]').fill(greetArguments.name);
   const callResponsePromise = page.waitForResponse((response) =>
     response.url().includes("/api/tool-catalog/") && response.url().endsWith("/greet/call"));
   await page.locator(".tool-catalog-run-actions button[type=submit]").click();
   const callResponse = await callResponsePromise;
   assert.ok(callResponse.ok(), `the imported tool call returned HTTP ${callResponse.status()}`);
   const call = await callResponse.json();
-  assert.equal(call.result.structuredContent.greeting, expectedGreeting, "the UI executes the discovered tool on the imported local MCP server");
+  const expectedStructuredResult = { greeting: expectedGreeting, recipient: greetInput, tone: "friendly" };
+  assert.deepEqual(call.result.structuredContent, expectedStructuredResult, "the UI executes the discovered tool with deterministic input and output");
   await page.locator(".tool-catalog-run-result").getByText(expectedGreeting, { exact: true }).waitFor();
 
   assert.deepEqual(browserErrors, [], "the import and call flow has no browser console or page errors");
   assert.deepEqual(failedResponses, [], "the import and call flow has no HTTP 5xx responses");
-  console.log(`Server import browser E2E smoke passed: pasted and previewed two local servers, imported both, searched discovered tools, and called greet(${JSON.stringify(greetInput)}) through the UI -> ${JSON.stringify(expectedGreeting)} with zero browser errors or HTTP 5xx responses.`);
+  console.log("Server import browser E2E smoke passed with live MCP discovery and invocation:");
+  console.log(JSON.stringify({
+    entry: "npm run smoke:local-tool",
+    transport: "stdio (local MCP example servers)",
+    discoveredServers,
+    invocation: {
+      server: serverName,
+      tool: discoveredToolName,
+      arguments: greetArguments,
+      httpStatus: callResponse.status(),
+      structuredResult: call.result.structuredContent,
+    },
+    browserErrors: browserErrors.length,
+    http5xxResponses: failedResponses.length,
+  }, null, 2));
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) {
