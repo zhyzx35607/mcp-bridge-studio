@@ -1,6 +1,6 @@
 command: PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright MCP_TOOL_TRYOUT_ARTIFACT_DIR=tests/artifacts/tool-tryout-current-head node scripts/smoke_tool_tryout.mjs
 node: v22.23.1
 browser_cache: preinstalled Chromium (path redacted)
-head_sha: 63570b391d5ce2842ea6688398997e2426dc2df7
+head_sha: 648c32062aea040cfbb4fdb5467b233b81365c6a
 MCP tool playground E2E smoke passed: connected the local stdio server, rendered its whitespace-name tool error, retried with Ada, and verified the successful greeting with zero browser errors or HTTP 5xx responses.
 exit_code: 0
