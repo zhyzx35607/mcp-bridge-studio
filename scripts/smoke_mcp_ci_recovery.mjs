@@ -90,6 +90,7 @@ else console.log(`MCP CI 恢复冒烟通过：${headSha}`);
 
 async function request(path, body) {
   const response = await fetch(`${baseUrl}${path}`, {
+    signal: AbortSignal.timeout(10_000),
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? { Accept: "application/json" } : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -107,7 +108,7 @@ async function waitForApp() {
       throw new Error(`桥接进程提前退出：${appOutput}`);
     }
     try {
-      const response = await fetch(`${baseUrl}/api/playground/state`);
+      const response = await fetch(`${baseUrl}/api/playground/state`, { signal: AbortSignal.timeout(1_000) });
       if (response.ok) return;
     } catch { }
     await delay(200);

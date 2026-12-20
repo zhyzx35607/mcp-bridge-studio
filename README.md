@@ -142,10 +142,10 @@ npm run smoke:live-tool-runner
 
 该检查会启动工作台和本地示例 MCP 服务，通过浏览器连接 Streamable HTTP，发现 `echo` 与 `intentional_error`，调用工具并检查页面错误和 HTTP 5xx。浏览器检查复用已配置的 Chromium，不需要在冒烟前重复下载。
 
-CI 可运行 MCP 真实工具调用恢复冒烟。脚本会记录当前 Git 提交，启动正式工作台，连接本地示例 MCP 服务，发现并真实调用工具，最后清理浏览器、连接和服务进程。
+CI 会运行 MCP 真实工具调用恢复冒烟。脚本记录当前 Git 提交，通过正式工作台 API 连接本地 stdio MCP 服务，发现并调用无副作用的 `greet` 工具，最后清理连接、进程组和临时目录；故障注入回归同时核对非零退出及清理结果，不需要浏览器。
 
 ```sh
-node scripts/smoke_mcp_ci_recovery.mjs
+npm run smoke:mcp-ci-recovery
 ```
 
 ## 保存和复用工具参数预设
