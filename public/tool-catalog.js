@@ -1632,6 +1632,11 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
   apply.className = 'workflow-button secondary small';
   apply.dataset.applyToolPreset = '';
   apply.textContent = '填入参数';
+  const update = document.createElement('button');
+  update.type = 'button';
+  update.className = 'workflow-button secondary small';
+  update.dataset.updateToolPreset = '';
+  update.textContent = '更新所选预设';
   const rename = document.createElement('button');
   rename.type = 'button';
   rename.className = 'workflow-button secondary small';
@@ -1642,7 +1647,7 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
   remove.className = 'workflow-button secondary small';
   remove.dataset.deleteToolPreset = '';
   remove.textContent = '删除';
-  controls.append(select, apply, rename, remove);
+  controls.append(select, apply, update, rename, remove);
 
   const status = document.createElement('span');
   status.className = 'tool-form-preset-status';
@@ -1665,6 +1670,7 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
   const updateSelectionActions = () => {
     const enabled = Boolean(selectedPreset());
     apply.disabled = !enabled;
+    update.disabled = !enabled;
     rename.disabled = !enabled;
     remove.disabled = !enabled;
   };
@@ -1718,6 +1724,30 @@ function renderToolFormPresets(tool, form, initialPresetId = '') {
   });
   apply.addEventListener('click', () => {
     applyPreset(selectedPreset());
+  });
+  update.addEventListener('click', async () => {
+    const preset = selectedPreset();
+    if (!preset || !form.reportValidity()) return;
+    let args;
+    try {
+      args = readArguments(form, tool);
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '请检查工具参数。';
+      return;
+    }
+    update.disabled = true;
+    try {
+      const payload = await catalogApi(`/api/tool-form-presets/${encodeURIComponent(preset.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ serverId: tool.serverId, toolName: tool.name, arguments: args }),
+      });
+      await refresh(payload.preset.id);
+      window.dispatchEvent(new Event('tool-form-presets:updated'));
+      status.textContent = `已更新预设“${payload.preset.name}”。`;
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '无法更新参数预设。';
+      updateSelectionActions();
+    }
   });
   rename.addEventListener('click', async () => {
     const preset = selectedPreset();

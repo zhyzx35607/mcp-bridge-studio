@@ -107,15 +107,42 @@ export class ToolFormPresetStore {
   }
 
   rename(id: string, serverId: string, toolName: string, name: string): Promise<ToolFormPreset | undefined> {
+    return this.update(id, serverId, toolName, { name });
+  }
+
+  updateArguments(
+    id: string,
+    serverId: string,
+    toolName: string,
+    argumentsValue: Record<string, unknown>,
+  ): Promise<ToolFormPreset | undefined> {
+    return this.update(id, serverId, toolName, { arguments: argumentsValue });
+  }
+
+  update(
+    id: string,
+    serverId: string,
+    toolName: string,
+    changes: Partial<Pick<ToolFormPreset, "name" | "arguments">>,
+  ): Promise<ToolFormPreset | undefined> {
     return this.exclusive(async () => {
       const presets = await this.read();
       const preset = presets.find((item) => item.id === id && item.serverId === serverId && item.toolName === toolName);
       if (!preset) return undefined;
-      const renamed = requiredString(name, "预设名称");
-      if (presets.some((item) => item.id !== id && item.serverId === serverId && item.toolName === toolName && item.name === renamed)) {
-        throw new Error("该工具已存在同名预设。");
+      const hasName = Object.prototype.hasOwnProperty.call(changes, "name");
+      const hasArguments = Object.prototype.hasOwnProperty.call(changes, "arguments");
+      if (!hasName && !hasArguments) throw new Error("更新预设需要提供名称或参数。");
+      if (hasName) {
+        const renamed = requiredString(changes.name, "预设名称");
+        if (presets.some((item) => item.id !== id && item.serverId === serverId && item.toolName === toolName && item.name === renamed)) {
+          throw new Error("该工具已存在同名预设。");
+        }
+        preset.name = renamed;
       }
-      preset.name = renamed;
+      if (hasArguments) {
+        if (!isRecord(changes.arguments)) throw new Error("预设参数必须是 JSON 对象。");
+        preset.arguments = cloneJson(changes.arguments);
+      }
       preset.updatedAt = new Date().toISOString();
       await this.write(presets);
       return cloneJson(preset);

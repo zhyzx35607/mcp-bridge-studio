@@ -5,6 +5,10 @@ function queryString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -43,8 +47,22 @@ export function mountToolFormPresets(app: Express, storageDirectory: string): vo
       response.status(400).json({ error: "重命名预设需要提供服务器标识和工具名称。" });
       return;
     }
+    const hasName = request.body?.name !== undefined;
+    const hasArguments = isRecord(request.body)
+      && Object.prototype.hasOwnProperty.call(request.body, "arguments");
+    if (!hasName && !hasArguments) {
+      response.status(400).json({ error: "更新预设需要提供名称或参数。" });
+      return;
+    }
+    if (hasArguments && !isRecord(request.body.arguments)) {
+      response.status(400).json({ error: "预设参数必须是 JSON 对象。" });
+      return;
+    }
     try {
-      const preset = await presets.rename(request.params.id, serverId, toolName, request.body?.name);
+      const changes: { name?: string; arguments?: Record<string, unknown> } = {};
+      if (hasName) changes.name = request.body.name;
+      if (hasArguments) changes.arguments = request.body.arguments;
+      const preset = await presets.update(request.params.id, serverId, toolName, changes);
       if (!preset) {
         response.status(404).json({ error: "没有找到这条工具参数预设。" });
         return;

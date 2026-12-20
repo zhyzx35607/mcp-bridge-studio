@@ -19,6 +19,19 @@ try {
   assert.deepEqual((await reloaded.list("local", "search"))[1].arguments, { query: "A", limit: 5 });
   const renamed = await reloaded.rename(first.id, "local", "search", "生产项目");
   assert.equal(renamed?.name, "生产项目");
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, 2));
+  const updated = await reloaded.updateArguments(first.id, "local", "search", { query: "A revised", limit: 20 });
+  assert.deepEqual(updated?.arguments, { query: "A revised", limit: 20 });
+  assert.notEqual(updated?.updatedAt, renamed?.updatedAt);
+  assert.deepEqual((await new ToolFormPresetStore(storageDirectory).list("local", "search"))[1].arguments, {
+    query: "A revised",
+    limit: 20,
+  });
+  assert.equal(await reloaded.updateArguments(first.id, "other", "search", { query: "ignored" }), undefined);
+  await assert.rejects(
+    reloaded.updateArguments(first.id, "local", "search", []),
+    /预设参数必须是 JSON 对象/,
+  );
   assert.equal(await reloaded.remove(second.id, "local", "search"), true);
   assert.equal(await reloaded.remove(second.id, "local", "search"), false);
   assert.deepEqual((await reloaded.list("local", "search")).map(({ name }) => name), ["生产项目"]);
