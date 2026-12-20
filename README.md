@@ -495,6 +495,20 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-tryout
 
 该检查会真实启动工作台和本地 stdio MCP 服务，验证工具发现、空白 `name` 参数导致的服务端错误、修正为 `Ada` 后的成功调用及结果展示，并确认没有浏览器 `console.error`、`pageerror` 或 HTTP 5xx。它不会使用模拟工具调用。
 
+需要保存浏览器截图时，可指定产物目录；不设置时不写入截图。
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright \
+MCP_TOOL_TRYOUT_ARTIFACT_DIR=tests/artifacts/tool-tryout-current-head \
+node scripts/smoke_tool_tryout.mjs
+```
+
+### 当前提交 CI 故障与恢复验证
+
+截至 2026 年 12 月 20 日，当前 `HEAD` `3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb` 对应的失败运行是 [GitHub Actions 运行 #224](https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50554196948)。首个失败步骤为 `npm run smoke:tool-catalog`，步骤退出码为 1。GitHub Actions 原始日志和该步骤的原始异常目前不可取得：本地 `gh` 未认证，公开日志 API 返回 HTTP 403（API 请求额度已耗尽）。因此无法把失败异常对应到任何修复差异；本次没有据此修改应用实现、测试断言或 CI 检查，也没有推测根因。
+
+恢复时先通过有权限的 GitHub CLI 获取该运行的完整日志，确认 `npm run smoke:tool-catalog` 的首个有效异常，再按异常修复并保留所有断言。随后本地重跑 `npm run smoke:tool-catalog` 和完整 CI 命令；最终提交必须逐项核对必需检查均成功且 `head_sha` 与提交完全一致。仅本地通过不能代替原始失败日志或最终 GitHub 检查。
+
 ### 单工具配方浏览器冒烟检查
 
 ```sh
@@ -580,9 +594,3 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright \
 PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts" \
 npm run smoke:prompt-resource-browser
 ```
-
-### 当前提交 CI 故障与恢复验证
-
-官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
-
-运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。

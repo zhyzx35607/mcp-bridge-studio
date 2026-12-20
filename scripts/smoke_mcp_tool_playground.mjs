@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, join, resolve } from "node:path";
@@ -101,6 +101,11 @@ try {
   await page.locator(".tool-catalog-run-result [data-call-content]").getByText("Good day, Ada!", { exact: true }).waitFor();
 
   assert.deepEqual(browserIssues, [], `the browser reported issues: ${browserIssues.join(" | ")}`);
+  if (process.env.MCP_TOOL_TRYOUT_ARTIFACT_DIR) {
+    const artifactDirectory = resolve(process.env.MCP_TOOL_TRYOUT_ARTIFACT_DIR);
+    await mkdir(artifactDirectory, { recursive: true });
+    await page.locator(".tool-catalog-run-result [data-call-content]").screenshot({ path: join(artifactDirectory, "tool-tryout.png") });
+  }
   console.log("MCP tool playground E2E smoke passed: connected the local stdio server, rendered its whitespace-name tool error, retried with Ada, and verified the successful greeting with zero browser errors or HTTP 5xx responses.");
 } finally {
   await browser?.close().catch(() => {});
