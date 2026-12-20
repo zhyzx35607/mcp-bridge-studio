@@ -8,11 +8,13 @@ on:
     branches:
       - main
 
+env:
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+
 jobs:
-  verify:
+  foundation:
     runs-on: ubuntu-latest
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,11 +45,57 @@ jobs:
       - run: npm run smoke:tool-catalog
       - run: node scripts/smoke_compare_tool_results.mjs
       - run: npm run smoke:mcp-tool-call-example
+
+  tool-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:tool-catalog-search
       - run: npm run test:tool-catalog-diff
       - run: npm run smoke:tool-catalog-diff
       - run: npm run smoke:tool-favorites
       - run: npm run smoke:tool-forms
+
+  saved-examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:tool-form-presets
       - run: npm run smoke:saved-tool-inputs
       - run: npm run smoke:saved-tool-examples
@@ -55,6 +103,29 @@ jobs:
       - run: npm run smoke:tool-call-presets
       - run: npm run test:tool-call-presets-store
       - run: npm run test:tool-call-markdown
+
+  tool-calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:mcp-call-markdown-export
       - run: npm run smoke:tool-call-history
       - run: node scripts/smoke_reuse_call_arguments.mjs
@@ -66,6 +137,29 @@ jobs:
       - run: npm run smoke:tool-result-table
       - run: npm run smoke:tool-snippet-export
       - run: npm run smoke:curl-command-export
+
+  resources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:resource-packs
       - run: npm run smoke:prompt-templates
       - run: npm run smoke:prompt-resource-browser
@@ -76,6 +170,29 @@ jobs:
       - run: npm run test:workflow
       - run: npm run test:protocol
       - run: npm run test:playground
+
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run smoke:live-tool-runner
       - run: npm run smoke:tool-playground
       - run: node scripts/smoke_current_head_ci_recovery.mjs
