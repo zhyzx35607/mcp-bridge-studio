@@ -53,6 +53,9 @@ try {
   assert.ok(greet, "正式桥接入口未发现 greet 工具");
   assert.ok(greet.inputSchema?.properties?.name, "发现的 greet 工具缺少 name 参数结构");
   console.log(`真实发现工具：${greet.name}`);
+  if (process.env.MCP_CI_RECOVERY_INJECT_FAILURE === "after-discovery") {
+    throw new Error("注入故障：工具发现后验证失败清理");
+  }
 
   const call = await request("/api/playground/tools/greet/call", {
     arguments: { name: "Ada", tone: "professional", excited: true },
@@ -68,15 +71,18 @@ try {
   if (appOutput) console.error(`桥接进程输出：\n${appOutput}`);
 } finally {
   if (app && profileId) {
-    await request(`/api/playground/disconnect/${encodeURIComponent(profileId)}`).catch((error) => {
+    await request(`/api/playground/disconnect/${encodeURIComponent(profileId)}`, {}).catch((error) => {
       if (!failure) {
         failure = error;
         console.error(`MCP 连接清理失败：${error instanceof Error ? error.message : String(error)}`);
       }
     });
   }
-  await stopProcess(app);
-  await rm(workDirectory, { recursive: true, force: true });
+  try {
+    await stopProcess(app);
+  } finally {
+    await rm(workDirectory, { recursive: true, force: true });
+  }
 }
 
 if (failure) process.exitCode = 1;
@@ -112,19 +118,26 @@ async function waitForApp() {
 async function stopProcess(child) {
   if (!child) return;
   signalProcessTree(child, "SIGTERM");
-  if (child.exitCode === null && child.signalCode === null) {
-    await Promise.race([
-      new Promise((resolveExit) => child.once("exit", resolveExit)),
-      delay(2_000),
-    ]);
-  }
+  await waitForProcessExit(child, 2_000);
   signalProcessTree(child, "SIGKILL");
-  if (child.exitCode === null && child.signalCode === null) {
-    await Promise.race([
-      new Promise((resolveExit) => child.once("exit", resolveExit)),
-      delay(1_000),
-    ]);
+  if (!await waitForProcessExit(child, 1_000)) {
+    throw new Error(`桥接进程未能退出：PID ${child.pid}`);
   }
+  console.log(`桥接进程已清理：PID ${child.pid}，退出码 ${child.exitCode ?? "无"}，信号 ${child.signalCode ?? "无"}`);
+}
+
+async function waitForProcessExit(child, timeoutMs) {
+  if (child.exitCode !== null || child.signalCode !== null) return true;
+  return new Promise((resolveExit) => {
+    const onExit = () => finish(true);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    function finish(exited) {
+      clearTimeout(timer);
+      child.off("exit", onExit);
+      resolveExit(exited);
+    }
+    child.once("exit", onExit);
+  });
 }
 
 function signalProcessTree(child, signal) {
