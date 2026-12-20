@@ -505,9 +505,11 @@ node scripts/smoke_tool_tryout.mjs
 
 ### 当前提交 CI 故障与恢复验证
 
-截至 2026 年 12 月 20 日，当前 `HEAD` `3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb` 对应的失败运行是 [GitHub Actions 运行 #224](https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50554196948)。首个失败步骤为 `npm run smoke:tool-catalog`，步骤退出码为 1。GitHub Actions 原始日志和该步骤的原始异常目前不可取得：本地 `gh` 未认证，公开日志 API 返回 HTTP 403（API 请求额度已耗尽）。因此无法把失败异常对应到任何修复差异；本次没有据此修改应用实现、测试断言或 CI 检查，也没有推测根因。
+本次恢复核查到的失败运行是 [GitHub Actions 运行 #227](https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50586076103)，其 `head_sha` 为 `63570b391d5ce2842ea6688398997e2426dc2df7`。首个失败步骤为工作流中的 `npm run smoke:tool-catalog`（第 14 步），退出码为 1。该运行页面要求登录才能查看日志，匿名步骤日志地址返回 HTTP 404，Actions 日志 API 返回 HTTP 403 `Must have admin rights to Repository`；本地 `gh auth status` 也显示未登录。因此原始异常不可取得，无法将异常对应到应用、依赖或夹具的具体差异，也没有推测根因或修改断言、检查条件来掩盖失败。
 
-恢复时先通过有权限的 GitHub CLI 获取该运行的完整日志，确认 `npm run smoke:tool-catalog` 的首个有效异常，再按异常修复并保留所有断言。随后本地重跑 `npm run smoke:tool-catalog` 和完整 CI 命令；最终提交必须逐项核对必需检查均成功且 `head_sha` 与提交完全一致。仅本地通过不能代替原始失败日志或最终 GitHub 检查。
+Node.js 22.23.1 下执行 `npm ci` 后，可在本地重跑失败步骤 `npm run smoke:tool-catalog`。此外，`node scripts/smoke_tool_tryout.mjs` 通过正式工作台连接了本地 stdio MCP 服务，验证工具发现、错误结果展示、修正参数后的真实调用和成功结果展示；浏览器日志未发现 `console.error`、`pageerror` 或 HTTP 5xx。脱敏运行记录与截图保存在 `tests/artifacts/tool-tryout-current-head/`。
+
+要完成根因修复，须先取得运行 #227 的原始日志并确认首个有效异常，再只修复该异常对应的问题并保留现有检查。完整 CI 命令以 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 为准。最终提交仍需逐项核验必需检查均成功且 `head_sha` 与提交完全一致；本地通过不能代替 GitHub 检查。
 
 ### 单工具配方浏览器冒烟检查
 
