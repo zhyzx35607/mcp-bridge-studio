@@ -114,6 +114,14 @@ try {
   const updatePayload = await updateResponse.json();
   assert.deepEqual(updatePayload.preset.arguments, updatedArguments, "the edited input replaces the stored example");
   assert.deepEqual(await readArguments(reopenedForm), updatedArguments);
+  await reopenedForm.locator('[data-field="text"]').fill("Unpersisted edit");
+  await reopenedForm.locator('[data-field="count"]').fill("99");
+  await presetSelect.selectOption({ label: presetName });
+  await reopenedForm.locator("[data-apply-tool-preset]").click();
+  await page.waitForFunction(
+    () => document.querySelector('.tool-catalog-input-form [data-field="text"]')?.value === "Updated saved tool example",
+  );
+  assert.deepEqual(await readArguments(reopenedForm), updatedArguments, "the updated example can be loaded back into the form");
 
   const callUrl = `${baseUrl}/api/tool-catalog/${encodeURIComponent(serverId)}/echo_schema/call`;
   const callResponsePromise = page.waitForResponse((response) => response.url() === callUrl);
