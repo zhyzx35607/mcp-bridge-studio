@@ -6,18 +6,20 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { parseServerConfig, type ImportedServerConfig } from "./server_import/importer.js";
 
 const [subcommand, ...args] = process.argv.slice(2);
 
 const commandUsage = "用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]";
+const toolCallUsage = "  mcp-bridge tool:call --server <JSON配置路径> [--server-name <服务器名>] --tool <工具名> [--args '<JSON对象>']";
 
 function usage(): never {
-  console.error(`${commandUsage}\n\nMCP 客户端 JSON 配置请在 Studio 网页连接面板导入；CLI 不提供此导入命令。`);
+  console.error(`${commandUsage}\n${toolCallUsage}\n\nMCP 客户端 JSON 配置也可在 Studio 网页连接面板导入。`);
   process.exit(2);
 }
 
 if (subcommand === "--help" || subcommand === "-h" || subcommand === undefined) {
-  console.log(`MCP Bridge 命令行工具\n\n${commandUsage}\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。\nMCP 客户端 JSON 配置请在 Studio 网页连接面板导入；CLI 不提供此导入命令。`);
+  console.log(`MCP Bridge 命令行工具\n\n${commandUsage}\n${toolCallUsage}\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。\ntool:call 使用标准 mcpServers 或 VS Code servers JSON 配置连接 MCP 服务；多服务器配置需指定 --server-name。\nMCP 客户端 JSON 配置也可在 Studio 网页连接面板导入。`);
   process.exit(0);
 }
 
@@ -25,6 +27,13 @@ if (subcommand === "resources") {
   await runResources(args);
 } else if (subcommand === "import-openapi") {
   await runOpenApi(args);
+} else if (subcommand === "tool:call") {
+  try {
+    await runToolCall(args);
+  } catch (error) {
+    console.error(`工具调用失败：${errorMessage(error)}`);
+    process.exitCode = 1;
+  }
 } else {
   usage();
 }
@@ -125,6 +134,133 @@ async function collectPages<T extends "resources" | "resourceTemplates">(
   return entries;
 }
 
+async function runToolCall(toolCallArgs: string[]): Promise<void> {
+  if (toolCallArgs.length === 1 && (toolCallArgs[0] === "--help" || toolCallArgs[0] === "-h")) {
+    console.log(`命令行调用 MCP 工具\n\n${toolCallUsage}\n参数必须是 JSON 对象；未指定 --args 时使用空对象。\n多服务器配置需通过 --server-name 指定服务器。`);
+    return;
+  }
+
+  let serverPath: string | undefined;
+  let serverName: string | undefined;
+  let toolName: string | undefined;
+  let rawArguments: string | undefined;
+  for (let index = 0; index < toolCallArgs.length; index += 1) {
+    const argument = toolCallArgs[index]!;
+    if (argument === "--server") {
+      if (serverPath !== undefined) usage();
+      serverPath = toolCallArgs[++index] ?? usage();
+    } else if (argument === "--server-name") {
+      if (serverName !== undefined) usage();
+      serverName = toolCallArgs[++index] ?? usage();
+    } else if (argument === "--tool") {
+      if (toolName !== undefined) usage();
+      toolName = toolCallArgs[++index] ?? usage();
+    } else if (argument === "--args") {
+      if (rawArguments !== undefined) usage();
+      rawArguments = toolCallArgs[++index] ?? usage();
+    } else {
+      console.error(`未知选项或意外参数：${argument}`);
+      usage();
+    }
+  }
+  if (!serverPath || !toolName) usage();
+
+  let toolArguments: unknown = {};
+  if (rawArguments !== undefined) {
+    try {
+      toolArguments = JSON.parse(rawArguments) as unknown;
+    } catch {
+      throw new Error("--args 必须是有效的 JSON 对象。");
+    }
+  }
+  if (!isRecord(toolArguments)) throw new Error("--args 必须是 JSON 对象，不能是数组、null 或基本类型。");
+
+  const resolvedServerPath = path.resolve(process.cwd(), serverPath);
+  let configText: string;
+  try {
+    configText = await readFile(resolvedServerPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`未找到 MCP 服务器配置文件：${resolvedServerPath}`);
+    }
+    throw error;
+  }
+  const servers = parseServerConfig(configText);
+  const selectedServer = serverName
+    ? servers.find((server) => server.name === serverName)
+    : servers.length === 1 ? servers[0] : undefined;
+  if (!selectedServer) {
+    if (serverName) throw new Error(`配置中未找到名为“${serverName}”的 MCP 服务器。`);
+    throw new Error(`配置包含 ${servers.length} 个 MCP 服务器，请使用 --server-name 指定一个。`);
+  }
+
+  const transport = createImportedTransport(selectedServer);
+  const client = new Client({ name: "mcp-bridge-cli", version: "1.0.0" });
+  try {
+    await client.connect(transport);
+    const tools = await listAllDiscoveredTools(client);
+    const selectedTool = tools.find((tool) => tool.name === toolName);
+    if (!selectedTool) {
+      throw new Error(`服务器“${selectedServer.name}”未发现工具“${toolName}”。已发现工具：${tools.map((tool) => tool.name).join("、") || "无"}。`);
+    }
+
+    console.log(`服务器：${selectedServer.name}`);
+    console.log(`已发现工具：${selectedTool.name}`);
+    const response = await client.callTool({ name: selectedTool.name, arguments: toolArguments });
+    if (!isRecord(response)) {
+      throw new Error("工具调用未返回有效的 MCP 结果。");
+    }
+    const resultContent = response.content;
+    if (!Array.isArray(resultContent)) throw new Error("工具调用未返回有效的 MCP 结果。");
+    const result = response;
+    console.log("工具返回：");
+    const textContents = resultContent.filter((content): content is { type: "text"; text: string } =>
+      isRecord(content) && content.type === "text" && typeof content.text === "string");
+    if (textContents.length > 0) {
+      for (const content of textContents) console.log(content.text);
+    } else if (resultContent.length > 0) {
+      console.log(JSON.stringify(resultContent, null, 2));
+    }
+    if (result.structuredContent !== undefined) {
+      console.log("结构化结果：");
+      console.log(JSON.stringify(result.structuredContent, null, 2));
+    }
+    if (textContents.length === 0 && resultContent.length === 0 && result.structuredContent === undefined) {
+      console.log("服务器未返回内容。");
+    }
+    if (result.isError === true) throw new Error("服务器报告工具执行失败（isError=true）。");
+  } finally {
+    await client.close().catch(() => undefined);
+    await transport.close().catch(() => undefined);
+  }
+}
+
+async function listAllDiscoveredTools(client: Client): Promise<Array<{ name: string }>> {
+  const tools: Array<{ name: string }> = [];
+  let cursor: string | undefined;
+  do {
+    const page = await client.listTools(cursor ? { cursor } : {});
+    tools.push(...page.tools);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tools;
+}
+
+function createImportedTransport(server: ImportedServerConfig): StdioClientTransport | StreamableHTTPClientTransport {
+  if (server.transport === "stdio") {
+    return new StdioClientTransport({
+      command: server.command,
+      args: server.args,
+      ...(server.env ? { env: server.env } : {}),
+      ...(server.cwd ? { cwd: server.cwd } : {}),
+      stderr: "inherit",
+    });
+  }
+  return new StreamableHTTPClientTransport(new URL(server.url), {
+    requestInit: server.headers ? { headers: server.headers } : undefined,
+  });
+}
+
 function createTransport(profile: Record<string, unknown>): StdioClientTransport | StreamableHTTPClientTransport {
   if (profile.transport === "stdio") {
     if (typeof profile.command !== "string" || !profile.command) throw new Error("已保存的 stdio 配置缺少启动命令。");
@@ -145,6 +281,10 @@ function createTransport(profile: Record<string, unknown>): StdioClientTransport
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function runOpenApi(importArgs: string[]): Promise<void> {

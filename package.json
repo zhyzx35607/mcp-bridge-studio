@@ -15,6 +15,8 @@
     "resource-browser:demo": "tsx src/server.ts --resource-browser-demo",
     "build": "tsc",
     "start": "node dist/server.js",
+    "tool:call": "node bin/mcp-bridge tool:call",
+    "smoke:tool-call": "node scripts/smoke_tool_call.mjs",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && npm run build && npm run test:workflow && npm run test:tool-recipes && node --import tsx tests/tool-recipes-store-smoke.mjs && npm run test:protocol && npm run test:playground && npm run test:mcp-client-config && npm run smoke:mcp-client-config && npm run smoke:connections && npm run smoke:connection-health && npm run test:server-import-parser && npm run smoke:server-import && node tests/openapi-import-smoke.mjs && npm run test:tool-catalog && npm run test:tool-catalog-diff && npm run test:tool-form-presets-store && npm run test:tool-call-presets-store && npm run test:tool-call-markdown && npm run smoke:mcp-call-markdown-export && npm run test:tool-result-table-data && npm run test:artifact-gallery && npm run test:resource-packs-exports",
     "test:workflow": "node --import tsx tests/workflow-smoke.mjs",
