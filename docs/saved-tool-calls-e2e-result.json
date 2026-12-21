@@ -1,0 +1,72 @@
+{
+  "verification": "本地 MCP 工具调用预设端到端实跑",
+  "entryPoint": "bin/mcp-bridge",
+  "processIsolation": "每条 CLI 命令均由独立 Node.js 子进程执行",
+  "assertions": {
+    "saveAndListDoNotCallTools": true,
+    "savedConnectionSecretsAreNotCopied": true,
+    "saveWarnsAboutSensitiveArguments": true,
+    "presetsOnlyReferenceConnectionIds": true,
+    "restartReplaysSavedArguments": true,
+    "oneTimeArgumentsDoNotOverwriteSavedArguments": true,
+    "deletingPreventsExecution": true,
+    "missingToolShowsActionableMessage": true,
+    "missingConnectionShowsActionableMessage": true
+  },
+  "observedOutput": {
+    "save": "已保存「中文问候配方」（工具：echo_other，连接：Saved tool calls smoke fixture）。保存操作未调用 MCP 工具。\n",
+    "saveWarning": "提示：调用参数可能包含敏感内容；保存前请检查参数。连接密钥不会复制到调用预设中。\n",
+    "list": "中文问候配方  工具：echo  连接：saved-tool-calls-smoke-connection\n中文问候配方  工具：echo_other  连接：saved-tool-calls-smoke-connection\n",
+    "replay": "{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"{\\\"query\\\":\\\"请比较第一次与第二次工具调用\\\",\\\"page\\\":2,\\\"options\\\":{\\\"includeDetails\\\":false,\\\"language\\\":\\\"简体中文\\\"}}\"\n    }\n  ],\n  \"structuredContent\": {\n    \"received\": {\n      \"query\": \"请比较第一次与第二次工具调用\",\n      \"page\": 2,\n      \"options\": {\n        \"includeDetails\": false,\n        \"language\": \"简体中文\"\n      }\n    }\n  }\n}\n",
+    "missingToolError": "连接「Saved tool calls smoke fixture」当前没有工具「missing_tool」。请检查工具名，并确认 MCP 服务已启动且公开该工具。\n",
+    "missingConnectionError": "未找到连接「saved-tool-calls-smoke-connection」。请先在 Studio 中保存连接配置，或检查 --connection 的连接 ID。\n"
+  },
+  "replayedResult": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"query\":\"请比较第一次与第二次工具调用\",\"page\":2,\"options\":{\"includeDetails\":false,\"language\":\"简体中文\"}}"
+      }
+    ],
+    "structuredContent": {
+      "received": {
+        "query": "请比较第一次与第二次工具调用",
+        "page": 2,
+        "options": {
+          "includeDetails": false,
+          "language": "简体中文"
+        }
+      }
+    }
+  },
+  "serviceCalls": [
+    {
+      "query": "请比较第一次与第二次工具调用",
+      "page": 2,
+      "options": {
+        "includeDetails": false,
+        "language": "简体中文"
+      }
+    },
+    {
+      "query": "同名配方的另一个工具",
+      "page": 8
+    },
+    {
+      "query": "本次临时查询：检查工具结果",
+      "page": 3,
+      "options": {
+        "includeDetails": true,
+        "language": "简体中文"
+      }
+    },
+    {
+      "query": "请比较第一次与第二次工具调用",
+      "page": 2,
+      "options": {
+        "includeDetails": false,
+        "language": "简体中文"
+      }
+    }
+  ]
+}
