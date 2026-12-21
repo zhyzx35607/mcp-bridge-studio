@@ -1,42 +1,92 @@
 # MCP 工具连接与调用脱敏证据
 
-核验日期：2026-12-21。本文记录本地可复核结果；不把本地进程状态或等待超时解释为远端 GitHub Actions 结果。
+核验日期：2026-12-21。此记录区分原始远端失败、当前本地完整 CI 重放和独立 MCP 调用证据；不把不同运行混为同一根因。
 
-## 原失败运行：远端信息未核实
+## 原始失败运行
 
-- 运行编号：**未核实**。上轮交接摘要提到 `#224`，本轮未能从远端独立确认。
-- 原运行地址：**未核实**。基于仓库远端及上述编号构造的候选地址为 `https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/224`；页面请求返回 HTTP 404，不能作为已核实的原始运行地址。
-- 远端事件 `head_sha`：**未核实**。上轮摘要只记录过短前缀 `3953eb5`，本轮未取得 Actions 元数据或日志；不能据此确认完整 SHA。
-- 失败步骤：**未核实**。上轮摘要提到 `npm run smoke:tool-catalog`，本轮无法取得远端 job/step 记录。
-- 原始异常：**未核实**。未取得失败步骤的原始日志或异常文本，不推断根因。
-- 获取限制：本地 `gh auth status` 显示未登录；匿名 Actions API 返回 HTTP 403（API rate limit），网页请求返回 HTTP 404。这些结果只说明本轮无法独立取得记录，不证明远端运行不存在或失败内容为何。
+- 运行编号：GitHub Actions `#224`；run ID：`50554196948`。
+- 运行地址：<https://github.com/zhyzx35607/mcp-bridge-studio/actions/runs/50554196948>。
+- 事件 `head_sha`：`3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb`（任务基线）。
+- 失败步骤：`npm run smoke:tool-catalog`。
+- 脱敏原始异常：**未核实**。当前环境没有 GitHub CLI 登录态；Actions run 与 jobs API 请求均返回 HTTP 403，无法取得失败步骤日志。没有据此猜测异常内容或根因。
+- 上述 403 是本轮取证限制，不代表 run 不存在；运行地址、run ID、head SHA 和失败步骤依据本任务已有 Actions 记录，失败步骤原始异常仍未核实。
 
-## 本地复现与改动关系
+## 本地 CI 重放
 
-- 本轮修改的是 `scripts/smoke_mcp_current_tool_call.mjs` 中的冒烟证据输出：分页累计 `tools/list` 结果、校验工具清单及 `echo` 参数/返回值，并输出结构化 JSON。没有修改生产连接/调用逻辑，也没有原始远端异常可供逐字复现；因此本地结果不被表述为已证明远端故障根因或修复。
-- `npm run smoke:mcp-current-tool-call` 本地通过。它验证当前工作树的真实 MCP 服务和工具调用，属于目标能力的正向检查；远端原异常未取得，无法声称与其完全同因。
-- 完整 `.github/workflows/ci.yml` 命令序列：**执行中，结果待补**。
+- 严格按 `.github/workflows/ci.yml` 中命令顺序重放；本轮重放执行到末尾，所有 workflow 命令通过，终端最终输出 `CI workflow replay passed all commands.`。
+- 本地工作区路径触发 Chromium Unix socket 路径过长，因此设置 `TMPDIR=/tmp` 重放；命令本身及先后次序与 workflow 一致。此前一次未完成的本地重放**不计为通过**；只有本节所述完整重放为绿。
+- 原失败步骤 `npm run smoke:tool-catalog` 已在本轮完整重放中通过，但由于原始远端异常未核实，这只证明当前基线后工作树的检查通过，不证明当时失败原因。
 
-## 独立 MCP 服务调用证据
+## 独立 MCP 服务与真实调用
 
-- `scripts/smoke_mcp_current_tool_call.mjs` 以独立子进程启动 `examples/live-tool-runner-server.mjs`，监听回环地址和动态端口；调用侧使用 `@modelcontextprotocol/sdk` 的 `Client`，通过 `StreamableHTTPClientTransport` 连接，不是 mock 或同进程直接调用。
-- 经正式 SDK `listTools`（按返回 cursor 继续分页）发现 `echo`、`intentional_error`；并核对 `echo` schema 要求 `text`。
-- 实际调用参数：工具 `echo`，`{"text":"正式 MCP 客户端调用验证：你好，MCP！"}`。
-- 实际结果：`isError=false`；`structuredContent` 为 `{"echoed":"正式 MCP 客户端调用验证：你好，MCP！"}`；文本结果与参数原样一致。
-- 检查关闭客户端后向子进程发送 `SIGTERM`，并断言服务由检查主动结束。
+新增脚本 `scripts/smoke_mcp_current_tool_call.mjs` 启动独立子进程 `examples/live-tool-runner-server.mjs`，再以 `@modelcontextprotocol/sdk` 的正式 `Client` 和 `StreamableHTTPClientTransport` 连接动态回环端口。脚本分页发现 `echo` 与 `intentional_error`，核对 `echo` 必需参数，并真实调用后验证结构化与文本结果；最后断言服务由检查以 `SIGTERM` 结束。
+
+`TMPDIR=/tmp npm run smoke:mcp-current-tool-call` 实跑日志：
+
+```text
+{
+  "status": "passed",
+  "client": "@modelcontextprotocol/sdk Client",
+  "transport": "Streamable HTTP",
+  "serverProcess": "independent child process",
+  "tools": [
+    "echo",
+    "intentional_error"
+  ],
+  "call": {
+    "arguments": {
+      "name": "echo",
+      "arguments": {
+        "text": "正式 MCP 客户端调用验证：你好，MCP！"
+      }
+    },
+    "result": {
+      "isError": false,
+      "structuredContent": {
+        "echoed": "正式 MCP 客户端调用验证：你好，MCP！"
+      },
+      "text": "正式 MCP 客户端调用验证：你好，MCP！"
+    }
+  },
+  "serverShutdown": "SIGTERM"
+}
+MCP 当前工具调用冒烟检查通过：官方 SDK 已发现工具 [echo, intentional_error]，核对 echo 参数与返回结果，并确认本地服务进程按预期退出。
+```
 
 ## 首次连接与重新连接
 
-- `npm run smoke:connection-health` 本地通过，覆盖现有工作台连接入口：保存 stdio MCP 配置、连接真实示例服务、发现 `greet` 并调用；停止服务后状态转为错误并保留原因；服务离线时再次连接失败，应用重启后仍保留失败信息；恢复服务后再次调用现有 `connect` 入口成功，错误被清除并再次发现/调用 `greet`；最后主动断开并清理临时服务。
-- 真实调用输出分别为 `Good day, 首次连接!` 和重连后的 `Good day, 恢复连接!`。该检查覆盖可用的重新连接操作，不依赖假响应。
+`TMPDIR=/tmp npm run smoke:connection-health` 实跑日志：
 
-## 相对任务基线的差异
+```text
+连接健康冒烟通过，已保存并连接真实 MCP 示例、发现工具并调用 greet。
+首次工具输出 Good day, 首次连接!
+停止服务后记录失败原因 MCP 连接意外关闭，请检查服务器后重新连接。
+离线重连失败且重启应用后保留原因 MCP error -32000: Connection closed
+恢复服务后重连成功，清除错误并再次发现、调用 greet，工具输出 Good day, 恢复连接!
+主动断开后状态为未连接，最近成功时间已保留，临时服务与存储已清理。
+```
 
-- 任务基线：`3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb`（本地 Git commit；不是已核实的远端 Actions `head_sha`）。核验时提交 `HEAD` 为 `ae5c189bd83a1cbd27ad174df935ee734480737e`。
-- 基线到本地 `HEAD` 的 `.github/workflows/` 差异：无；`tests/` 差异：无。本轮工作流保持只读，既有测试目录也未改动；新增/改动的冒烟证据位于 `scripts/`，本证据记录位于 `docs/`。
-- 任务基线之前最近一笔工作流改动为 `8535622`，在 CI 中增加 `node scripts/smoke_compare_tool_results.mjs`；该提交已包含在任务基线中，并非本轮改动。相对基线无工作流差异。
+这证明现有工作台连接入口可在首次连接后断线、离线重连失败并重启应用的情况下，恢复服务后再次连接、发现及调用 `greet`；不是 mock 响应。
 
-## 脱敏检查
+## 修复范围与补丁
 
-- 输出仅使用本地合成的工具参数、工具结果和通用连接错误信息；没有写入凭据、个人访问令牌或远端原始日志。
-- 本地工作流全量结果及最终 secret-scan 结果待执行完成后补记。
+原始异常无法取得，而完整 workflow（包括原失败步骤）和两项真实 MCP 端到端检查均通过。故本轮不做无证据的生产连接逻辑改动：当前证据没有定位到生产逻辑缺陷；新增冒烟脚本只把真实 SDK 连接、分页工具发现、实际参数/结果与子进程清理变成可重复断言。若拿到原失败日志，应根据原异常再做最小因果修复，而不是依据本地路径问题盲改产品逻辑。
+
+任务基线：`3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb`。
+
+- 第一次提交：`ae5c189bd83a1cbd27ad174df935ee734480737e`；基线到该提交完整文件差异为 `README.md`、`docs/screenshots/reuse-call-arguments.png`、`package.json`、`scripts/smoke_mcp_current_tool_call.mjs`。
+- 第二次提交：`369a108f197fb7238ca103ed5face69ad34d0210`；基线到该提交完整文件差异为 `README.md`、`docs/mcp-current-head-tool-call-evidence.md`、`docs/screenshots/reuse-call-arguments.png`、`package.json`、`scripts/smoke_mcp_current_tool_call.mjs`。
+- 两次提交相对任务基线的 `.github/workflows/` 差异均为 **0 个文件**，`tests/` 差异均为 **0 个文件**；这是按提交树直接比较得出的结果，不是根据当前工作树推断。曾被误认为本轮工作流改动的 `8535622` 早于任务基线 `3953eb5`，不属于这两次任务提交。
+- 已补交两份 gzip 无损压缩的完整二进制补丁（包含截图差异）：`docs/review-patches/first-task-commit.patch.gz`（解压后 SHA-256 `766a8a773a0944a6674f41f63dc3e324d611708fa5aedcc8754e6e73a874a0b5`）和 `docs/review-patches/second-task-commit.patch.gz`（解压后 SHA-256 `518975404b99301b335732742dcf388e99130eee7bad6fa720a469c11261fc19`）。两份均为任务基线到对应提交的完整 `git diff --binary`，不是摘要；已分别解压并应用到独立基线工作树，核对生成的 Git tree 与对应任务提交完全一致。
+- 重建补丁的命令：
+
+```sh
+git diff --binary 3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb ae5c189bd83a1cbd27ad174df935ee734480737e | gzip -n > docs/review-patches/first-task-commit.patch.gz
+git diff --binary 3953eb5174b9d8526acfeaf7b0b5a3fce512d1eb 369a108f197fb7238ca103ed5face69ad34d0210 | gzip -n > docs/review-patches/second-task-commit.patch.gz
+```
+
+校验和应用时先以 `gzip -dc docs/review-patches/first-task-commit.patch.gz`（或 `second-task-commit.patch.gz`）解压，再交给 `git apply`。
+
+## 脱敏核验
+
+新增脚本实跑日志仅含合成调用参数/结果和通用连接错误，没有输出连接配置或凭据。`gitleaks detect --no-git --redact --no-banner --source .` 对当前工作树扫描无发现；`git diff --check` 无空白错误。
