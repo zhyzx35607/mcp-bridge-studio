@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "本地加法示例": {
+      "command": "node",
+      "args": ["examples/tool_call/server.mjs"]
+    }
+  }
+}
