@@ -54,6 +54,11 @@ const httpServer = createServer(async (request, response) => {
   mcpServer.setRequestHandler(CallToolRequestSchema, async (incoming) => {
     const arguments_ = incoming.params.arguments ?? {};
     if (incoming.params.name === "echo") {
+      console.log(JSON.stringify({
+        event: "mcp_tool_call_received",
+        name: incoming.params.name,
+        arguments: arguments_,
+      }));
       if (typeof arguments_.text !== "string") {
         return { content: [{ type: "text", text: "text 参数必须是字符串。" }], isError: true };
       }

@@ -597,8 +597,8 @@ npm run smoke:prompt-resource-browser
 
 ```sh
 npm ci
+npm run smoke:mcp-tool-catalog-recovery
 npm run smoke:tool-catalog
-node scripts/smoke_mcp_tool_catalog_recovery.mjs
 ```
 
-`smoke:tool-catalog` 验证工作台工具目录与 Schema；恢复脚本启动独立本地示例服务，使用官方 MCP SDK 客户端分页发现 `echo`、`intentional_error`，核对有意错误响应后仍可带参调用 `echo`，并比较服务端根据实际收到参数生成的结构化回显与客户端结果。检查结束会关闭示例服务子进程。完整 CI 通过后，仍须按最终提交的完整 `head_sha` 核对 GitHub 检查结果。
+`smoke:mcp-tool-catalog-recovery` 是冷环境的首次真实调用命令：它启动独立本地示例服务，使用官方 MCP SDK 客户端分页发现 `echo`、`intentional_error`，核对有意错误响应后带参调用 `echo`，并比较服务端实收参数与客户端结果。`smoke:tool-catalog` 验证工作台工具目录与 Schema，并正式串入同一恢复检查；检查结束会关闭示例服务子进程。完整 CI 通过后，仍须按最终提交的完整 `head_sha` 核对 GitHub 检查结果。
