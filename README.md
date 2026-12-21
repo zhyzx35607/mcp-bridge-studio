@@ -431,13 +431,21 @@ npm run build
 `tool:call` 读取标准 `mcpServers` 或 VS Code `servers` JSON 配置，连接配置中的服务器、发现工具后执行调用。单服务器配置无需额外选择；多服务器配置请用 `--server-name` 指定配置里的名称。以下本地示例通过 stdio 启动仓库自带的 MCP 服务，不需要模型 API 密钥：
 
 ```sh
-npm run build
+npm ci
 npm run tool:call -- --server examples/tool_call/server.json --tool add --args '{"a":2,"b":3}'
 ```
 
-命令会显示实际文本返回值 `5` 和结构化结果 `{"result":5}`。将参数替换为 JSON 对象即可调用其他工具；服务返回 MCP 工具错误或连接失败时，CLI 会输出简体中文错误提示并以非零状态退出。可通过 `npm run tool:call -- --help` 查看命令概览。
+`npm run tool:call` 会先构建 CLI，因此干净安装后无需手动预先运行构建命令。命令会显示实际文本返回值 `5` 和结构化结果 `{"result":5}`。将参数替换为 JSON 对象即可调用其他工具；服务返回 MCP 工具错误或连接失败时，CLI 会输出简体中文错误提示并以非零状态退出。可通过 `npm run tool:call -- --help` 查看命令概览。
 
-运行端到端冒烟检查可验证真实服务启动、工具发现、调用、错误退出及结果输出。脚本以子进程调用正式 CLI，并将每条命令的标准输出、标准错误和退出码保存到 `$TMPDIR` 下的证据文件：
+如果直接运行 `./bin/mcp-bridge` 时看到 `Cannot find module .../dist/cli.js`，说明尚未构建 CLI；先运行 `npm run build`，或改用会自动构建的 `npm run tool:call`。连接失败时检查配置文件中的服务器命令和相对脚本路径，并从命令的简体中文错误提示及标准错误定位服务启动问题。
+
+从仓库根目录运行安装后调用验证，可检查真实服务启动、工具发现、调用和结果输出。脚本以子进程调用正式命令，检查退出码为 `0`、文本返回值为 `5`、结构化结果为 `{"result":5}`，并将标准输出、标准错误及原始退出码保存在 `$TMPDIR`（未设置时使用系统临时目录）下的证据文件：
+
+```sh
+npm ci && node scripts/smoke_mcp_current_ci_recovery.mjs
+```
+
+完整工具调用冒烟检查还会验证工具错误提示及非零退出码：
 
 ```sh
 npm run smoke:tool-call
