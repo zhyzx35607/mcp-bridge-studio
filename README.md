@@ -101,6 +101,14 @@ node examples/live-tool-runner-server.mjs
 
 结果会回显文本，结构化结果的 `echoed` 字段也会包含相同内容。运行 `intentional_error` 可查看示例服务器返回的 MCP 工具错误：结果带有 `isError: true`，但这表示服务器已响应，并非连接失败。
 
+也可以运行独立的协议冒烟检查，验证正式 MCP SDK 客户端从本地服务发现 `echo`、发送参数并收到一致结果：
+
+```sh
+node scripts/smoke_mcp_current_tool_call.mjs
+```
+
+检查会以独立进程启动上述 Streamable HTTP 示例服务，在本机临时端口完成真实 MCP 交互，并确认服务进程按预期退出。浏览器工作台中的连接、工具目录和调用路径可用 `npm run smoke:mcp-tool-call-example` 端到端验证。
+
 调用后，结果面板会显示服务器实际返回的结构化内容。工具详情中的 Python、TypeScript MCP SDK 示例可在调用前查看；支持的连接配置还可切换到 Node.js 示例。点击可用的复制按钮即可复制调用代码，便于在本地复现。结果区还可另行生成 Streamable HTTP 的 curl 请求示例；它是 HTTP 传输请求示例，不是 MCP SDK 调用代码。
 
 ### 复制并运行 Node.js 调用示例
