@@ -14,6 +14,7 @@ const otherToolName = "echo_other";
 const missingToolName = "missing_tool";
 const missingToolPresetName = "缺失工具预设";
 const missingConnectionPresetName = "缺失连接预设";
+const connectionSecret = "saved-tool-calls-secret-sentinel";
 const workDirectory = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "mcp-saved-tool-calls-smoke-"));
 const fixturePath = join(workDirectory, "fixture.mjs");
 const callLogPath = join(workDirectory, "tool-calls.jsonl");
@@ -48,18 +49,20 @@ try {
       transport: "stdio",
       command: process.execPath,
       args: [fixturePath],
-      env: { MCP_FIXTURE_CALL_LOG: callLogPath },
+      env: { MCP_FIXTURE_CALL_LOG: callLogPath, MCP_FIXTURE_API_TOKEN: connectionSecret },
       cwd: workDirectory,
     }],
     lastProfileId: connectionId,
   }, null, 2), "utf8");
 
-  await runCli([
+  const firstSave = await runCli([
     "tool-calls", "save", presetName,
     "--tool", otherToolName,
     "--args", JSON.stringify(otherToolArguments),
     "--connection", connectionId,
   ]);
+  assert.match(firstSave.stderr, /调用参数可能包含敏感内容；保存前请检查参数/u, "saving warns users to review potentially sensitive arguments");
+  assert.match(firstSave.stderr, /连接密钥不会复制到调用预设中/u, "saving explains that connection secrets are not copied");
   await runCli([
     "tool-calls", "save", presetName,
     "--tool", toolName,
@@ -68,8 +71,12 @@ try {
   ]);
   assert.deepEqual(await readCallLog(), [], "saving a tool call does not invoke the MCP tool");
   const savedData = await readFile(presetPath, "utf8");
+  const savedPresets = JSON.parse(savedData);
   assert.equal(savedData.includes(callLogPath), false, "the saved preset does not copy connection environment values");
   assert.equal(savedData.includes(fixturePath), false, "the saved preset references the connection rather than copying its command");
+  assert.equal(savedData.includes(connectionSecret), false, "the saved preset does not copy connection secrets");
+  assert.ok(savedPresets.every((preset) => preset.serverId === connectionId), "saved presets reference the selected connection ID");
+  assert.ok(savedPresets.every((preset) => !["transport", "command", "args", "cwd", "env", "url", "headers"].some((key) => Object.hasOwn(preset, key))), "saved presets do not copy connection configuration");
 
   const firstList = await runCli(["tool-calls", "list", "--connection", connectionId]);
   assert.ok(firstList.stdout.includes(presetName), "list shows the saved tool call");
@@ -145,27 +152,49 @@ try {
   assert.deepEqual(await readCallLog(), callsBeforeMissingRun, "a missing connection does not invoke a tool");
 
   const serviceCalls = await readCallLog();
+  const observedOutput = {
+    save: sanitizeCliOutput(firstSave.stdout),
+    saveWarning: sanitizeCliOutput(firstSave.stderr),
+    list: sanitizeCliOutput(firstList.stdout),
+    replay: sanitizeCliOutput(replayRun.stdout),
+    missingToolError: sanitizeCliOutput(missingToolRun.stderr),
+    missingConnectionError: sanitizeCliOutput(missingConnectionRun.stderr),
+  };
   const resultArtifact = {
     verification: "本地 MCP 工具调用预设端到端实跑",
+    entryPoint: "bin/mcp-bridge",
+    processIsolation: "每条 CLI 命令均由独立 Node.js 子进程执行",
     assertions: {
       saveAndListDoNotCallTools: true,
       savedConnectionSecretsAreNotCopied: true,
+      saveWarnsAboutSensitiveArguments: true,
+      presetsOnlyReferenceConnectionIds: true,
       restartReplaysSavedArguments: true,
       oneTimeArgumentsDoNotOverwriteSavedArguments: true,
       deletingPreventsExecution: true,
       missingToolShowsActionableMessage: true,
       missingConnectionShowsActionableMessage: true,
     },
+    observedOutput,
     replayedResult: JSON.parse(replayRun.stdout),
     serviceCalls,
   };
+  const serializedArtifact = JSON.stringify(resultArtifact);
+  assert.equal(serializedArtifact.includes(connectionSecret), false, "the result artifact does not expose the fixture connection secret");
+  assert.equal(serializedArtifact.includes(workDirectory), false, "the result artifact does not expose its temporary workspace path");
   await mkdir(join(projectRoot, ".tmp"), { recursive: true });
   await writeFile(resultPath, `${JSON.stringify(resultArtifact, null, 2)}\n`, "utf8");
 
   console.log("本地 MCP 实跑通过：保存和列出均未调用工具；不同工具的同名配方互不覆盖；新进程按已保存参数返回结果；临时参数只影响本次调用；删除后无法执行；缺失连接和工具均给出中文提示。\n");
+  console.log("正式入口与独立进程：bin/mcp-bridge；每条命令均启动独立 Node.js 子进程。");
+  console.log(`保存输出：\n${observedOutput.save.trim()}`);
+  console.log(`保存前提示：\n${observedOutput.saveWarning.trim()}`);
+  console.log(`列出输出：\n${observedOutput.list.trim()}`);
   console.log(`重新运行的终端结果：\n${replayRun.stdout.trim()}\n`);
+  console.log(`缺失工具错误：\n${observedOutput.missingToolError.trim()}`);
+  console.log(`缺失连接错误：\n${observedOutput.missingConnectionError.trim()}`);
   console.log(`本地服务记录（与各次结果中的 received 参数一致）：\n${JSON.stringify(serviceCalls, null, 2)}`);
-  console.log(`结果文件：${resultPath}`);
+  console.log("结果文件：.tmp/smoke-saved-tool-calls-result.json");
 } finally {
   await rm(workDirectory, { recursive: true, force: true });
 }
@@ -236,6 +265,10 @@ function containsReceivedArguments(value, expected) {
 
 function countOccurrences(value, needle) {
   return value.split(needle).length - 1;
+}
+
+function sanitizeCliOutput(output) {
+  return output.replaceAll(workDirectory, "<临时工作目录>");
 }
 
 function createFixtureSource() {
