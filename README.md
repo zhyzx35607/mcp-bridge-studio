@@ -589,8 +589,16 @@ PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts"
 npm run smoke:prompt-resource-browser
 ```
 
-### 当前提交 CI 故障与恢复验证
+### MCP 工具目录失败记录与恢复验证
 
-官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
+可核实的历史失败运行是 GitHub Actions run `50752057195`，对应完整提交号 `82657f2d8de053634e061a523ba0028e60cb3a56`。公开检查注释确认步骤 `npm run smoke:tool-catalog` 以退出码 1 结束；匿名页面无法读取日志正文，因此首个有效异常和完整堆栈**未核实**。本地 `npm ci` 前曾出现依赖缺失也不能证明该历史 CI 的根因。本次补充的是端到端恢复验证，不声称已修复一个尚未证实的产品代码根因。
 
-运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。
+冷环境首次运行先安装依赖，再执行工具目录浏览器冒烟和独立 MCP 连接恢复检查：
+
+```sh
+npm ci
+npm run smoke:tool-catalog
+node scripts/smoke_mcp_tool_catalog_recovery.mjs
+```
+
+`smoke:tool-catalog` 验证工作台工具目录与 Schema；恢复脚本启动独立本地示例服务，使用官方 MCP SDK 客户端分页发现 `echo`、`intentional_error`，核对有意错误响应后仍可带参调用 `echo`，并比较服务端根据实际收到参数生成的结构化回显与客户端结果。检查结束会关闭示例服务子进程。完整 CI 通过后，仍须按最终提交的完整 `head_sha` 核对 GitHub 检查结果。
