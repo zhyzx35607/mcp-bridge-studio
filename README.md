@@ -81,6 +81,56 @@ npm start
 
 结果应包含 `Hello, Ada.`。`tone` 可选 `friendly` 或 `professional`，`excited` 可控制是否使用感叹号。这个服务器还提供欢迎资源 `example://playground/welcome`。
 
+### 命令行保存并运行工具调用
+
+CLI 保存的调用预设只包含连接 ID、工具名和参数，不会复制连接密钥，也不会自动保存调用历史。保存和列出均不会执行工具；只有明确运行时才会发起真实调用。参数可能包含敏感内容，保存前请检查命令行参数。每个 CLI 命令都会独立启动并退出，因此下方第二次 `run` 会在新的客户端进程中读取此前保存的参数。
+
+下面的本地示例无需外部账号或先启动工作台：先构建正式 CLI，再将仓库内的 stdio MCP 问候服务写入本地连接配置。
+
+```sh
+npm run build
+mkdir -p .tmp
+node --input-type=module <<'NODE'
+import { readFile, writeFile } from "node:fs/promises";
+
+const profilePath = ".tmp/connection-playground-profiles.json";
+const id = "local-greeting";
+let config = { profiles: [] };
+try {
+  config = JSON.parse(await readFile(profilePath, "utf8"));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+const profiles = Array.isArray(config.profiles) ? config.profiles : [];
+config.profiles = [...profiles.filter((profile) => profile.id !== id), {
+  id,
+  name: "本地问候示例",
+  transport: "stdio",
+  command: process.execPath,
+  args: ["examples/connection-playground-server.mjs"],
+  cwd: process.cwd(),
+}];
+config.lastProfileId = id;
+await writeFile(profilePath, `${JSON.stringify(config, null, 2)}\n`);
+NODE
+
+./bin/mcp-bridge tool-calls save 中文问候 \
+  --tool greet \
+  --args '{"name":"小林","tone":"professional","excited":true}' \
+  --connection local-greeting
+./bin/mcp-bridge tool-calls list --connection local-greeting
+./bin/mcp-bridge tool-calls run 中文问候 --connection local-greeting
+```
+
+真实结果包含 `Good day, 小林!`。再次执行 `run` 会重新启动本地 MCP 服务进程并调用 `greet`。同一连接和工具下再次保存同名预设会更新原参数；运行时也可用 `--args` 临时覆盖参数，覆盖不会改写已保存的参数。如果同一连接中不同工具使用了相同预设名称，可通过 `--tool <工具名>` 指定目标。运行以下命令演示一次性修改，再删除预设：
+
+```sh
+./bin/mcp-bridge tool-calls run 中文问候 \
+  --connection local-greeting \
+  --args '{"name":"小林","tone":"friendly","excited":false}'
+./bin/mcp-bridge tool-calls delete 中文问候 --connection local-greeting --tool greet
+```
+
 ### 连接 Streamable HTTP 示例
 
 保持工作台运行，在另一个终端从仓库根目录启动 HTTP 示例服务器。
