@@ -9,12 +9,20 @@
   "bin": {
     "mcp-bridge": "bin/mcp-bridge"
   },
+  "files": [
+    "bin",
+    "dist",
+    "examples",
+    "README.md"
+  ],
   "scripts": {
     "dev": "tsx src/server.ts",
     "playground:demo": "npm run dev",
     "resource-browser:demo": "tsx src/server.ts --resource-browser-demo",
     "build": "tsc",
+    "prepack": "npm run build",
     "start": "node dist/server.js",
+    "pretool:call": "npm run build",
     "tool:call": "node bin/mcp-bridge tool:call",
     "smoke:tool-call": "node scripts/smoke_tool_call.mjs",
     "typecheck": "tsc --noEmit",

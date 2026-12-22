@@ -431,11 +431,24 @@ npm run build
 `tool:call` 读取标准 `mcpServers` 或 VS Code `servers` JSON 配置，连接配置中的服务器、发现工具后执行调用。单服务器配置无需额外选择；多服务器配置请用 `--server-name` 指定配置里的名称。以下本地示例通过 stdio 启动仓库自带的 MCP 服务，不需要模型 API 密钥：
 
 ```sh
-npm run build
 npm run tool:call -- --server examples/tool_call/server.json --tool add --args '{"a":2,"b":3}'
 ```
 
-命令会显示实际文本返回值 `5` 和结构化结果 `{"result":5}`。将参数替换为 JSON 对象即可调用其他工具；服务返回 MCP 工具错误或连接失败时，CLI 会输出简体中文错误提示并以非零状态退出。可通过 `npm run tool:call -- --help` 查看命令概览。
+`npm run tool:call` 会在调用前自动构建 CLI，因此不需要先手动执行 `npm run build`。命令会显示实际文本返回值 `5` 和结构化结果 `{"result":5}`。将参数替换为 JSON 对象即可调用其他工具；服务返回 MCP 工具错误或连接失败时，CLI 会输出简体中文错误提示并以非零状态退出。可通过 `npm run tool:call -- --help` 查看命令概览。
+
+也可以先打包，再在仓库目录外安装并直接使用随包提供的命令。安装包包含已构建的 CLI 和本地示例服务，不依赖源码目录中的 TypeScript 文件。
+
+```sh
+PACKAGE_TARBALL="$(npm pack)"
+INSTALL_ROOT="$(mktemp -d)"
+cd "$INSTALL_ROOT"
+npm init -y
+npm install "/绝对路径/mcp-bridge-studio/$PACKAGE_TARBALL"
+cd node_modules/mcp-bridge-studio
+mcp-bridge tool:call --server examples/tool_call/server.json --tool add --args '{"a":2,"b":3}'
+```
+
+安装后的命令同样会显示 `5` 和 `{"result":5}`；请从安装包目录运行示例配置，以便配置中的相对脚本路径正确解析。
 
 运行端到端冒烟检查可验证真实服务启动、工具发现、调用、错误退出及结果输出。脚本以子进程调用正式 CLI，并将每条命令的标准输出、标准错误和退出码保存到 `$TMPDIR` 下的证据文件：
 

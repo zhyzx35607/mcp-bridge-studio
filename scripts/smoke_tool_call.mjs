@@ -34,7 +34,7 @@ try {
 } finally {
   await writeFile(evidencePath, `${JSON.stringify({
     status: "completed",
-    entrypoint: "bin/mcp-bridge",
+    entrypoint: "npm run tool:call (bin/mcp-bridge)",
     service: "examples/tool_call/server.mjs (stdio, started by the CLI from server.json)",
     invocations,
   }, null, 2)}\n`);
@@ -47,9 +47,10 @@ try {
 console.log("工具调用冒烟检查通过：CLI 已通过真实 MCP stdio 服务发现并调用 add，且验证工具错误的中文提示和非零退出码。");
 
 function runToolCall(arguments_) {
-  const command = `node bin/mcp-bridge tool:call ${arguments_.map(quoteShellArgument).join(" ")}`;
+  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+  const command = `${npmCommand} run tool:call -- ${arguments_.map(quoteShellArgument).join(" ")}`;
   return new Promise((resolveInvocation, rejectInvocation) => {
-    const child = spawn(process.execPath, ["bin/mcp-bridge", "tool:call", ...arguments_], {
+    const child = spawn(npmCommand, ["run", "tool:call", "--", ...arguments_], {
       cwd: projectRoot,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
