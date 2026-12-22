@@ -25,6 +25,7 @@ function readArray(key) {
 let tools = [];
 let profiles = [];
 let sessions = [];
+let catalogRefreshSequence = 0;
 let catalogSnapshots = [];
 let snapshotLoadSequence = 0;
 let schemaCompareRequestSequence = 0;
@@ -2984,6 +2985,8 @@ function render() {
 }
 
 async function refreshCatalog() {
+  const requestSequence = ++catalogRefreshSequence;
+  const isCurrentRequest = () => requestSequence === catalogRefreshSequence;
   const refresh = byId('tool-catalog-refresh');
   refresh.disabled = true;
   try {
@@ -2993,11 +2996,14 @@ async function refreshCatalog() {
       catalogApi('/api/playground/sessions').catch(() => ({ sessions: [] })),
       catalogApi('/api/tool-catalog'),
     ]);
+    if (!isCurrentRequest()) return;
     profiles = Array.isArray(profilePayload.profiles) ? profilePayload.profiles : [];
     sessions = Array.isArray(sessionPayload) ? sessionPayload : Array.isArray(sessionPayload.sessions) ? sessionPayload.sessions : [];
     tools = Array.isArray(catalogPayload.tools) ? catalogPayload.tools : [];
     await migrateLegacyFavorites();
+    if (!isCurrentRequest()) return;
     const favoritePayload = await catalogApi('/api/tool-favorites');
+    if (!isCurrentRequest()) return;
     favoriteEntries = Array.isArray(favoritePayload.favorites) ? favoritePayload.favorites : [];
     favorites = new Set(favoriteEntries.map((favorite) => favoriteId(favorite.serverId, favorite.toolName)));
     if (!tools.some((tool) => toolId(tool) === selectedId)) selectedId = tools[0] ? toolId(tools[0]) : '';
@@ -3006,9 +3012,12 @@ async function refreshCatalog() {
     render();
     renderSchemaCompareServers();
     await loadCatalogSnapshots(byId('tool-catalog-snapshot').value);
+    if (!isCurrentRequest()) return;
     if (!byId('tool-catalog-view').classList.contains('hidden')) await loadClientConfig();
+    if (!isCurrentRequest()) return;
     setNotice('');
   } catch (error) {
+    if (!isCurrentRequest()) return;
     setNotice(error instanceof Error ? error.message : '无法加载已连接的工具目录。', true);
     if (!tools.length) {
       byId('tool-catalog-list').replaceChildren(Object.assign(document.createElement('div'), {
@@ -3016,7 +3025,7 @@ async function refreshCatalog() {
       }));
     }
   } finally {
-    refresh.disabled = false;
+    if (isCurrentRequest()) refresh.disabled = false;
   }
 }
 
