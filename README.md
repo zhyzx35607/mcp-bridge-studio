@@ -434,7 +434,7 @@ npm run build
 npm run tool:call -- --server examples/tool_call/server.json --tool add --args '{"a":2,"b":3}'
 ```
 
-`npm run tool:call` 会在调用前自动构建 CLI，因此不需要先手动执行 `npm run build`。命令会显示实际文本返回值 `5` 和结构化结果 `{"result":5}`。将参数替换为 JSON 对象即可调用其他工具；服务返回 MCP 工具错误或连接失败时，CLI 会输出简体中文错误提示并以非零状态退出。可通过 `npm run tool:call -- --help` 查看命令概览。
+`npm run tool:call` 会在调用前自动构建 CLI，因此不需要先手动执行 `npm run build`。命令会显示实际文本返回值 `5` 和结构化结果 `{"result":5}`。将参数替换为 JSON 对象即可调用其他工具；CLI 自身生成的错误提示使用简体中文，并以非零状态退出；底层服务返回的原始错误文本可能保持其原语言。可通过 `npm run tool:call -- --help` 查看命令概览。
 
 也可以先打包，再在仓库目录外安装并直接使用随包提供的命令。安装包包含已构建的 CLI 和本地示例服务，不依赖源码目录中的 TypeScript 文件。
 
@@ -445,7 +445,8 @@ cd "$INSTALL_ROOT"
 npm init -y
 npm install "/绝对路径/mcp-bridge-studio/$PACKAGE_TARBALL"
 cd node_modules/mcp-bridge-studio
-mcp-bridge tool:call --server examples/tool_call/server.json --tool add --args '{"a":2,"b":3}'
+npm exec --prefix "$INSTALL_ROOT" -- \
+  mcp-bridge tool:call --server examples/tool_call/server.json --tool add --args '{"a":2,"b":3}'
 ```
 
 安装后的命令同样会显示 `5` 和 `{"result":5}`；请从安装包目录运行示例配置，以便配置中的相对脚本路径正确解析。
@@ -510,7 +511,7 @@ npm run smoke:connection-health
 ### 工具工作台端到端冒烟检查
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-playground
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers npm run smoke:tool-playground
 ```
 
 该检查启动本地 Streamable HTTP 示例服务和网页工作台，用浏览器连接并跨分页发现工具，实际调用 `echo` 与 `intentional_error`，检查页面中的成功和错误结果，以及 Python、TypeScript 示例的复制内容。浏览器检查复用已配置的 Chromium，不需要重复下载。
@@ -526,9 +527,9 @@ npm run playground:demo
 也可以用正式工作台入口运行一次完整的本地试跑冒烟检查：
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright node scripts/smoke_tool_tryout.mjs
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers node scripts/smoke_tool_tryout.mjs
 # 等价入口
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:tool-tryout
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers npm run smoke:tool-tryout
 ```
 
 该检查会真实启动工作台和本地 stdio MCP 服务，验证工具发现、空白 `name` 参数导致的服务端错误、修正为 `Ada` 后的成功调用及结果展示，并确认没有浏览器 `console.error`、`pageerror` 或 HTTP 5xx。它不会使用模拟工具调用。
@@ -557,7 +558,6 @@ node scripts/smoke_saved_tool_inputs.mjs
 | 浏览器连接 Streamable HTTP 并调用本地 MCP 工具 | `npm run smoke:live-tool-runner` |
 | 网页工具工作台真实调用、结果展示与示例复制 | `npm run smoke:tool-playground` |
 | 工具输入保留、重复调用与 MCP 工具错误后的恢复 | `npm run smoke:tool-playground-recovery` |
-| 当前提交的真实 MCP 工具目录错误结果展示与恢复 | `node scripts/smoke_current_head_ci_recovery.mjs` |
 | 连接保存与重开 | `npm run smoke:connections` |
 | 工具目录数据与浏览器流程 | `npm run test:tool-catalog`、`npm run smoke:tool-catalog` |
 | 工具详情中的 Python、TypeScript MCP SDK 调用示例与复制 | `npm run smoke:mcp-tool-call-example` |
@@ -588,10 +588,10 @@ npm run smoke:mcp-tool-call-example
 
 ### 浏览器冒烟检查
 
-浏览器检查使用 Playwright 配套的 Chromium。当前工作区已预装 Chromium，复用 `/root/.cache/ms-playwright`，不需要重复下载浏览器。其他环境请将 `PLAYWRIGHT_BROWSERS_PATH` 指向该环境已有的 Playwright 浏览器缓存。
+浏览器检查使用 Playwright 配套的 Chromium。运行前请将 `PLAYWRIGHT_BROWSERS_PATH` 设置为当前环境已有的 Playwright 浏览器缓存目录。
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:local-tool
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers npm run smoke:local-tool
 ```
 
 后续浏览器检查沿用相同的 `PLAYWRIGHT_BROWSERS_PATH`。所有脚本入口可在 [package.json](package.json) 中查看。
@@ -602,7 +602,7 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright npm run smoke:local-tool
 
 ```sh
 npm ci
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright node scripts/smoke_reuse_call_arguments.mjs
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers node scripts/smoke_reuse_call_arguments.mjs
 ```
 
 脚本会自行启动隔离的本地工作台和 stdio MCP 示例服务，并通过 Chromium 在界面中完成真实调用、读取历史记录、恢复完整参数、修改字段和再次调用。它会核对 MCP 服务收到的完整参数与表单一致、结果显示正确，且再次调用新增记录而不覆盖原记录；浏览器页面错误或 HTTP 5xx 也会导致检查失败。
@@ -614,13 +614,7 @@ PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright node scripts/smoke_reuse_cal
 可选设置 `PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR`，将检查截图保留到指定目录；不设置时无需保留截图。
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright \
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers \
 PROMPT_RESOURCE_BROWSER_ARTIFACT_DIR="$TMPDIR/prompt-resource-browser-artifacts" \
 npm run smoke:prompt-resource-browser
 ```
-
-### 当前提交 CI 故障与恢复验证
-
-官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
-
-运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。
