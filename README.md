@@ -426,9 +426,9 @@ npm run build
 
 添加 `--json` 可输出 JSON。
 
-### 命令行调用 MCP 工具
+### 正式 MCP 命令行连接与工具调用
 
-`tool:call` 读取标准 `mcpServers` 或 VS Code `servers` JSON 配置，连接配置中的服务器、发现工具后执行调用。单服务器配置无需额外选择；多服务器配置请用 `--server-name` 指定配置里的名称。以下本地示例通过 stdio 启动仓库自带的 MCP 服务，不需要模型 API 密钥：
+`bin/mcp-bridge tool:call` 是命令行的正式 MCP 客户端入口。构建后，它读取标准 `mcpServers` 或 VS Code `servers` JSON 配置，通过官方 MCP SDK 连接 stdio 配置中的 `command` 与 `args`，或连接 HTTP 配置中的 Streamable HTTP `url`，然后先发现工具，再按 `--tool` 和 `--args` 执行真实调用。`--args` 必须是 JSON 对象。单服务器配置无需额外选择；多服务器配置请用 `--server-name` 指定配置里的名称。以下本地示例通过 stdio 启动仓库自带的 MCP 服务，不需要模型 API 密钥：
 
 ```sh
 npm run build
