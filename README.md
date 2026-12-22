@@ -443,6 +443,14 @@ npm run tool:call -- --server examples/tool_call/server.json --tool add --args '
 npm run smoke:tool-call
 ```
 
+只验证一次成功的正式入口 MCP 调用，可运行精简恢复冒烟。它通过 `bin/mcp-bridge tool:call` 启动仓库自带的 stdio MCP 服务，并断言文本与结构化结果：
+
+```sh
+node scripts/smoke_mcp_current_ci_recovery.mjs
+```
+
+成功输出包含实际返回值 `5` 和 `{"result":5}`。该检查补充正式调用入口验证，不替代工具目录浏览器冒烟或既有 CI 检查。
+
 ## HTTP 桥接与 OpenAPI 导入
 
 文件系统桥接可将目录通过 `/mcp` 提供给 MCP 客户端。将下面的目录参数替换为需要提供的本地目录即可运行。
@@ -608,6 +616,6 @@ npm run smoke:prompt-resource-browser
 
 ### 当前提交 CI 故障与恢复验证
 
-官方运行 `50143282982` 对应提交 `a6b1489f83513d1f829056973f0dfb678cdd3333`（2026 年 12 月 17 日），公开检查记录确认首个失败步骤为 `npm run smoke:tool-catalog`。GitHub 公开运行信息未提供失败断言详情，读取该任务日志的 API 返回 HTTP 403，因此不能把推测写成已确认的 CI 原始报错。根据本地测试流程，复制冒烟会连续复制 Python 和 TypeScript 示例；上一轮“已复制”提示在下一次点击时可能仍可见，旧测试可能误把上次提示当成新结果并过早读取剪贴板。现已让测试先等提示复位，在点击前等待明确的成功或失败反馈，并继续严格断言复制成功及剪贴板全文一致。
+当前审计的失败运行是 `50878684048`，对应提交 `13cccf7d26ce6a6727a0dd4567bd80082b6ff872`；失败 job `157044262710` 的失败步骤为 `npm run smoke:tool-catalog`，随后 `node scripts/smoke_compare_tool_results.mjs` 被跳过。重试下载完整 workflow/job 日志时，GitHub REST API 均返回 HTTP 403 `Must have admin rights to Repository.`，因此当前环境未能取得完整日志、首个有效异常或根因。对应 CI 冒烟在本地复跑通过，但这不能代替原始日志证据，也不能据此声称已修复该 CI 故障。
 
-运行 `node scripts/smoke_current_head_ci_recovery.mjs` 可查看当前本地 `HEAD`，并启动隔离工作台与真实本地 MCP 示例服务，验证工具目录列出工具、实际调用 `intentional_error` 后展示错误结果、随后 `echo` 成功且结果区恢复；浏览器错误或 HTTP 5xx 会使冒烟失败。命令仅在端到端断言全部通过时以状态码 0 结束。复制回归单独运行 `npm run smoke:tool-catalog`。最终推送提交的官方检查状态需再按对应 `head_sha` 核对。
+可用 `node scripts/smoke_mcp_current_ci_recovery.mjs` 通过正式 `bin/mcp-bridge tool:call` 入口启动真实本地 stdio MCP 服务并核验 `add` 的文本结果 `5` 与结构化结果 `{"result":5}`。该调用冒烟不替代失败的工具目录检查；工具目录及其既有回归仍分别使用 `npm run test:tool-catalog`、`npm run smoke:tool-catalog`。提交后还需核对对应 `head_sha` 的全部必需 GitHub 检查。
