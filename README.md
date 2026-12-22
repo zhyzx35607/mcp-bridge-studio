@@ -446,7 +446,9 @@ npm run smoke:tool-call
 只验证一次成功的正式入口 MCP 调用，可运行精简恢复冒烟。它通过 `bin/mcp-bridge tool:call` 启动仓库自带的 stdio MCP 服务，并断言文本与结构化结果：
 
 ```sh
-node scripts/smoke_mcp_current_ci_recovery.mjs
+npm ci
+npm run build
+npm run smoke:mcp-current-ci-recovery
 ```
 
 成功输出包含实际返回值 `5` 和 `{"result":5}`。该检查补充正式调用入口验证，不替代工具目录浏览器冒烟或既有 CI 检查。
@@ -616,6 +618,6 @@ npm run smoke:prompt-resource-browser
 
 ### 当前提交 CI 故障与恢复验证
 
-当前审计的失败运行是 `50878684048`，对应提交 `13cccf7d26ce6a6727a0dd4567bd80082b6ff872`；失败 job `157044262710` 的失败步骤为 `npm run smoke:tool-catalog`，随后 `node scripts/smoke_compare_tool_results.mjs` 被跳过。重试下载完整 workflow/job 日志时，GitHub REST API 均返回 HTTP 403 `Must have admin rights to Repository.`，因此当前环境未能取得完整日志、首个有效异常或根因。对应 CI 冒烟在本地复跑通过，但这不能代替原始日志证据，也不能据此声称已修复该 CI 故障。
+失败运行 `50878684048` 对应提交 `13cccf7d26ce6a6727a0dd4567bd80082b6ff872`；失败 job `157044262710` 的失败步骤为 `npm run smoke:tool-catalog`，随后 `node scripts/smoke_compare_tool_results.mjs` 被跳过。完整 workflow/job 日志接口返回 HTTP 403 `Must have admin rights to Repository.`，因此原始异常和首次失败根因仍无法确认。随后 PR #113 的 CI 运行 `51055399063` 于 2026-12-22 12:17 UTC 对提交 `a62cf8790b5d69acf0be02d864c098e5d08b75e0` 显示成功；该提交的 `verify` job 包含并通过同一个 `npm run smoke:tool-catalog` 步骤。这确认该提交的公开 CI 检查通过，但不能反推出首次失败的根因。
 
-可用 `node scripts/smoke_mcp_current_ci_recovery.mjs` 通过正式 `bin/mcp-bridge tool:call` 入口启动真实本地 stdio MCP 服务并核验 `add` 的文本结果 `5` 与结构化结果 `{"result":5}`。该调用冒烟不替代失败的工具目录检查；工具目录及其既有回归仍分别使用 `npm run test:tool-catalog`、`npm run smoke:tool-catalog`。提交后还需核对对应 `head_sha` 的全部必需 GitHub 检查。
+可用 `node scripts/smoke_mcp_current_ci_recovery.mjs` 通过正式 `bin/mcp-bridge tool:call` 入口启动真实本地 stdio MCP 服务并核验 `add` 的文本结果 `5` 与结构化结果 `{"result":5}`。这是独立的本地调用冒烟，不替代工具目录回归；CI 中的工具目录检查仍分别使用 `npm run test:tool-catalog`、`npm run smoke:tool-catalog`。CI 中的工具调用错误结果展示与恢复冒烟为 `node scripts/smoke_current_head_ci_recovery.mjs`。
