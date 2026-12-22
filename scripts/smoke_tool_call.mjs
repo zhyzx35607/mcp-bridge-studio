@@ -118,7 +118,7 @@ try {
 } finally {
   await writeFile(evidencePath, `${JSON.stringify({
     status,
-    entrypoint: "npm run tool:call (bin/mcp-bridge)",
+    entrypoint: "npm run tool:call (source), npm exec mcp-bridge tool:call (installed)",
     service: "examples/tool_call/server.mjs (stdio, started by the CLI from server.json)",
     installation: {
       outsideSourceTree: true,
@@ -141,9 +141,14 @@ function runToolCall(arguments_) {
 }
 
 function runInstalledToolCall(installedPackageRoot, arguments_) {
-  const executable = path.join(installedPackageRoot, "bin", "mcp-bridge");
-  const command = `node <outside-source-install-root>/node_modules/mcp-bridge-studio/bin/mcp-bridge tool:call ${arguments_.map(quoteShellArgument).join(" ")}`;
-  return runCommand(process.execPath, [executable, "tool:call", ...arguments_], installedPackageRoot, command);
+  const installRoot = resolve(installedPackageRoot, "..", "..");
+  const command = `npm exec --prefix <outside-source-install-root> -- mcp-bridge tool:call ${arguments_.map(quoteShellArgument).join(" ")}`;
+  return runCommand(
+    npmCommand(),
+    ["exec", "--prefix", installRoot, "--", "mcp-bridge", "tool:call", ...arguments_],
+    installedPackageRoot,
+    command,
+  );
 }
 
 function recordInvocation(invocation, scenario, arguments_, expected) {
