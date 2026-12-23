@@ -416,15 +416,38 @@ node scripts/smoke_compare_tool_results.mjs
 
 ### 命令行读取资源
 
-命令行资源阅读器使用最近保存的连接配置。以下命令适用于连接了仓库中的 `examples/resource-reader/server.mjs` 示例之后。
+需要 Node.js 22 或更新版本。在仓库根目录安装依赖并构建 CLI；资源命令使用当前工作目录下 `.tmp/connection-playground-profiles.json` 中 `lastProfileId` 指向的配置（若未匹配则使用第一份配置），不会自动创建连接配置。下面写入仓库自带中文资源服务的 stdio 配置：
 
 ```sh
+npm ci
 npm run build
-./bin/mcp-bridge resources list
-./bin/mcp-bridge resources read 'example://resource-reader/people/Ada'
+mkdir -p .tmp
+if [ -e .tmp/connection-playground-profiles.json ]; then
+  echo "连接配置文件已存在，请将示例 profile 合并进去。" >&2
+  exit 1
+fi
+cat > .tmp/connection-playground-profiles.json <<'JSON'
+{
+  "profiles": [
+    {
+      "id": "resource-read-example",
+      "name": "资源读取示例",
+      "transport": "stdio",
+      "command": "node",
+      "args": ["examples/resource_read/server.mjs"]
+    }
+  ],
+  "lastProfileId": "resource-read-example"
+}
+JSON
+
+npm run resource:list
+npm run resource:read -- 'example://resource-read/guide'
+npm run resource:read -- 'example://resource-read/checklist'
+npm run resource:read -- 'example://resource-read/guide' --output .tmp/resource-guide.md
 ```
 
-添加 `--json` 可输出 JSON。
+若已有 `.tmp/connection-playground-profiles.json`，请将示例 profile 合并进现有 `profiles`，并把 `lastProfileId` 设为 `resource-read-example`，不要覆盖原文件。读取命令会将资源文本输出到终端，并将副本保存到 `.tmp/resource-guide.md`；也可将 `--output` 后的路径替换为其他文件路径。添加 `-- --json` 可输出 JSON，例如 `npm run resource:list -- --json`。
 
 ### 命令行调用 MCP 工具
 

@@ -37,6 +37,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:openapi
       - run: npm run smoke:tool-call
+      - run: npm run smoke:resource-read
       - run: npm run test:resource-packs-exports
       - run: npm run test:tool-recipes
       - run: node --import tsx tests/tool-recipes-store-smoke.mjs

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -11,20 +11,31 @@ import { parseServerConfig, type ImportedServerConfig } from "./server_import/im
 const [subcommand, ...args] = process.argv.slice(2);
 
 const commandUsage = "用法：\n  mcp-bridge resources list [--json]\n  mcp-bridge resources read <资源 URI> [--json]\n  mcp-bridge import-openapi <文件或网址> --serve [--port 7331]";
+const resourceUsage = "用法：\n  mcp-bridge resource:list [--json]\n  mcp-bridge resource:read <资源 URI> [--output <文件>] [--json]";
 const toolCallUsage = "  mcp-bridge tool:call --server <JSON配置路径> [--server-name <服务器名>] --tool <工具名> [--args '<JSON对象>']";
 
 function usage(): never {
-  console.error(`${commandUsage}\n${toolCallUsage}\n\nMCP 客户端 JSON 配置也可在 Studio 网页连接面板导入。`);
+  console.error(`${commandUsage}\n${resourceUsage}\n${toolCallUsage}\n\nMCP 客户端 JSON 配置也可在 Studio 网页连接面板导入。`);
   process.exit(2);
 }
 
 if (subcommand === "--help" || subcommand === "-h" || subcommand === undefined) {
-  console.log(`MCP Bridge 命令行工具\n\n${commandUsage}\n${toolCallUsage}\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。\ntool:call 使用标准 mcpServers 或 VS Code servers JSON 配置连接 MCP 服务；多服务器配置需指定 --server-name。\nMCP 客户端 JSON 配置也可在 Studio 网页连接面板导入。`);
+  console.log(`MCP Bridge 命令行工具\n\n${commandUsage}\n${resourceUsage}\n${toolCallUsage}\n\n资源命令使用 Studio 最近保存的连接配置，文件位于 .tmp/connection-playground-profiles.json。\nresource:read 默认输出服务器返回的原始文本；可用 --output <文件> 保存副本。\ntool:call 使用标准 mcpServers 或 VS Code servers JSON 配置连接 MCP 服务；多服务器配置需指定 --server-name。\nMCP 客户端 JSON 配置也可在 Studio 网页连接面板导入。`);
   process.exit(0);
 }
 
-if (subcommand === "resources") {
-  await runResources(args);
+if (subcommand === "resources" || subcommand === "resource:list" || subcommand === "resource:read") {
+  const resourceArgs = subcommand === "resource:list"
+    ? ["list", ...args]
+    : subcommand === "resource:read"
+      ? ["read", ...args]
+      : args;
+  try {
+    await runResources(resourceArgs);
+  } catch (error) {
+    console.error(`资源命令失败：${errorMessage(error)}`);
+    process.exitCode = 1;
+  }
 } else if (subcommand === "import-openapi") {
   await runOpenApi(args);
 } else if (subcommand === "tool:call") {
@@ -40,12 +51,28 @@ if (subcommand === "resources") {
 
 async function runResources(resourceArgs: string[]): Promise<void> {
   const [action, ...options] = resourceArgs;
-  const jsonOutput = options.includes("--json");
-  const operands = options.filter((option) => option !== "--json");
-  if (options.some((option) => option.startsWith("--") && option !== "--json")) usage();
-  if (action === "list" && operands.length !== 0) usage();
+  let jsonOutput = false;
+  let outputPath: string | undefined;
+  const operands: string[] = [];
+  for (let index = 0; index < options.length; index += 1) {
+    const option = options[index]!;
+    if (option === "--json") {
+      jsonOutput = true;
+    } else if (option === "--output" || option === "-o") {
+      if (outputPath !== undefined) usage();
+      const nextOption = options[++index];
+      if (!nextOption || nextOption.startsWith("-")) usage();
+      outputPath = nextOption;
+    } else if (option.startsWith("-")) {
+      usage();
+    } else {
+      operands.push(option);
+    }
+  }
+  if (action === "list" && (operands.length !== 0 || outputPath !== undefined)) usage();
   if (action === "read" && operands.length !== 1) usage();
   if (action !== "list" && action !== "read") usage();
+  if (action === "read" && jsonOutput && outputPath !== undefined) usage();
 
   const profilePath = path.resolve(process.cwd(), ".tmp/connection-playground-profiles.json");
   let stored: { profiles?: unknown; lastProfileId?: unknown };
@@ -66,10 +93,19 @@ async function runResources(resourceArgs: string[]): Promise<void> {
   try {
     await client.connect(transport);
     if (action === "list") {
-      const [resources, templates] = await Promise.all([
-        collectPages((cursor) => client.listResources(cursor ? { cursor } : {}), "resources").catch(() => []),
-        collectPages((cursor) => client.listResourceTemplates(cursor ? { cursor } : {}), "resourceTemplates").catch(() => []),
-      ]);
+      if (!client.getServerCapabilities()?.resources) {
+        throw new Error("此 MCP 服务器未声明资源支持，无法列出资源。");
+      }
+      const resources = await collectPages((cursor) => client.listResources(cursor ? { cursor } : {}), "resources")
+        .catch((error: unknown) => {
+          if (isMethodNotFound(error)) throw new Error("此 MCP 服务器不支持列出资源。", { cause: error });
+          throw new Error(`无法列出 MCP 资源：${errorMessage(error)}`, { cause: error });
+        });
+      const templates = await collectPages((cursor) => client.listResourceTemplates(cursor ? { cursor } : {}), "resourceTemplates")
+        .catch((error: unknown) => {
+          if (isMethodNotFound(error)) return [];
+          throw new Error(`无法列出 MCP 资源模板：${errorMessage(error)}`, { cause: error });
+        });
       if (jsonOutput) {
         console.log(JSON.stringify({ resources, resourceTemplates: templates }, null, 2));
       } else {
@@ -80,7 +116,7 @@ async function runResources(resourceArgs: string[]): Promise<void> {
         if (resources.length > 0) {
           console.log("资源");
           for (const resource of resources) {
-            console.log(`  ${resource.name}  ${resource.uri}${resource.mimeType ? `  (${resource.mimeType})` : ""}`);
+            console.log(`  ${resource.name ?? "未命名资源"}  ${resource.uri}  类型：${resource.mimeType ?? "未提供"}`);
             if (resource.description) console.log(`    ${resource.description}`);
           }
         }
@@ -93,31 +129,40 @@ async function runResources(resourceArgs: string[]): Promise<void> {
         }
       }
     } else {
-      const result = await client.readResource({ uri: operands[0]! });
+      const uri = operands[0]!;
+      if (!client.getServerCapabilities()?.resources) {
+        throw new Error("此 MCP 服务器未声明资源支持，无法读取资源。");
+      }
+      let result;
+      try {
+        result = await client.readResource({ uri });
+      } catch (error) {
+        if (isMethodNotFound(error)) throw new Error("此 MCP 服务器不支持读取资源。", { cause: error });
+        throw new Error(`读取资源失败：未找到资源「${uri}」，或服务器拒绝了读取请求。${errorMessage(error) ? ` 服务器返回：${errorMessage(error)}` : ""}`, { cause: error });
+      }
+      if (result.contents.length === 0 || result.contents.some((content) => !("text" in content))) {
+        throw new Error(`资源「${uri}」没有返回纯文本内容；此命令仅支持文本资源。`);
+      }
       if (jsonOutput) {
         console.log(JSON.stringify(result, null, 2));
         return;
       }
-      for (const content of result.contents) {
-        if ("text" in content) {
-          if (content.mimeType?.includes("json")) {
-            try {
-              console.log(JSON.stringify(JSON.parse(content.text), null, 2));
-            } catch {
-              console.log(content.text);
-            }
-          } else {
-            console.log(content.text);
-          }
-        } else {
-          console.log(`[${content.mimeType ?? "application/octet-stream"}] base64: ${content.blob}`);
-        }
+      const text = result.contents.map((content) => "text" in content ? content.text : "").join("");
+      if (outputPath !== undefined) {
+        await writeFile(path.resolve(process.cwd(), outputPath), text, "utf8");
       }
+      process.stdout.write(text);
+      if (outputPath !== undefined) console.error(`已保存资源文本：${outputPath}`);
     }
   } finally {
     await client.close().catch(() => undefined);
     await transport.close().catch(() => undefined);
   }
+}
+
+function isMethodNotFound(error: unknown): boolean {
+  if (isRecord(error) && error.code === -32601) return true;
+  return /method not found|method .* not found/i.test(errorMessage(error));
 }
 
 async function collectPages<T extends "resources" | "resourceTemplates">(
@@ -270,13 +315,24 @@ function createTransport(profile: Record<string, unknown>): StdioClientTransport
       command: profile.command,
       args,
       ...(typeof profile.cwd === "string" ? { cwd: profile.cwd } : {}),
+      ...(profile.env === undefined ? {} : { env: stringRecord(profile.env, "stdio 环境变量") }),
       stderr: "inherit",
     });
   }
   if (profile.transport === "http" && typeof profile.url === "string") {
-    return new StreamableHTTPClientTransport(new URL(profile.url));
+    const headers = profile.headers === undefined ? undefined : stringRecord(profile.headers, "HTTP 请求头");
+    return new StreamableHTTPClientTransport(new URL(profile.url), {
+      requestInit: headers ? { headers } : undefined,
+    });
   }
   throw new Error("已保存的工作台连接配置使用了不支持的传输方式。");
+}
+
+function stringRecord(value: unknown, label: string): Record<string, string> {
+  if (!isRecord(value) || !Object.values(value).every((entry) => typeof entry === "string")) {
+    throw new Error(`已保存的工作台连接配置中的${label}无效。`);
+  }
+  return value as Record<string, string>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
