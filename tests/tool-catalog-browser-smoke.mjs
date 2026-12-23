@@ -317,6 +317,63 @@ try {
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code, `Explorer ${language} copy preserves the complete example`);
   }
 
+  let releaseStaleCatalogResponse;
+  const staleCatalogResponseRelease = new Promise((resolveRelease) => {
+    releaseStaleCatalogResponse = resolveRelease;
+  });
+  let signalStaleCatalogRequestCaptured;
+  const staleCatalogRequestCaptured = new Promise((resolveCaptured) => {
+    signalStaleCatalogRequestCaptured = resolveCaptured;
+  });
+  let signalFreshCatalogResponseFulfilled;
+  const freshCatalogResponseFulfilled = new Promise((resolveFulfilled) => {
+    signalFreshCatalogResponseFulfilled = resolveFulfilled;
+  });
+  let catalogRequestCount = 0;
+  await page.route(`${baseUrl}/api/tool-catalog`, async (route) => {
+    const requestNumber = ++catalogRequestCount;
+    const response = await route.fetch();
+    if (requestNumber === 1) {
+      const stalePayload = await response.json();
+      signalStaleCatalogRequestCaptured(route.request());
+      await staleCatalogResponseRelease;
+      await route.fulfill({ response, body: JSON.stringify(stalePayload) });
+      return;
+    }
+    await route.fulfill({ response });
+    if (requestNumber === 2) signalFreshCatalogResponseFulfilled();
+  });
+
+  await page.locator("#tool-catalog-tab").click();
+  const staleCatalogRequest = await staleCatalogRequestCaptured;
+  const disconnectResponse = await fetch(`${baseUrl}/api/playground/disconnect/${encodeURIComponent(secondProfile.id)}`, {
+    method: "POST",
+  });
+  assert.equal(disconnectResponse.status, 200, "the second MCP server can be disconnected during a catalog refresh");
+  await page.locator("#favorites-tab").click();
+  await freshCatalogResponseFulfilled;
+  await page.waitForFunction(() => !document.querySelector("#tool-catalog-refresh").disabled);
+  await page.locator('#tool-catalog-filters [data-filter="all"]').click();
+  await page.locator("#tool-catalog-search").fill("");
+  assert.equal(
+    await page.locator("#tool-catalog-list .tool-catalog-item").filter({ hasText: "read_notes_directory" }).count(),
+    0,
+    "the latest catalog refresh removes tools from the disconnected server",
+  );
+  const freshToolCount = await page.locator("#tool-catalog-count").textContent();
+  const staleCatalogBrowserResponsePromise = page.waitForResponse((response) =>
+    response.request() === staleCatalogRequest && response.status() === 200);
+  releaseStaleCatalogResponse();
+  const staleCatalogBrowserResponse = await staleCatalogBrowserResponsePromise;
+  await staleCatalogBrowserResponse.finished();
+  await page.evaluate(() => new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame))));
+  assert.equal(await page.locator("#tool-catalog-count").textContent(), freshToolCount, "a late catalog response cannot restore a disconnected server's tools");
+  assert.equal(
+    await page.locator("#tool-catalog-list .tool-catalog-item").filter({ hasText: "read_notes_directory" }).count(),
+    0,
+    "the late response does not restore the disconnected server's tool in the visible catalog",
+  );
+
   assert.deepEqual(pageErrors, [], "the workspace has no uncaught browser errors");
   assert.deepEqual(consoleErrors, [], "the workspace has no browser console errors");
   assert.deepEqual(serverErrors, [], "the workspace has no HTTP 5xx responses");
