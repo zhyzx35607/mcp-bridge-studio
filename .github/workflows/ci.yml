@@ -9,8 +9,10 @@ on:
       - main
 
 jobs:
-  verify:
+  core:
+    name: core
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
     steps:
@@ -34,57 +36,349 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: >-
           node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
-      - run: npm run typecheck
-      - run: npm run test:openapi
-      - run: npm run smoke:tool-call
-      - run: npm run smoke:resource-read
-      - run: npm run test:resource-packs-exports
-      - run: npm run test:tool-recipes
-      - run: node --import tsx tests/tool-recipes-store-smoke.mjs
-      - run: npm run test:tool-catalog
-      - run: npm run smoke:tool-catalog
-      - run: node scripts/smoke_compare_tool_results.mjs
-      - run: npm run smoke:mcp-tool-call-example
-      - run: npm run smoke:tool-catalog-search
-      - run: npm run test:tool-catalog-diff
-      - run: npm run smoke:tool-catalog-diff
-      - run: npm run smoke:tool-favorites
-      - run: npm run smoke:tool-forms
-      - run: npm run smoke:tool-form-presets
-      - run: npm run smoke:saved-tool-inputs
-      - run: npm run test:tool-form-presets-store
-      - run: npm run smoke:tool-call-presets
-      - run: npm run test:tool-call-presets-store
-      - run: npm run test:tool-call-markdown
-      - run: npm run smoke:mcp-call-markdown-export
-      - run: npm run smoke:tool-call-history
-      - run: node scripts/smoke_reuse_call_arguments.mjs
-      - run: npm run smoke:tool-chains
-      - run: npm run smoke:tool-workflows
-      - run: npm run smoke:tool-batch
-      - run: npm run smoke:tool-media-results
-      - run: npm run test:tool-result-table-data
-      - run: npm run smoke:tool-result-table
-      - run: npm run smoke:tool-snippet-export
-      - run: npm run smoke:curl-command-export
-      - run: npm run smoke:resource-packs
-      - run: npm run smoke:prompt-templates
-      - run: npm run smoke:prompt-resource-browser
-      - run: npm run smoke:tool-recipes
-      - run: npm run smoke:recipe-sharing
-      - run: npm run smoke:resource-reader
-      - run: npm run smoke:resource-browser
-      - run: npm run test:workflow
-      - run: npm run test:protocol
-      - run: npm run test:playground
-      - run: npm run smoke:live-tool-runner
-      - run: npm run smoke:tool-playground
-      - run: node scripts/smoke_current_head_ci_recovery.mjs
-      - run: node scripts/smoke_mcp_tool_playground.mjs
-      - run: npm run smoke:connections
-      - run: npm run smoke:connection-health
-      - run: npm run test:mcp-client-config
-      - run: npm run smoke:mcp-client-config
-      - run: npm run test:server-import-parser
-      - run: npm run smoke:server-import
-      - run: npm run smoke:local-tool
+      - name: Verify core resource and API paths
+        run: |
+          npm run typecheck
+          npm run test:openapi
+          npm run smoke:tool-call
+          npm run smoke:resource-read
+          npm run test:resource-packs-exports
+          npm run test:tool-recipes
+          node --import tsx tests/tool-recipes-store-smoke.mjs
+
+  catalog:
+    name: catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify tool catalog behavior
+        run: |
+          npm run test:tool-catalog
+          npm run smoke:tool-catalog
+          node scripts/smoke_compare_tool_results.mjs
+          npm run smoke:mcp-tool-call-example
+          npm run smoke:tool-catalog-search
+          npm run test:tool-catalog-diff
+          npm run smoke:tool-catalog-diff
+
+  tool-management:
+    name: tool-management
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify saved tool inputs and presets
+        run: |
+          npm run smoke:tool-favorites
+          npm run smoke:tool-forms
+          npm run smoke:tool-form-presets
+          npm run smoke:saved-tool-inputs
+          npm run test:tool-form-presets-store
+
+  tool-calls:
+    name: tool-calls
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify call history and workflow execution
+        run: |
+          npm run smoke:tool-call-presets
+          npm run test:tool-call-presets-store
+          npm run test:tool-call-markdown
+          npm run smoke:mcp-call-markdown-export
+          npm run smoke:tool-call-history
+          node scripts/smoke_reuse_call_arguments.mjs
+          npm run smoke:tool-chains
+
+  tool-results:
+    name: tool-results
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify tool workflows and result exports
+        run: |
+          npm run smoke:tool-workflows
+          npm run smoke:tool-batch
+          npm run smoke:tool-media-results
+          npm run test:tool-result-table-data
+          npm run smoke:tool-result-table
+          npm run smoke:tool-snippet-export
+          npm run smoke:curl-command-export
+
+  resources:
+    name: resources
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify resource and prompt experiences
+        run: |
+          npm run smoke:resource-packs
+          npm run smoke:prompt-templates
+          npm run smoke:prompt-resource-browser
+          npm run smoke:tool-recipes
+          npm run smoke:recipe-sharing
+          npm run smoke:resource-reader
+          npm run smoke:resource-browser
+          npm run test:workflow
+          npm run test:protocol
+
+  playground:
+    name: playground
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify tool playground recovery
+        run: |
+          npm run test:playground
+          npm run smoke:live-tool-runner
+          npm run smoke:tool-playground
+          node scripts/smoke_current_head_ci_recovery.mjs
+          node scripts/smoke_mcp_tool_playground.mjs
+
+  connections:
+    name: connections
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify connections and client configuration
+        run: |
+          npm run smoke:connections
+          npm run smoke:connection-health
+          npm run test:mcp-client-config
+          npm run smoke:mcp-client-config
+
+  server-imports:
+    name: server-imports
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: >-
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch({ headless: true }); await browser.close();'
+      - name: Verify server import flows
+        run: |
+          npm run test:server-import-parser
+          npm run smoke:server-import
+          npm run smoke:local-tool
+
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    if: ${{ always() }}
+    needs:
+      - core
+      - catalog
+      - tool-management
+      - tool-calls
+      - tool-results
+      - resources
+      - playground
+      - connections
+      - server-imports
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact event head SHA
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          expected_sha="${GITHUB_SHA:?Missing event head SHA}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            expected_sha="${PR_HEAD_SHA:?Missing pull request head SHA}"
+          fi
+          test "$(git rev-parse HEAD)" = "$expected_sha"
+      - name: Require all CI suites to pass
+        env:
+          CORE_RESULT: ${{ needs.core.result }}
+          CATALOG_RESULT: ${{ needs.catalog.result }}
+          TOOL_MANAGEMENT_RESULT: ${{ needs.tool-management.result }}
+          TOOL_CALLS_RESULT: ${{ needs.tool-calls.result }}
+          TOOL_RESULTS_RESULT: ${{ needs.tool-results.result }}
+          RESOURCES_RESULT: ${{ needs.resources.result }}
+          PLAYGROUND_RESULT: ${{ needs.playground.result }}
+          CONNECTIONS_RESULT: ${{ needs.connections.result }}
+          SERVER_IMPORTS_RESULT: ${{ needs.server-imports.result }}
+        run: |
+          test "$CORE_RESULT" = success
+          test "$CATALOG_RESULT" = success
+          test "$TOOL_MANAGEMENT_RESULT" = success
+          test "$TOOL_CALLS_RESULT" = success
+          test "$TOOL_RESULTS_RESULT" = success
+          test "$RESOURCES_RESULT" = success
+          test "$PLAYGROUND_RESULT" = success
+          test "$CONNECTIONS_RESULT" = success
+          test "$SERVER_IMPORTS_RESULT" = success
