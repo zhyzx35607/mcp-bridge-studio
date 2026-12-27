@@ -224,6 +224,13 @@ npm test
 
 `npm test` 会执行项目的完整测试集合。浏览器相关检查需要本机可用的 Playwright 浏览器，具体功能入口以 `package.json` 中的脚本为准。
 
+## CI 失败证据与验收记录
+
+- 原始失败是 `CI` 工作流 Run `261`（Run ID `52041371314`），对应 `head_sha` `b7ac0a241c21eb95c3230ad035a29505bc9efe53`。`verify` Job（Job ID `160910653516`）第一个失败步骤是 `npm run smoke:tool-catalog`；其后的步骤均为 `skipped`，只是 `verify` 汇总失败的结果，不是独立根因。
+- GitHub 日志接口返回 `403 Must have admin rights to Repository`，因此无法把远端日志中的 stdout/stderr 当作首个异常证据。未先执行 `npm ci` 时本地出现的 `ERR_MODULE_NOT_FOUND: playwright` 仅是环境前置问题，不是工具目录故障。
+- 目录故障的根因是断开服务器后，过期的异步 catalog 响应仍可能覆盖刷新后的状态并恢复旧工具。`public/tool-catalog.js` 现在使用刷新序列丢弃过期响应，避免 stale response 污染当前目录；`scripts/smoke_mcp_catalog_recovery.mjs` 会从正式入口回放发现、错误调用和恢复调用。
+- 验收时应先安装依赖和 Chromium，再按 `.github/workflows/ci.yml` 的 `verify` 步骤顺序执行；同时运行 `node scripts/smoke_mcp_catalog_recovery.mjs`，确认正式 `/api/tool-catalog` 分页发现、`intentional_error` 后带参 `echo` 恢复、真实结果和 snippets 均通过。
+
 ## 获取帮助
 
 - 工作台参数：`npm run dev -- --help`
