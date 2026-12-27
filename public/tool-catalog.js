@@ -1811,8 +1811,9 @@ function sdkExampleArguments(tool) {
 
 function renderSdkSnippetPreview(tool, form) {
   const section = document.createElement('section');
-  section.className = 'tool-catalog-sdk-preview';
+  section.className = 'tool-catalog-sdk-preview hidden';
   section.setAttribute('aria-label', 'Python 和 TypeScript SDK 调用示例');
+  section.setAttribute('aria-busy', 'true');
 
   const heading = document.createElement('div');
   heading.className = 'tool-catalog-subheading';
@@ -1854,6 +1855,10 @@ function renderSdkSnippetPreview(tool, form) {
   let requestSequence = 0;
   let snippets = null;
   let initialPreview = true;
+  const setReady = (ready) => {
+    section.classList.toggle('hidden', !ready);
+    section.setAttribute('aria-busy', String(!ready));
+  };
   const showSelectedSnippet = () => {
     const snippet = snippets?.[language.value];
     code.textContent = typeof snippet === 'string' ? snippet : '';
@@ -1881,6 +1886,7 @@ function renderSdkSnippetPreview(tool, form) {
         copy.disabled = true;
         status.textContent = error instanceof Error ? error.message : '请先修正表单参数。';
         connection.textContent = '填写有效参数后，将生成对应的服务器 SDK 调用示例。';
+        setReady(true);
         return;
       }
     }
@@ -1889,6 +1895,7 @@ function renderSdkSnippetPreview(tool, form) {
     code.textContent = '';
     copy.disabled = true;
     status.textContent = note || '正在更新 SDK 示例…';
+    setReady(false);
     try {
       const payload = await catalogApi(`/api/tool-catalog/${encodeURIComponent(tool.serverId)}/${encodeURIComponent(tool.name)}/snippets`, {
         method: 'POST',
@@ -1902,9 +1909,11 @@ function renderSdkSnippetPreview(tool, form) {
       connection.textContent = typeof snippets.connection === 'string' ? snippets.connection : '';
       showSelectedSnippet();
       status.textContent = note || '已根据当前有效表单参数更新。';
+      setReady(true);
     } catch (error) {
       if (sequence !== requestSequence || !form.isConnected || !section.isConnected) return;
       status.textContent = `无法生成 SDK 示例：${error instanceof Error ? error.message : '请求失败。'}`;
+      setReady(true);
     }
   };
 
