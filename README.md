@@ -6,9 +6,13 @@ MCP Bridge Studio 是一个用于连接、浏览和调用 MCP（Model Context Pr
 
 ## 安装依赖
 
-需要 Node.js 22 或更高版本。请从项目根目录执行以下命令。
+冷机器请先安装 Git 和 Node.js 22.x（包含 npm），然后重新打开终端。项目要求 Node.js 22 或更高版本。将下面的 `<仓库地址>` 替换为本仓库的克隆地址；已有源码时可以跳过克隆，直接进入项目根目录。
 
 ```sh
+git clone '<仓库地址>' mcp-bridge-studio
+cd mcp-bridge-studio
+node --version
+npm --version
 npm ci
 ```
 
@@ -53,6 +57,7 @@ npm run dev -- --port 3001
 
    | 字段 | 值 |
    | --- | --- |
+   | 连接名称（必填） | `本地问候示例` |
    | 传输方式 | 本地命令（stdio） |
    | 启动命令 | `node` |
    | 启动参数 | `examples/connection-playground-server.mjs` |
@@ -61,7 +66,7 @@ npm run dev -- --port 3001
    工作目录可以填写当前项目的绝对路径。先在项目根目录运行 `pwd`，再将输出粘贴到该字段即可。
 
 4. 点击“保存连接”，再点击“连接服务器”。连接成功后，工具目录会出现 `greet`。
-5. 选择 `greet`，填写必填参数 `name`，例如 `Ada`，然后点击“运行工具”。等价的参数 JSON 如下。
+5. 打开“工具目录”并选择 `greet`，填写必填参数 `name`，例如 `Ada`，然后点击“运行工具”。等价的参数 JSON 如下。
 
    ```json
    {
@@ -79,7 +84,7 @@ npm run dev -- --port 3001
 node examples/live-tool-runner-server.mjs
 ```
 
-在连接面板选择 HTTP 流式传输，填写地址 `http://127.0.0.1:7333/mcp`，然后连接。工具目录会发现 `echo` 和 `intentional_error`。
+在连接面板填写必填的连接名称，例如 `HTTP 回显示例`，选择 HTTP 流式传输，填写地址 `http://127.0.0.1:7333/mcp`，点击“保存连接”，再点击“连接服务器”。打开“工具目录”，可以发现 `echo` 和 `intentional_error`。
 
 调用 `echo` 时填写以下参数。
 
@@ -90,6 +95,12 @@ node examples/live-tool-runner-server.mjs
 ```
 
 结果会回显文本，结构化结果的 `echoed` 字段也会包含相同内容。`intentional_error` 是用于演示错误处理的工具。它会返回 `isError: true`，这表示服务器已经响应并返回了工具结果，和连接失败不同。
+
+可以继续验证工具错误后的恢复：
+
+1. 在工具目录选择 `intentional_error`，使用空参数 `{}` 点击“运行工具”，确认结果包含 `isError: true` 和示例服务器有意返回的错误文本。
+2. 不重新连接，切回 `echo`，再次填写上面的 `text` 参数并点击“运行工具”。
+3. 确认文本结果为 `你好，MCP！`，且结构化结果的 `echoed` 字段也为 `你好，MCP！`，说明工具错误没有中断会话。
 
 ## 发现和运行工具
 
@@ -138,7 +149,7 @@ npm run tool:call -- \
 npm run tool:call -- --help
 ```
 
-资源命令使用工作台最近保存的连接。连接服务器后可以列出和读取资源。
+资源命令从当前启动目录读取工作台保存的连接配置，优先使用最近使用的已保存连接。请先从同一目录启动工作台，选回并连接前面的“本地问候示例”，再在该目录运行以下命令；HTTP 回显示例没有提供这里的欢迎资源。
 
 ```sh
 npm run build
@@ -222,16 +233,20 @@ npm run build
 npm test
 ```
 
-`npm test` 会执行项目的完整测试集合。浏览器相关检查需要本机可用的 Playwright 浏览器，具体功能入口以 `package.json` 中的脚本为准。
+`npm test` 只执行 `package.json` 中 `test` 脚本串联的测试，不包含所有独立的 `smoke:*` 检查。
 
-## CI 失败证据与验收记录
+首次运行浏览器工具目录检查前，先安装 Chromium 及所需系统依赖。CI 已完成安装或本机已有可用浏览器缓存时，无需重复下载。
 
-- 原始失败是 `CI` 工作流 Run `261`（Run ID `52041371314`），对应 `head_sha` `b7ac0a241c21eb95c3230ad035a29505bc9efe53`。`verify` Job（Job ID `160910653516`）第一个失败步骤是 `npm run smoke:tool-catalog`；其后的步骤均为 `skipped`，只是 `verify` 汇总失败的结果，不是独立根因。
-- GitHub 日志接口返回 `403 Must have admin rights to Repository`，因此无法把远端日志中的 stdout/stderr 当作首个异常证据。未先执行 `npm ci` 时本地出现的 `ERR_MODULE_NOT_FOUND: playwright` 仅是环境前置问题，不是工具目录故障。
-- 后续 Run `262`（Run ID `52045310088`）对应 `head_sha` `2a7e49f2246a228e4e25bfd24137ce0934098ef3`，`verify` Job ID 为 `160923389428`。首个有效异常来自 `npm run smoke:tool-catalog` 中 `tests/tool-catalog-browser-smoke.mjs:271`：断言期望 `/stdio/i`，实际读到 `正在生成连接说明…`（`AssertionError [ERR_ASSERTION]`）；这不是 `verify` 汇总本身的故障。该日志证据显示 SDK 预览先进入可见状态、异步 snippets 请求尚未完成，浏览器冒烟立即读取了 loading 占位文本。
-- 目录故障的根因是断开服务器后，过期的异步 catalog 响应仍可能覆盖刷新后的状态并恢复旧工具。`public/tool-catalog.js` 现在使用刷新序列丢弃过期响应，避免 stale response 污染当前目录；`scripts/smoke_mcp_catalog_recovery.mjs` 会从正式入口回放发现、错误调用和恢复调用。
-- 针对 Run `262`，SDK 预览现保持隐藏并标记 `aria-busy`，直到对应 snippets 响应成功写入；参数无效和请求失败时则显示错误态，不把 loading 占位误报为就绪内容。
-- 验收时应先安装依赖和 Chromium，再按 `.github/workflows/ci.yml` 的 `verify` 步骤顺序执行；同时运行 `node scripts/smoke_mcp_catalog_recovery.mjs`，确认正式 `/api/tool-catalog` 分页发现、`intentional_error` 后带参 `echo` 恢复、真实结果和 snippets 均通过。
+```sh
+npx playwright install --with-deps chromium
+npm run smoke:tool-catalog
+```
+
+也可以独立回放工具目录的发现、错误调用和恢复调用。以下命令会自动构建并启动隔离服务，通过正式 `/api/tool-catalog` 入口检查分页发现、`echo` 参数 Schema、`intentional_error` 后的带参 `echo` 调用、文本与结构化结果以及代码示例，无需手动启动工作台或 HTTP 示例服务器。
+
+```sh
+node scripts/smoke_mcp_catalog_recovery.mjs
+```
 
 ## 获取帮助
 
