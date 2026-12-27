@@ -228,7 +228,9 @@ npm test
 
 - 原始失败是 `CI` 工作流 Run `261`（Run ID `52041371314`），对应 `head_sha` `b7ac0a241c21eb95c3230ad035a29505bc9efe53`。`verify` Job（Job ID `160910653516`）第一个失败步骤是 `npm run smoke:tool-catalog`；其后的步骤均为 `skipped`，只是 `verify` 汇总失败的结果，不是独立根因。
 - GitHub 日志接口返回 `403 Must have admin rights to Repository`，因此无法把远端日志中的 stdout/stderr 当作首个异常证据。未先执行 `npm ci` 时本地出现的 `ERR_MODULE_NOT_FOUND: playwright` 仅是环境前置问题，不是工具目录故障。
+- 后续 Run `262`（Run ID `52045310088`）对应 `head_sha` `2a7e49f2246a228e4e25bfd24137ce0934098ef3`，`verify` Job ID 为 `160923389428`。首个有效异常来自 `npm run smoke:tool-catalog` 中 `tests/tool-catalog-browser-smoke.mjs:271`：断言期望 `/stdio/i`，实际读到 `正在生成连接说明…`（`AssertionError [ERR_ASSERTION]`）；这不是 `verify` 汇总本身的故障。该日志证据显示 SDK 预览先进入可见状态、异步 snippets 请求尚未完成，浏览器冒烟立即读取了 loading 占位文本。
 - 目录故障的根因是断开服务器后，过期的异步 catalog 响应仍可能覆盖刷新后的状态并恢复旧工具。`public/tool-catalog.js` 现在使用刷新序列丢弃过期响应，避免 stale response 污染当前目录；`scripts/smoke_mcp_catalog_recovery.mjs` 会从正式入口回放发现、错误调用和恢复调用。
+- 针对 Run `262`，SDK 预览现保持隐藏并标记 `aria-busy`，直到对应 snippets 响应成功写入；参数无效和请求失败时则显示错误态，不把 loading 占位误报为就绪内容。
 - 验收时应先安装依赖和 Chromium，再按 `.github/workflows/ci.yml` 的 `verify` 步骤顺序执行；同时运行 `node scripts/smoke_mcp_catalog_recovery.mjs`，确认正式 `/api/tool-catalog` 分页发现、`intentional_error` 后带参 `echo` 恢复、真实结果和 snippets 均通过。
 
 ## 获取帮助
